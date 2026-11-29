@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------- Tabel master ----------
+
+model Penerbit {
+  id    Int     @id @default(autoincrement())
+  kode  String  @unique
+  nama  String
+  surat Surat[]
+}
+
+model Perihal {
+  id    Int     @id @default(autoincrement())
+  kode  String  @unique
+  nama  String
+  surat Surat[]
+}
+
+// ---------- Penomoran ----------
+
+model NomorCounter {
+  id         Int    @id @default(autoincrement())
+  scope      String @unique @db.VarChar(100)
+  lastNumber Int    @default(0) @map("last_number")
+  lastSuffix Int    @default(0) @map("last_suffix")
+
+  @@map("nomor_counter")
+}
+
+model NomorCounterLog {
+  id        Int      @id @default(autoincrement())
+  scope     String   @db.VarChar(100)
+  dariNilai Int      @map("dari_nilai")
+  keNilai   Int      @map("ke_nilai")
+  alasan    String   @db.VarChar(255)
+  oleh      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([scope])
+  @@map("nomor_counter_log")
+}
+
+// ---------- Surat ----------
+
+enum StatusSurat {
+  DRAFT
+  FINAL
+  GAGAL_UPLOAD
+  BATAL
+}
+
+model Surat {
+  id           Int         @id @default(autoincrement())
+  nomorUrut    Int
+  suffix       String      @default("") @db.VarChar(5)
+  isBackdate   Boolean     @default(false)
+  nomorLengkap String      @unique @db.VarChar(100)
+  periodeScope String      @db.VarChar(100)
+  tanggalSurat DateTime    @db.Date
+  penerbitId   Int
+  perihalId    Int
+  isiHtml      String      @db.LongText
+  status       StatusSurat @default(DRAFT)
+  driveFileId  String?
+  createdAt    DateTime    @default(now())
+
+  penerbit Penerbit @relation(fields: [penerbitId], references: [id])
+  perihal  Perihal  @relation(fields: [perihalId], references: [id])
+
+  @@unique([periodeScope, nomorUrut, suffix])
+}
