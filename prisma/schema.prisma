@@ -23,6 +23,100 @@ model Perihal {
   surat Surat[]
 }
 
+model UnitKerja {
+  id    Int     @id @default(autoincrement())
+  kode  String  @unique @db.VarChar(50)
+  nama  String  @db.VarChar(150)
+  users User[]
+  surat Surat[]
+}
+
+// ---------- Autentikasi & Organisasi (Better Auth) ----------
+
+enum JenjangJabatan {
+  STAF
+  KEPALA_UNIT
+  EKSEKUTIF
+}
+
+model User {
+  id             String         @id
+  name           String         @db.Text
+  email          String         @unique
+  emailVerified  Boolean        @default(false)
+  image          String?        @db.Text
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Kolom plugin admin Better Auth ("user" | "admin")
+  role           String?        @default("user") @db.VarChar(50)
+  banned         Boolean?       @default(false)
+  banReason      String?        @db.Text
+  banExpires     DateTime?
+
+  // Kolom struktur organisasi YHC
+  unitKerjaId    Int?
+  jenjangJabatan JenjangJabatan @default(STAF)
+  namaJabatan    String?        @db.VarChar(150)
+
+  unitKerja      UnitKerja?     @relation(fields: [unitKerjaId], references: [id])
+  sessions       Session[]
+  accounts       Account[]
+  suratDibuat    Surat[]
+
+  @@index([unitKerjaId])
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?  @db.Text
+  userAgent      String?  @db.Text
+  userId         String
+  impersonatedBy String?  @db.Text
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @db.Text
+  providerId            String    @db.Text
+  userId                String
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id
+  identifier String    @db.Text
+  value      String    @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+
+  @@map("verification")
+}
+
 // ---------- Penomoran ----------
 
 model NomorCounter {
@@ -56,23 +150,37 @@ enum StatusSurat {
   BATAL
 }
 
+enum VisibilitasSurat {
+  SEMUA_KARYAWAN
+  UNIT_KERJA
+  KEPALA_UNIT
+  EKSEKUTIF
+}
+
 model Surat {
-  id           Int         @id @default(autoincrement())
+  id           Int              @id @default(autoincrement())
   nomorUrut    Int
-  suffix       String      @default("") @db.VarChar(5)
-  isBackdate   Boolean     @default(false)
-  nomorLengkap String      @unique @db.VarChar(100)
-  periodeScope String      @db.VarChar(100)
-  tanggalSurat DateTime    @db.Date
+  suffix       String           @default("") @db.VarChar(5)
+  isBackdate   Boolean          @default(false)
+  nomorLengkap String           @unique @db.VarChar(100)
+  periodeScope String           @db.VarChar(100)
+  tanggalSurat DateTime         @db.Date
   penerbitId   Int
   perihalId    Int
-  isiHtml      String      @db.LongText
-  status       StatusSurat @default(DRAFT)
+  isiHtml      String           @db.LongText
+  status       StatusSurat      @default(DRAFT)
+  visibilitas  VisibilitasSurat @default(SEMUA_KARYAWAN)
+  unitKerjaId  Int?
+  pembuatId    String?
   driveFileId  String?
-  createdAt    DateTime    @default(now())
+  createdAt    DateTime         @default(now())
 
-  penerbit Penerbit @relation(fields: [penerbitId], references: [id])
-  perihal  Perihal  @relation(fields: [perihalId], references: [id])
+  penerbit  Penerbit   @relation(fields: [penerbitId], references: [id])
+  perihal   Perihal    @relation(fields: [perihalId], references: [id])
+  unitKerja UnitKerja? @relation(fields: [unitKerjaId], references: [id])
+  pembuat   User?      @relation(fields: [pembuatId], references: [id])
 
   @@unique([periodeScope, nomorUrut, suffix])
+  @@index([unitKerjaId])
+  @@index([pembuatId])
 }
