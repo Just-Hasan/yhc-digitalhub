@@ -1,11 +1,4 @@
-import {
-    Building2,
-    FileCheck2,
-    Hash,
-    ShieldCheck,
-} from "lucide-react";
-import { Badge, LogoBrand, VantaNetBackground } from "@/components/atoms";
-import { FeatureCardItem } from "@/components/molecules";
+import { VantaNetBackground } from "@/components/atoms";
 
 /**
  * Organism: Panel Hero Biru Hasnur Centre di sisi kiri halaman autentikasi.
@@ -28,11 +21,8 @@ export function LoginHeroPanel() {
                 className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-amber-400/15 blur-3xl"
             />
 
-            {/* Bagian Atas: Logo Resmi Hasnur Centre */}
-            <div className="relative z-10 flex items-center justify-between gap-4">
-                <LogoBrand size="lg" />
-
-            </div>
+            {/* Penyeimbang atas agar headline tetap berada di tengah vertikal */}
+            <div aria-hidden="true" className="relative z-10 h-6" />
 
             {/* Bagian Tengah: Headline & Pilar Fitur Digitalhub */}
             <div className="relative z-10 my-12 lg:my-10 max-w-xl">

@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import {
     AlertCircle,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     ExternalLink,
     FilePlus2,
     Loader2,
@@ -17,7 +20,6 @@ import {
     AlertTitle,
     Card,
     CardContent,
-    CardDescription,
     CardHeader,
     CardTitle,
     SuratMetaFields,
@@ -25,12 +27,13 @@ import {
 } from "@/components/molecules";
 import { SuratEditor } from "./surat-editor";
 import {
+    DEFAULT_FONT_ID,
     TEMPLATE_SURAT_YHC,
     formatPratinjauNomor,
+    getFontCssById,
     tanggalHariIniWITA,
 } from "@/lib/template-surat";
 import { generateSuratAction } from "@/app/surat/baru/actions";
-import Link from "next/link";
 
 export interface SuratGeneratorFormProps {
     penerbitList: MasterOpsi[];
@@ -44,7 +47,7 @@ interface HasilGenerate {
 }
 
 /**
- * Organism: Orkestrator form generate surat (metadata, editor letterhead Tiptap, dan Server Action).
+ * Organism: Orkestrator form generate surat (Pengaturan kompak di atas + Kanvas A4 penuh di bawah).
  */
 export function SuratGeneratorForm({
     penerbitList,
@@ -67,6 +70,11 @@ export function SuratGeneratorForm({
     const [visibilitas, setVisibilitas] = useState("SEMUA_KARYAWAN");
 
     const [templateId, setTemplateId] = useState(defaultTemplate.id);
+    const [fontId, setFontId] = useState(
+        defaultTemplate.defaultFontId || DEFAULT_FONT_ID,
+    );
+    const [pengaturanTerbuka, setPengaturanTerbuka] = useState(true);
+
     const [editorSeedHtml, setEditorSeedHtml] = useState(defaultTemplate.html);
     const [templateVersion, setTemplateVersion] = useState(0);
     const [isiHtml, setIsiHtml] = useState(defaultTemplate.html);
@@ -94,10 +102,28 @@ export function SuratGeneratorForm({
         });
     }, [hasil, kodePenerbit, kodePerihal, tanggalSurat, isBackdate]);
 
+    const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
+
     function handleTemplateChange(nextId: string) {
         const chosen = TEMPLATE_SURAT_YHC.find((t) => t.id === nextId);
         if (!chosen) return;
+
         setTemplateId(chosen.id);
+        setFontId(chosen.defaultFontId || DEFAULT_FONT_ID);
+
+        if (chosen.defaultPenerbitKode) {
+            const cocokPenerbit = penerbitList.find(
+                (p) => p.kode === chosen.defaultPenerbitKode,
+            );
+            if (cocokPenerbit) setPenerbitId(String(cocokPenerbit.id));
+        }
+        if (chosen.defaultPerihalKode) {
+            const cocokPerihal = perihalList.find(
+                (p) => p.kode === chosen.defaultPerihalKode,
+            );
+            if (cocokPerihal) setPerihalId(String(cocokPerihal.id));
+        }
+
         setEditorSeedHtml(chosen.html);
         setIsiHtml(chosen.html);
         setTemplateVersion((v) => v + 1);
@@ -113,6 +139,7 @@ export function SuratGeneratorForm({
                 tanggalSurat,
                 isBackdate,
                 visibilitas,
+                fontId,
                 isiHtml,
             });
 
@@ -121,7 +148,15 @@ export function SuratGeneratorForm({
                 return;
             }
 
-            setHasil(res.surat);
+            setHasil({
+                id: res.surat.id,
+                nomorLengkap: res.surat.nomorLengkap,
+                status: res.surat.status,
+            });
+            // Ganti placeholder {{NOMOR_SURAT}} & {{TANGGAL_SURAT}} di kanvas dengan hasil final agar siap langsung dicetak
+            setEditorSeedHtml(res.surat.isiHtmlFinal);
+            setIsiHtml(res.surat.isiHtmlFinal);
+            setTemplateVersion((v) => v + 1);
         });
     }
 
@@ -130,16 +165,18 @@ export function SuratGeneratorForm({
         setError(null);
         setTanggalSurat(tanggalHariIniWITA());
         setIsBackdate(false);
+        setTemplateId(defaultTemplate.id);
+        setFontId(defaultTemplate.defaultFontId || DEFAULT_FONT_ID);
         setEditorSeedHtml(defaultTemplate.html);
         setIsiHtml(defaultTemplate.html);
-        setTemplateId(defaultTemplate.id);
         setTemplateVersion((v) => v + 1);
+        setPengaturanTerbuka(true);
     }
 
     const terkunci = Boolean(hasil);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             {error && (
                 <Alert variant="destructive" className="print:hidden">
                     <AlertCircle className="size-4" />
@@ -159,11 +196,22 @@ export function SuratGeneratorForm({
                     </AlertTitle>
                     <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
                         <span>
-                            Surat tersimpan dengan status <strong>{hasil.status}</strong>. Anda
-                            dapat langsung mencetak pratinjau A4 di bawah ini atau membuat surat
-                            baru.
+                            Surat tersimpan dengan status <strong>{hasil.status}</strong>. Nomor
+                            dan tanggal resmi sudah terisi otomatis di kanvas bawah.
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                asChild
+                                className="bg-white"
+                            >
+                                <Link href={`/surat/${hasil.id}`}>
+                                    <ExternalLink className="size-4" />
+                                    Lihat Detail
+                                </Link>
+                            </Button>
                             <Button
                                 type="button"
                                 size="sm"
@@ -188,30 +236,84 @@ export function SuratGeneratorForm({
                 </Alert>
             )}
 
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                {/* Panel kiri: Metadata & Aksi */}
-                <div className="print:hidden xl:col-span-4">
-                    <Card className="sticky top-6 border-slate-200/90 shadow-sm">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-lg text-slate-900">
-                                Pengaturan Surat
-                            </CardTitle>
-                            <CardDescription>
-                                Pilih penerbit, kode perihal, dan tanggal untuk membentuk nomor
-                                surat otomatis.
-                            </CardDescription>
-                        </CardHeader>
+            {/* Panel Pengaturan Surat (Di Atas, Lebar Penuh, Bisa Dilipat) */}
+            <Card className="print:hidden border-slate-200/90 shadow-sm">
+                <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <CardTitle className="text-base text-slate-900">
+                            Pengaturan Surat
+                        </CardTitle>
+                        <div className="inline-flex items-center gap-2 rounded-lg border border-blue-200/80 bg-blue-50/70 px-3 py-1">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-900/75">
+                                {hasil ? "Nomor Final:" : "Pratinjau:"}
+                            </span>
+                            <span className="font-mono text-xs font-bold text-[#11284b]">
+                                {nomorTampil}
+                            </span>
+                        </div>
+                    </div>
 
-                        <CardContent className="space-y-5">
-                            <div className="rounded-lg border border-blue-200/80 bg-blue-50/60 p-3">
-                                <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-900/80">
-                                    {hasil ? "Nomor Surat Final" : "Pratinjau Format Nomor"}
-                                </p>
-                                <p className="mt-1 break-all font-mono text-sm font-bold text-[#11284b]">
-                                    {nomorTampil}
-                                </p>
-                            </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setPengaturanTerbuka((prev) => !prev)}
+                            className="text-slate-600"
+                        >
+                            {pengaturanTerbuka ? (
+                                <>
+                                    <ChevronUp className="size-4" />
+                                    Lipat Pengaturan
+                                </>
+                            ) : (
+                                <>
+                                    <ChevronDown className="size-4" />
+                                    Tampilkan Pengaturan
+                                </>
+                            )}
+                        </Button>
 
+                        {!hasil ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled={isPending || !penerbitId || !perihalId}
+                                onClick={handleGenerate}
+                                className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                            >
+                                {isPending ? (
+                                    <>
+                                        <Loader2 className="size-4 animate-spin" />
+                                        Menyimpan...
+                                    </>
+                                ) : (
+                                    <>
+                                        <FilePlus2 className="size-4" />
+                                        Generate Nomor &amp; Simpan Surat
+                                    </>
+                                )}
+                            </Button>
+                        ) : (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => window.print()}
+                            >
+                                <Printer className="size-4" />
+                                Cetak / Simpan PDF
+                            </Button>
+                        )}
+                    </div>
+                </CardHeader>
+
+                {pengaturanTerbuka && (
+                    <>
+                        <div className="px-6">
+                            <Separator />
+                        </div>
+                        <CardContent className="pt-4">
                             <SuratMetaFields
                                 penerbitList={penerbitList}
                                 perihalList={perihalList}
@@ -221,6 +323,7 @@ export function SuratGeneratorForm({
                                 isBackdate={isBackdate}
                                 visibilitas={visibilitas}
                                 templateId={templateId}
+                                fontId={fontId}
                                 disabled={isPending || terkunci}
                                 onPenerbitChange={setPenerbitId}
                                 onPerihalChange={setPerihalId}
@@ -228,61 +331,21 @@ export function SuratGeneratorForm({
                                 onBackdateChange={setIsBackdate}
                                 onVisibilitasChange={setVisibilitas}
                                 onTemplateChange={handleTemplateChange}
+                                onFontChange={setFontId}
                             />
-
-                            <Separator />
-
-                            {!hasil ? (
-                                <Button
-                                    type="button"
-                                    size="lg"
-                                    disabled={isPending || !penerbitId || !perihalId}
-                                    onClick={handleGenerate}
-                                    className="w-full bg-[#11284b] hover:bg-[#1a3b70] text-white"
-                                >
-                                    {isPending ? (
-                                        <>
-                                            <Loader2 className="size-4 animate-spin" />
-                                            Mengambil Nomor &amp; Menyimpan...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <FilePlus2 className="size-4" />
-                                            Generate Nomor &amp; Simpan Surat
-                                        </>
-                                    )}
-                                </Button>
-                            ) : (
-                                <Button
-                                    type="button"
-                                    size="lg"
-                                    variant="outline"
-                                    onClick={() => window.print()}
-                                    className="w-full"
-                                >
-                                    <Link href={`/surat/${hasil.id}`}>
-                                        <ExternalLink className="size-4" />
-                                        Lihat Detail
-                                    </Link>
-                                </Button>
-                            )}
                         </CardContent>
-                    </Card>
-                </div>
+                    </>
+                )}
+            </Card>
 
-                {/* Panel kanan: Kanvas A4 Tiptap */}
-                <div className="xl:col-span-8 print:col-span-12">
-                    <SuratEditor
-                        initialHtml={editorSeedHtml}
-                        templateVersion={templateVersion}
-                        tanggalIso={tanggalSurat}
-                        nomorTampil={nomorTampil}
-                        sudahFinalNomor={terkunci}
-                        editable={!terkunci && !isPending}
-                        onChangeHtml={setIsiHtml}
-                    />
-                </div>
-            </div>
+            {/* Kanvas A4 Lebar Penuh (Bebas Horizontal Scroll di Laptop) */}
+            <SuratEditor
+                initialHtml={editorSeedHtml}
+                templateVersion={templateVersion}
+                fontFamilyCss={fontFamilyCss}
+                editable={!terkunci && !isPending}
+                onChangeHtml={setIsiHtml}
+            />
         </div>
     );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { Tiptap, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
@@ -11,50 +11,68 @@ import {
     TableRow,
 } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extension-placeholder";
-import { EditorToolbar, SuratPaperHeader } from "@/components/molecules";
+import { EditorToolbar } from "@/components/molecules";
 import { LETTERHEAD_PATH } from "@/lib/template-surat";
-const paperStyle = {
-    backgroundImage: `url('${LETTERHEAD_PATH}')`,
-    paddingTop: "126px",
-    paddingRight: "104px",
-    paddingBottom: "112px",
-    paddingLeft: "72px",
-};
+import { TextStyle } from "@tiptap/extension-text-style";
+import { FontFamily } from "@tiptap/extension-font-family";
+
 export interface SuratEditorProps {
     initialHtml: string;
-    /** Naikkan angka ini hanya ketika mengganti template / mereset isi dari luar */
+    /** Naikkan angka ini ketika mengganti template, mereset surat, atau mengisi nomor final */
     templateVersion: number;
-    tanggalIso: string;
-    nomorTampil: string;
-    sudahFinalNomor?: boolean;
+    fontFamilyCss: string;
     editable?: boolean;
     onChangeHtml: (html: string) => void;
 }
 
 /**
  * Organism: Kanvas editor surat A4 berlatar letterhead Yayasan Hasnur Centre.
- * Menggunakan Composable API (<Tiptap> + useTiptap) agar molekul EditorToolbar dapat membaca state editor tanpa prop drilling.
+ * Posisi judul, tanggal, dan nomor ({{NOMOR_SURAT}}) diatur bebas langsung di dalam kanvas editor.
  */
+
+const SuratTable = Table.extend({
+    addAttributes() {
+        return {
+            ...this.parent?.(),
+            borderless: {
+                default: false,
+                parseHTML: (element) =>
+                    element.getAttribute("data-borderless") === "true",
+                renderHTML: (attributes) =>
+                    attributes.borderless ? { "data-borderless": "true" } : {},
+            },
+            layout: {
+                default: null,
+                parseHTML: (element) =>
+                    element.getAttribute("data-layout") || null,
+                renderHTML: (attributes) =>
+                    attributes.layout ? { "data-layout": attributes.layout } : {},
+            },
+        };
+    },
+});
+
 export function SuratEditor({
     initialHtml,
     templateVersion,
-    tanggalIso,
-    nomorTampil,
-    sudahFinalNomor = false,
+    fontFamilyCss,
     editable = true,
     onChangeHtml,
 }: SuratEditorProps) {
     const editor = useEditor({
-        // Wajib false di Next.js App Router (SSR) agar terhindar dari hydration mismatch.
         immediatelyRender: false,
         editable,
         content: initialHtml,
         extensions: [
             StarterKit,
+            FontFamily,
             TextAlign.configure({
                 types: ["heading", "paragraph"],
             }),
-            Table.configure({
+            TextAlign.configure({
+                types: ["heading", "paragraph"],
+            }),
+            SuratTable.configure({
                 resizable: false,
             }),
             TableRow,
@@ -69,7 +87,6 @@ export function SuratEditor({
         },
     });
 
-    // Sinkronisasi ketika pengguna mengganti template atau mereset surat.
     useEffect(() => {
         if (!editor) return;
         editor.commands.setContent(initialHtml, { emitUpdate: false });
@@ -77,15 +94,22 @@ export function SuratEditor({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editor, templateVersion]);
 
-    // Sinkronisasi mode baca saja setelah nomor surat di-generate.
     useEffect(() => {
         if (!editor) return;
         editor.setEditable(editable);
     }, [editor, editable]);
 
+    const paperStyle = {
+        backgroundImage: `url('${LETTERHEAD_PATH}')`,
+        paddingTop: "126px",
+        paddingRight: "104px",
+        paddingBottom: "112px",
+        paddingLeft: "72px",
+        "--surat-font-family": fontFamilyCss,
+    } as CSSProperties;
+
     return (
         <div className="rounded-xl border border-slate-200/90 bg-slate-200/60 shadow-sm print:rounded-none print:border-0 print:bg-transparent print:shadow-none">
-            {/* Kop surat cetak: pakai <img> + fixed agar selalu tercetak & berulang di tiap halaman A4 */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
                 src={LETTERHEAD_PATH}
@@ -114,12 +138,6 @@ export function SuratEditor({
                                 <tbody>
                                     <tr>
                                         <td className="surat-print-body-cell p-0 align-top">
-                                            <SuratPaperHeader
-                                                tanggalIso={tanggalIso}
-                                                nomorTampil={nomorTampil}
-                                                sudahFinalNomor={sudahFinalNomor}
-                                            />
-
                                             <div className="surat-editor-content">
                                                 <Tiptap.Content />
                                             </div>
@@ -143,11 +161,6 @@ export function SuratEditor({
                         className="surat-paper-sheet mx-auto w-[794px] min-h-[1123px] rounded-md border border-slate-300 bg-white bg-cover bg-top bg-no-repeat shadow-lg"
                         style={paperStyle}
                     >
-                        <SuratPaperHeader
-                            tanggalIso={tanggalIso}
-                            nomorTampil={nomorTampil}
-                            sudahFinalNomor={sudahFinalNomor}
-                        />
                         <div className="min-h-[540px] animate-pulse space-y-3 pt-2">
                             <div className="h-4 w-2/3 rounded bg-slate-200/70" />
                             <div className="h-4 w-full rounded bg-slate-200/70" />

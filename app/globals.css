@@ -228,6 +228,10 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  .surat-editor-content .ProseMirror table[data-borderless="true"]:hover td {
+    outline: none !important;
+  }
 }
 
 /* === Tiptap Editor & Pratinjau Surat Resmi YHC === */
@@ -235,7 +239,7 @@
 .surat-viewer-content {
   outline: none;
   min-height: 540px;
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-family: var(--surat-font-family, "Segoe UI", Calibri, "Liberation Sans", Arial, sans-serif);
   font-size: 10.5pt;
   line-height: 1.55;
   color: #111827;
@@ -291,4 +295,45 @@
 .surat-editor-content .ProseMirror table p:last-child,
 .surat-viewer-content table p:last-child {
   margin-bottom: 0;
+}
+
+/* === Tabel Tanpa Garis & Blok Meta (Nomor / Lampiran / Perihal) === */
+.surat-editor-content .ProseMirror table[data-borderless="true"],
+.surat-viewer-content table[data-borderless="true"] {
+  margin: 0 0 0.85rem;
+}
+
+.surat-editor-content .ProseMirror table[data-borderless="true"] th,
+.surat-editor-content .ProseMirror table[data-borderless="true"] td,
+.surat-viewer-content table[data-borderless="true"] th,
+.surat-viewer-content table[data-borderless="true"] td {
+  border: none;
+  background-color: transparent;
+  padding: 2px 4px;
+}
+
+/* Garis bantu sangat samar hanya saat diarahkan kursor di mode editor */
+.surat-editor-content .ProseMirror table[data-borderless="true"]:hover td {
+  outline: 1px dashed rgba(148, 163, 184, 0.45);
+}
+
+/* Kunci lebar kolom Nomor / Lampiran / Perihal agar ":" sejajar vertikal */
+.surat-editor-content .ProseMirror table[data-layout="meta"] td,
+.surat-viewer-content table[data-layout="meta"] td {
+  padding: 1.5px 0;
+}
+
+.surat-editor-content .ProseMirror table[data-layout="meta"] td:nth-child(1),
+.surat-viewer-content table[data-layout="meta"] td:nth-child(1) {
+  width: 96px;
+}
+
+.surat-editor-content .ProseMirror table[data-layout="meta"] td:nth-child(2),
+.surat-viewer-content table[data-layout="meta"] td:nth-child(2) {
+  width: 14px;
+}
+
+.surat-editor-content .ProseMirror table[data-layout="meta"] td:nth-child(3),
+.surat-viewer-content table[data-layout="meta"] td:nth-child(3) {
+  width: auto;
 }

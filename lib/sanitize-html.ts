@@ -1,6 +1,6 @@
 import DOMPurify from "isomorphic-dompurify";
-
 const ALLOWED_TAGS = [
+    "div",
     "p",
     "br",
     "strong",
@@ -27,8 +27,13 @@ const ALLOWED_TAGS = [
     "col",
     "span",
 ];
-
-const ALLOWED_ATTR = ["style", "colspan", "rowspan"];
+const ALLOWED_ATTR = [
+    "style",
+    "colspan",
+    "rowspan",
+    "data-borderless",
+    "data-layout",
+];
 
 /**
  * Membersihkan HTML hasil Tiptap sebelum disimpan ke database atau dirender ulang.

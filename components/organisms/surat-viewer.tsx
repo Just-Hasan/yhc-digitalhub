@@ -23,6 +23,9 @@ export function SuratViewer({
         paddingLeft: "72px",
     };
 
+    // Kompatibilitas mundur untuk surat lama yang nomornya belum tertanam di dalam isiHtml
+    const sudahMemuatNomorDiHtml = isiHtmlBersih.includes(nomorLengkap);
+
     return (
         <div className="rounded-xl border border-slate-200/90 bg-slate-200/60 shadow-sm print:rounded-none print:border-0 print:bg-transparent print:shadow-none">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -49,11 +52,13 @@ export function SuratViewer({
                         <tbody>
                             <tr>
                                 <td className="surat-print-body-cell p-0 align-top">
-                                    <SuratPaperHeader
-                                        tanggalIso={tanggalIso}
-                                        nomorTampil={nomorLengkap}
-                                        sudahFinalNomor
-                                    />
+                                    {!sudahMemuatNomorDiHtml && (
+                                        <SuratPaperHeader
+                                            tanggalIso={tanggalIso}
+                                            nomorTampil={nomorLengkap}
+                                            sudahFinalNomor
+                                        />
+                                    )}
                                     <div
                                         className="surat-viewer-content"
                                         dangerouslySetInnerHTML={{
