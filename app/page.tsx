@@ -1,8 +1,10 @@
+import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Eye, FilePlus2, ShieldCheck } from "lucide-react";
 import { bolehBuatSurat, getCurrentUser, isAdmin } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
-import { Badge } from "@/components/atoms";
+import { Badge, Button } from "@/components/atoms";
 import {
     Card,
     CardContent,
@@ -18,7 +20,7 @@ const LABEL_JENJANG: Record<string, string> = {
     EKSEKUTIF: "Eksekutif",
 };
 
-export default async function HomePage() {
+async function HomeContent() {
     const user = await getCurrentUser();
     if (!user) {
         redirect("/login");
@@ -26,8 +28,8 @@ export default async function HomePage() {
 
     const unitKerja = user.unitKerjaId
         ? await prisma.unitKerja.findUnique({
-              where: { id: user.unitKerjaId },
-          })
+            where: { id: user.unitKerjaId },
+        })
         : null;
 
     const bisaBuatSurat = bolehBuatSurat(user);
@@ -67,12 +69,23 @@ export default async function HomePage() {
                         </CardDescription>
                     </div>
 
-                    <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
                         {bisaBuatSurat ? (
-                            <Badge className="px-3.5 py-2 text-xs bg-[#11284b] text-white rounded-xl">
-                                <FilePlus2 className="size-3.5" />
-                                Hak Akses: Pembuat &amp; Pengunggah Surat
-                            </Badge>
+                            <>
+                                <Badge className="px-3.5 py-2 text-xs bg-[#11284b] text-white rounded-xl">
+                                    <FilePlus2 className="size-3.5" />
+                                    Hak Akses: Pembuat &amp; Pengunggah Surat
+                                </Badge>
+                                <Button
+                                    asChild
+                                    className="bg-[#11284b] hover:bg-[#1a3b70] text-white rounded-xl"
+                                >
+                                    <Link href="/surat/baru">
+                                        <FilePlus2 className="size-4" />
+                                        Buat Surat Baru
+                                    </Link>
+                                </Button>
+                            </>
                         ) : (
                             <Badge
                                 variant="secondary"
@@ -90,5 +103,19 @@ export default async function HomePage() {
                 </CardContent>
             </Card>
         </DashboardTemplate>
+    );
+}
+
+export default function HomePage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
+                    Memuat halaman...
+                </div>
+            }
+        >
+            <HomeContent />
+        </Suspense>
     );
 }

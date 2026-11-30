@@ -31,12 +31,7 @@ export function LoginHeroPanel() {
             {/* Bagian Atas: Logo Resmi Hasnur Centre */}
             <div className="relative z-10 flex items-center justify-between gap-4">
                 <LogoBrand size="lg" />
-                <Badge
-                    variant="gold"
-                    className="hidden sm:inline-flex px-3 py-1 text-[11px] uppercase tracking-wider"
-                >
-                    Internal Portal
-                </Badge>
+
             </div>
 
             {/* Bagian Tengah: Headline & Pilar Fitur Digitalhub */}
@@ -61,28 +56,7 @@ export function LoginHeroPanel() {
                     terpercaya.
                 </p>
 
-                <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <FeatureCardItem
-                        icon={<Hash className="size-4" />}
-                        title="Penomoran Otomatis"
-                        description="Nomor surat terstandar secara real-time, bebas duplikasi, dan tercatat di log audit."
-                    />
-                    <FeatureCardItem
-                        icon={<FileCheck2 className="size-4" />}
-                        title="Standar Kop Resmi"
-                        description="Generate PDF langsung dengan letterhead standar Yayasan Hasnur Centre."
-                    />
-                    <FeatureCardItem
-                        icon={<Building2 className="size-4" />}
-                        title="Sinergi Unit Kerja"
-                        description="Transparansi riwayat surat & kunjungan antar unit di lingkungan yayasan."
-                    />
-                    <FeatureCardItem
-                        icon={<ShieldCheck className="size-4" />}
-                        title="Visibilitas Berjenjang"
-                        description="Kontrol akses dokumen terproteksi mulai dari semua karyawan, unit, hingga eksekutif."
-                    />
-                </div>
+
             </div>
 
             {/* Bagian Bawah: Footer Identitas Yayasan */}

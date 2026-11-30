@@ -151,18 +151,7 @@ export function LoginFormCard() {
                     <Separator />
                 </div>
 
-                <CardFooter className="pt-0">
-                    <Alert variant="info">
-                        <ShieldAlert className="size-4" />
-                        <AlertTitle>Akses Internal Terkelola</AlertTitle>
-                        <AlertDescription>
-                            Sistem ini tidak menyediakan pendaftaran mandiri
-                            (sign-up). Seluruh akun karyawan diimpor dan dikelola
-                            secara terpusat oleh Administrator / Sekretariat
-                            Yayasan.
-                        </AlertDescription>
-                    </Alert>
-                </CardFooter>
+
             </Card>
         </div>
     );

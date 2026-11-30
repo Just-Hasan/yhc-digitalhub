@@ -6,8 +6,8 @@ export async function aturCounterAwal(
 ) {
     const { scope, nomorTerakhir, alasan, oleh } = params;
 
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(scope)) {
-        throw new Error("Format scope harus YYYY-MM, misalnya 2026-03.");
+    if (!/^\d{4}$/.test(scope)) {
+        throw new Error("Format scope harus YYYY, misalnya 2026.");
     }
     if (!Number.isInteger(nomorTerakhir) || nomorTerakhir < 0) {
         throw new Error("Nomor terakhir harus bilangan bulat nol atau lebih.");
