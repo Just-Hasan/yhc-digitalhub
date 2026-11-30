@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import {
     AlertCircle,
     CheckCircle2,
+    ExternalLink,
     FilePlus2,
     Loader2,
     Printer,
@@ -29,6 +30,7 @@ import {
     tanggalHariIniWITA,
 } from "@/lib/template-surat";
 import { generateSuratAction } from "@/app/surat/baru/actions";
+import Link from "next/link";
 
 export interface SuratGeneratorFormProps {
     penerbitList: MasterOpsi[];
@@ -258,8 +260,10 @@ export function SuratGeneratorForm({
                                     onClick={() => window.print()}
                                     className="w-full"
                                 >
-                                    <Printer className="size-4" />
-                                    Cetak / Simpan PDF
+                                    <Link href={`/surat/${hasil.id}`}>
+                                        <ExternalLink className="size-4" />
+                                        Lihat Detail
+                                    </Link>
                                 </Button>
                             )}
                         </CardContent>

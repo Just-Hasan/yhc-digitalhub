@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Eye, FilePlus2, ShieldCheck } from "lucide-react";
+import { Eye, FilePlus2, FolderOpen, ShieldCheck } from "lucide-react";
 import { bolehBuatSurat, getCurrentUser, isAdmin } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Badge, Button } from "@/components/atoms";
@@ -83,6 +83,12 @@ async function HomeContent() {
                                     <Link href="/surat/baru">
                                         <FilePlus2 className="size-4" />
                                         Buat Surat Baru
+                                    </Link>
+                                </Button>
+                                <Button variant="outline" asChild className="rounded-xl">
+                                    <Link href="/surat">
+                                        <FolderOpen className="size-4" />
+                                        Arsip Surat
                                     </Link>
                                 </Button>
                             </>
