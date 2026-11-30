@@ -3,6 +3,79 @@ const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI
 export const KOTA_SURAT_DEFAULT = "Barito Kuala";
 export const LETTERHEAD_PATH = "/templates/letterhead-yhc.jpg";
 
+export const TOKEN_NOMOR_SURAT = "{{NOMOR_SURAT}}";
+export const TOKEN_TANGGAL_SURAT = "{{TANGGAL_SURAT}}";
+
+export interface OpsiFontSurat {
+    id: string;
+    nama: string;
+    css: string;
+
+
+
+}
+
+export function buatBlokMetaSurat(lampiran = "-", perihalHtml = "<strong>[Isi Perihal Surat]</strong>") {
+    return `
+<table data-borderless="true" data-layout="meta">
+  <tbody>
+    <tr>
+      <td><p>Nomor</p></td>
+      <td><p>:</p></td>
+      <td><p>${TOKEN_NOMOR_SURAT}</p></td>
+    </tr>
+    <tr>
+      <td><p>Lampiran</p></td>
+      <td><p>:</p></td>
+      <td><p>${lampiran}</p></td>
+    </tr>
+    <tr>
+      <td><p>Perihal</p></td>
+      <td><p>:</p></td>
+      <td><p>${perihalHtml}</p></td>
+    </tr>
+  </tbody>
+</table>
+`.trim();
+}
+
+export const OPSI_FONT_SURAT: OpsiFontSurat[] = [
+    {
+        id: "segoe",
+        nama: "Segoe UI / Calibri (Sans-Serif)",
+        css: '"Segoe UI", Calibri, "Liberation Sans", "Noto Sans", Arial, sans-serif',
+    },
+    {
+        id: "times",
+        nama: "Times New Roman (Serif Resmi)",
+        css: '"Times New Roman", "Liberation Serif", "Nimbus Roman", Times, Georgia, serif',
+    },
+    {
+        id: "arial",
+        nama: "Arial / Helvetica",
+        css: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+    },
+    {
+        id: "georgia",
+        nama: "Georgia / Cambria (Serif)",
+        css: 'Georgia, Cambria, "Liberation Serif", serif',
+    },
+    {
+        id: "mono",
+        nama: "Courier New (Monospace)",
+        css: '"Courier New", "Liberation Mono", Courier, monospace',
+    },
+];
+
+export const DEFAULT_FONT_ID = "segoe";
+
+export function getFontCssById(fontId?: string): string {
+    return (
+        OPSI_FONT_SURAT.find((f) => f.id === fontId)?.css ??
+        OPSI_FONT_SURAT[0].css
+    );
+}
+
 /**
  * Mengembalikan tanggal hari ini dalam format YYYY-MM-DD (WITA / Asia/Makassar).
  */
@@ -16,7 +89,7 @@ export function tanggalHariIniWITA(): string {
 }
 
 /**
- * Memformat tanggal YYYY-MM-DD ke format surat Indonesia: "25 November 2026".
+ * Memformat tanggal YYYY-MM-DD ke format surat Indonesia: "30 November 2026".
  */
 export function formatTanggalSuratIndonesia(tanggalIso: string): string {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalIso)) {
@@ -33,7 +106,6 @@ export function formatTanggalSuratIndonesia(tanggalIso: string): string {
 
 /**
  * Pratinjau format nomor surat sebelum di-generate server.
- * Contoh: "...../HC/SKUM-PMH/XI/2026"
  */
 export function formatPratinjauNomor(params: {
     kodePenerbit?: string;
@@ -61,6 +133,9 @@ export interface TemplateSuratItem {
     id: string;
     nama: string;
     deskripsi: string;
+    defaultFontId: string;
+    defaultPenerbitKode?: string;
+    defaultPerihalKode?: string;
     html: string;
 }
 
@@ -68,9 +143,14 @@ export const TEMPLATE_SURAT_YHC: TemplateSuratItem[] = [
     {
         id: "permohonan-audiensi",
         nama: "Permohonan Audiensi / Kerja Sama",
-        deskripsi: "Struktur standar surat permohonan lengkap dengan tabel agenda dan penutup.",
+        deskripsi: "Tanggal kanan atas, nomor rata kiri, tabel agenda, dan penutup.",
+        defaultFontId: "segoe",
+        defaultPenerbitKode: "SKUM",
+        defaultPerihalKode: "PMH",
         html: `
-<p>Lampiran : 1 bundel<br>Perihal : <strong>Permohonan Audiensi [Nama Program / Kerja Sama]</strong></p>
+<p style="text-align: right;">${KOTA_SURAT_DEFAULT}, ${TOKEN_TANGGAL_SURAT}</p>
+${buatBlokMetaSurat("1 bundel", "<strong>Permohonan Audiensi [Nama Program / Kerja Sama]</strong>")}
+<p>Nomor : ${TOKEN_NOMOR_SURAT}<br>Lampiran : 1 bundel<br>Perihal : <strong>Permohonan Audiensi [Nama Program / Kerja Sama]</strong></p>
 <p><strong>Kepada Yth.<br>[Nama Penerima]<br>[Jabatan / Instansi]</strong><br>di -<br>Tempat</p>
 <p>Dengan hormat,</p>
 <p style="text-align: justify;">Yayasan Hasnur Centre adalah Yayasan yang bergerak di bidang Pendidikan, Kelembagaan, Keagamaan, Sosial dan Kepemudaan dengan salah satu fokusnya yaitu pengembangan sumber daya manusia guna memberikan kontribusi dan dampak kepada masyarakat. Kami berkomitmen mendorong inovasi pendidikan dan sosial melalui program transformatif serta kolaborasi strategis yang berorientasi pada dampak nyata.</p>
@@ -98,11 +178,43 @@ export const TEMPLATE_SURAT_YHC: TemplateSuratItem[] = [
 `.trim(),
     },
     {
+        id: "internal-memo",
+        nama: "Internal Memo (Judul & Nomor Tengah)",
+        deskripsi: "Format Internal Memo dengan judul dan nomor rata tengah serta tabel memo.",
+        defaultFontId: "times",
+        defaultPenerbitKode: "ADM",
+        defaultPerihalKode: "IM",
+        html: `
+        <p style="text-align: right;">${KOTA_SURAT_DEFAULT}, ${TOKEN_TANGGAL_SURAT}</p>
+${buatBlokMetaSurat("-", "<strong>[Isi Perihal Surat]</strong>")}
+<table>
+  <tbody>
+    <tr>
+      <td><p><strong>Dari</strong> : [Nama / Unit Pengirim]</p></td>
+      <td><p><strong>Tanggal</strong> : ${TOKEN_TANGGAL_SURAT}</p></td>
+    </tr>
+    <tr>
+      <td><p><strong>Kepada</strong> : [Nama / Unit Penerima]</p></td>
+      <td><p><strong>Perihal</strong> : [Perihal Internal Memo]</p></td>
+    </tr>
+  </tbody>
+</table>
+<p>Dengan hormat,</p>
+<p style="text-align: justify;">[Tuliskan isi pokok internal memo di sini...]</p>
+<p style="text-align: justify;">Demikian internal memo ini disampaikan untuk menjadi perhatian dan dilaksanakan sebagaimana mestinya. Terima kasih.</p>
+<p>Hormat kami,</p>
+<p><br><br><br></p>
+<p><strong><u>[NAMA PEJABAT PENANDATANGAN]</u></strong><br>[Jabatan]</p>
+`.trim(),
+    },
+    {
         id: "surat-umum",
         nama: "Surat Resmi Kosong (Kerangka Dasar)",
-        deskripsi: "Kerangka minimal Lampiran, Perihal, tujuan, isi paragraf, dan blok tanda tangan.",
+        deskripsi: "Kerangka minimal bebas ubah posisi tanggal, judul, dan nomor surat.",
+        defaultFontId: "segoe",
         html: `
-<p>Lampiran : -<br>Perihal : <strong>[Isi Perihal Surat]</strong></p>
+<p style="text-align: right;">${KOTA_SURAT_DEFAULT}, ${TOKEN_TANGGAL_SURAT}</p>
+<p>Nomor : ${TOKEN_NOMOR_SURAT}<br>Lampiran : -<br>Perihal : <strong>[Isi Perihal Surat]</strong></p>
 <p><strong>Kepada Yth.<br>[Nama Penerima]<br>[Jabatan / Instansi]</strong><br>di -<br>Tempat</p>
 <p>Dengan hormat,</p>
 <p style="text-align: justify;">[Tuliskan isi pokok surat di sini...]</p>

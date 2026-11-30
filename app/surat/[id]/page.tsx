@@ -140,81 +140,55 @@ async function DetailSuratContent({
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                {/* Panel informasi metadata surat */}
-                <div className="print:hidden xl:col-span-4">
-                    <Card className="sticky top-6 border-slate-200/90 shadow-sm">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base text-slate-900">
-                                Informasi Surat
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-3 text-sm">
-                            <div>
-                                <p className="text-xs text-slate-500">Nomor Surat</p>
-                                <p className="font-mono font-semibold text-slate-900 break-all">
-                                    {surat.nomorLengkap}
-                                </p>
-                            </div>
-                            <Separator />
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <p className="text-xs text-slate-500">Tanggal Surat</p>
-                                    <p className="font-medium text-slate-800">
-                                        {formatTanggalSuratIndonesia(tanggalIso)}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-slate-500">Periode Counter</p>
-                                    <p className="font-mono font-medium text-slate-800">
-                                        {surat.periodeScope}
-                                    </p>
-                                </div>
-                            </div>
-                            <div>
-                                <p className="text-xs text-slate-500">Penerbit</p>
-                                <p className="font-medium text-slate-800">
-                                    {surat.penerbit.kode} — {surat.penerbit.nama}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-xs text-slate-500">Perihal</p>
-                                <p className="font-medium text-slate-800">
-                                    {surat.perihal.kode} — {surat.perihal.nama}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-xs text-slate-500">Unit Kerja</p>
-                                <p className="font-medium text-slate-800">
-                                    {surat.unitKerja
-                                        ? `${surat.unitKerja.nama} (${surat.unitKerja.kode})`
-                                        : "Pusat / Lintas Unit"}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-xs text-slate-500">Dibuat Oleh</p>
-                                <p className="font-medium text-slate-800">
-                                    {surat.pembuat?.name ?? "—"}
-                                </p>
-                            </div>
-                            <Separator />
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <SuratStatusBadge status={surat.status} />
-                                <SuratVisibilitasBadge visibilitas={surat.visibilitas} />
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+            {/* Panel informasi metadata surat */}
+            {/* Kartu informasi surat ringkas di atas (disembunyikan saat cetak) */}
+            <Card className="print:hidden border-slate-200/90 shadow-sm">
+                <CardContent className="grid grid-cols-2 gap-4 pt-5 text-sm sm:grid-cols-3 lg:grid-cols-6">
+                    <div>
+                        <p className="text-xs text-slate-500">Tanggal Surat</p>
+                        <p className="font-medium text-slate-800">
+                            {formatTanggalSuratIndonesia(tanggalIso)}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-slate-500">Penerbit</p>
+                        <p className="font-medium text-slate-800">
+                            {surat.penerbit.kode} — {surat.penerbit.nama}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-slate-500">Perihal</p>
+                        <p className="font-medium text-slate-800">
+                            {surat.perihal.kode} — {surat.perihal.nama}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-slate-500">Unit Kerja</p>
+                        <p className="font-medium text-slate-800">
+                            {surat.unitKerja ? surat.unitKerja.nama : "Pusat / Lintas Unit"}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-slate-500">Dibuat Oleh</p>
+                        <p className="font-medium text-slate-800">
+                            {surat.pembuat?.name ?? "—"}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-xs text-slate-500">Visibilitas</p>
+                        <div className="mt-0.5">
+                            <SuratVisibilitasBadge visibilitas={surat.visibilitas} />
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
 
-                {/* Kanvas dokumen A4 read-only */}
-                <div className="xl:col-span-8 print:col-span-12">
-                    <SuratViewer
-                        nomorLengkap={surat.nomorLengkap}
-                        tanggalIso={tanggalIso}
-                        isiHtmlBersih={isiHtmlBersih}
-                    />
-                </div>
-            </div>
+            {/* Kanvas dokumen A4 read-only lebar penuh */}
+            <SuratViewer
+                nomorLengkap={surat.nomorLengkap}
+                tanggalIso={tanggalIso}
+                isiHtmlBersih={isiHtmlBersih}
+            />
         </DashboardTemplate>
     );
 }

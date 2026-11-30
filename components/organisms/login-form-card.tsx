@@ -8,7 +8,6 @@ import {
     Loader2,
     Lock,
     Mail,
-    ShieldAlert,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Button, LogoBrand, Separator } from "@/components/atoms";
@@ -19,7 +18,6 @@ import {
     Card,
     CardContent,
     CardDescription,
-    CardFooter,
     CardHeader,
     CardTitle,
     FormField,
@@ -64,8 +62,8 @@ export function LoginFormCard() {
 
     return (
         <div className="w-full max-w-md space-y-6">
-            {/* Logo mobile ketika di layar kecil */}
-            <div className="flex justify-center lg:hidden">
+            {/* Logo Hasnur Centre di atas form login */}
+            <div className="flex justify-center">
                 <LogoBrand size="md" />
             </div>
 
