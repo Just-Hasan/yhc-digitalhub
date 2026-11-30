@@ -6,6 +6,7 @@ export { Separator } from "./separator";
 export { Checkbox } from "./checkbox";
 export { Textarea } from "./textarea";
 export * from "./editor-toolbar-button";
+export * from "./surat-status-badge";
 export {
     Select,
     SelectContent,
