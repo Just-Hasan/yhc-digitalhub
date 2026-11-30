@@ -152,24 +152,74 @@
 }
 
 /* === Mode Cetak A4 Letterhead === */
+/* === Mode Cetak A4 Letterhead (Multi-Halaman) === */
 @media print {
   @page {
     size: A4 portrait;
     margin: 0;
   }
 
+  html,
   body {
-    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
+  /* Gambar letterhead penuh A4 dan otomatis berulang di setiap halaman */
+  .surat-print-letterhead {
+    position: fixed;
+    inset: 0;
+    width: 210mm;
+    height: 297mm;
+    object-fit: cover;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* Reset kotak editor agar transparan dan tidak menutupi gambar letterhead */
   .surat-paper-sheet {
+    position: relative;
+    z-index: 1;
     width: 210mm !important;
-    min-height: 297mm !important;
+    min-height: 0 !important;
     margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    background-image: none !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
+  }
+
+  .surat-print-frame {
+    position: relative;
+    z-index: 1;
+    width: 210mm;
+    border-collapse: collapse;
+  }
+
+  /* Ruang aman logo Hasnur Centre di atas (berulang di setiap halaman) */
+  .surat-print-header-spacer {
+    height: 36mm;
+  }
+
+  /* Ruang aman alamat Jakarta & Barito Kuala di bawah (berulang di setiap halaman) */
+  .surat-print-footer-spacer {
+    height: 32mm;
+  }
+
+  /* Ruang aman margin kiri & gelombang biru sisi kanan */
+  .surat-print-body-cell {
+    padding-left: 19mm !important;
+    padding-right: 28mm !important;
+  }
+
+  /* Hindari baris tabel terpotong di tengah saat ganti halaman */
+  .surat-editor-content .ProseMirror tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
