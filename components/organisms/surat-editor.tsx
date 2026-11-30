@@ -84,7 +84,16 @@ export function SuratEditor({
     }, [editor, editable]);
 
     return (
-        <div className="rounded-xl border border-slate-200/90 bg-slate-200/60 shadow-sm print:border-0 print:bg-white print:shadow-none">
+        <div className="rounded-xl border border-slate-200/90 bg-slate-200/60 shadow-sm print:rounded-none print:border-0 print:bg-transparent print:shadow-none">
+            {/* Kop surat cetak: pakai <img> + fixed agar selalu tercetak & berulang di tiap halaman A4 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+                src={LETTERHEAD_PATH}
+                alt=""
+                aria-hidden="true"
+                className="surat-print-letterhead hidden print:block"
+            />
+
             {editor ? (
                 <Tiptap instance={editor}>
                     {editable && <EditorToolbar />}
@@ -94,15 +103,37 @@ export function SuratEditor({
                             className="surat-paper-sheet mx-auto w-[794px] min-h-[1123px] rounded-md border border-slate-300 bg-white bg-cover bg-top bg-no-repeat shadow-lg"
                             style={paperStyle}
                         >
-                            <SuratPaperHeader
-                                tanggalIso={tanggalIso}
-                                nomorTampil={nomorTampil}
-                                sudahFinalNomor={sudahFinalNomor}
-                            />
+                            <table className="surat-print-frame w-full border-collapse">
+                                <thead className="hidden print:table-header-group">
+                                    <tr>
+                                        <td>
+                                            <div className="surat-print-header-spacer" />
+                                        </td>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td className="surat-print-body-cell p-0 align-top">
+                                            <SuratPaperHeader
+                                                tanggalIso={tanggalIso}
+                                                nomorTampil={nomorTampil}
+                                                sudahFinalNomor={sudahFinalNomor}
+                                            />
 
-                            <div className="surat-editor-content">
-                                <Tiptap.Content />
-                            </div>
+                                            <div className="surat-editor-content">
+                                                <Tiptap.Content />
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                                <tfoot className="hidden print:table-footer-group">
+                                    <tr>
+                                        <td>
+                                            <div className="surat-print-footer-spacer" />
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
                         </div>
                     </div>
                 </Tiptap>

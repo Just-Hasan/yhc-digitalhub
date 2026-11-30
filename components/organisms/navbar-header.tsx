@@ -31,7 +31,7 @@ export function NavbarHeader({
     }
 
     return (
-        <header className="bg-gradient-to-r from-[#071326] via-[#11284b] to-[#1a3b70] text-white shadow-md border-b border-blue-900/40">
+        <header className="bg-gradient-to-r print:hidden from-[#071326] via-[#11284b] to-[#1a3b70] text-white shadow-md border-b border-blue-900/40">
             <div className="mx-auto max-w-6xl px-6 py-3.5 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <LogoBrand size="sm" />

@@ -1,7 +1,7 @@
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 export const KOTA_SURAT_DEFAULT = "Barito Kuala";
-export const LETTERHEAD_PATH = "/templates/letterhead-yhc.png";
+export const LETTERHEAD_PATH = "/templates/letterhead-yhc.jpg";
 
 /**
  * Mengembalikan tanggal hari ini dalam format YYYY-MM-DD (WITA / Asia/Makassar).
