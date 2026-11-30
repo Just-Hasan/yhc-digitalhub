@@ -22,7 +22,7 @@ export function LogoBrand({ size = "md", className }: LogoBrandProps) {
     return (
         <div
             className={cn(
-                "inline-flex items-center bg-white shadow-md shadow-blue-950/20 border border-slate-100",
+                "inline-flex items-center bg-white border border-slate-100",
                 cfg.padClass,
                 className,
             )}

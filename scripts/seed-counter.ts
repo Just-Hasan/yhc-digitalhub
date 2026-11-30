@@ -4,7 +4,7 @@ import { aturCounterAwal } from "../lib/atur-counter";
 
 // Nilai = nomor terakhir yang sudah terpakai di bulan itu.
 const DATA: Record<string, number> = {
-    "2026-11": 0, // GANTI dengan nomor terakhir bulan ini dari sekretaris
+    "2026": 0, // GANTI dengan nomor terakhir bulan ini dari sekretaris
 };
 
 async function main() {

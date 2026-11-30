@@ -5,6 +5,7 @@ export { Badge, badgeVariants } from "./badge";
 export { Separator } from "./separator";
 export { Checkbox } from "./checkbox";
 export { Textarea } from "./textarea";
+export * from "./editor-toolbar-button";
 export {
     Select,
     SelectContent,
