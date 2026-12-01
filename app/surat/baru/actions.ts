@@ -8,20 +8,24 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
     DEFAULT_FONT_ID,
-    TOKEN_NOMOR_SURAT,
-    TOKEN_TANGGAL_SURAT,
-    formatTanggalSuratIndonesia,
-    getFontCssById,
+    rakitHtmlSuratLengkap,
+    type TataLetakSurat,
 } from "@/lib/template-surat";
 
 export interface GenerateSuratInput {
+    tataLetak: TataLetakSurat;
     penerbitId: number;
     perihalId: number;
     tanggalSurat: string; // YYYY-MM-DD
     isBackdate: boolean;
     visibilitas: string;
     fontId?: string;
-    isiHtml: string;
+    lampiran?: string;
+    perihalTeks?: string;
+    judulMemo?: string;
+    memoDari?: string;
+    memoKepada?: string;
+    bodyHtml: string;
 }
 
 export type GenerateSuratResult =
@@ -46,6 +50,8 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
     "EKSEKUTIF",
 ];
 
+const TATA_LETAK_VALID: TataLetakSurat[] = ["SURAT_RESMI", "INTERNAL_MEMO"];
+
 export async function generateSuratAction(
     input: GenerateSuratInput,
 ): Promise<GenerateSuratResult> {
@@ -60,6 +66,9 @@ export async function generateSuratAction(
         };
     }
 
+    if (!TATA_LETAK_VALID.includes(input.tataLetak)) {
+        return { ok: false, error: "Bentuk / template surat tidak valid." };
+    }
     if (!Number.isInteger(input.penerbitId) || !Number.isInteger(input.perihalId)) {
         return { ok: false, error: "Penerbit dan kode perihal wajib dipilih." };
     }
@@ -70,16 +79,10 @@ export async function generateSuratAction(
         return { ok: false, error: "Tingkat visibilitas dokumen tidak valid." };
     }
 
-    const htmlBersih = sanitizeSuratHtml(input.isiHtml ?? "").trim();
-    const teksPolos = htmlBersih.replace(/<[^>]*>/g, "").trim();
+    const bodyBersih = sanitizeSuratHtml(input.bodyHtml ?? "").trim();
+    const teksPolos = bodyBersih.replace(/<[^>]*>/g, "").trim();
     if (!teksPolos) {
         return { ok: false, error: "Isi surat tidak boleh kosong." };
-    }
-    if (!htmlBersih.includes(TOKEN_NOMOR_SURAT)) {
-        return {
-            ok: false,
-            error: `Placeholder ${TOKEN_NOMOR_SURAT} tidak ditemukan di dalam isi surat. Klik tombol "Nomor" di toolbar agar nomor surat resmi terisi otomatis.`,
-        };
     }
 
     const [penerbit, perihal] = await Promise.all([
@@ -92,8 +95,6 @@ export async function generateSuratAction(
     }
 
     const tanggalDate = new Date(`${input.tanggalSurat}T12:00:00+08:00`);
-    const tanggalIndonesia = formatTanggalSuratIndonesia(input.tanggalSurat);
-    const fontCss = getFontCssById(input.fontId ?? DEFAULT_FONT_ID);
 
     try {
         const hasilSimpan = await prisma.$transaction(async (tx) => {
@@ -104,12 +105,22 @@ export async function generateSuratAction(
                 backdate: Boolean(input.isBackdate),
             });
 
-            const isiDenganTokenTerisi = htmlBersih
-                .replaceAll(TOKEN_NOMOR_SURAT, hasilNomor.nomorLengkap)
-                .replaceAll(TOKEN_TANGGAL_SURAT, tanggalIndonesia);
+            const isiLengkap = rakitHtmlSuratLengkap(
+                {
+                    tataLetak: input.tataLetak,
+                    nomorTampil: hasilNomor.nomorLengkap,
+                    tanggalIso: input.tanggalSurat,
+                    fontId: input.fontId ?? DEFAULT_FONT_ID,
+                    lampiran: input.lampiran,
+                    perihalTeks: input.perihalTeks,
+                    judulMemo: input.judulMemo,
+                    memoDari: input.memoDari,
+                    memoKepada: input.memoKepada,
+                },
+                bodyBersih,
+            );
 
-            // Bungkus dengan font dasar pilihan user agar SuratViewer merender font yang sama persis
-            const isiTersimpan = `<div style="font-family: ${fontCss};">${isiDenganTokenTerisi}</div>`;
+            const isiTersimpan = sanitizeSuratHtml(isiLengkap);
 
             const suratBaru = await tx.surat.create({
                 data: {
@@ -136,7 +147,7 @@ export async function generateSuratAction(
 
             return {
                 ...suratBaru,
-                isiHtmlFinal: isiDenganTokenTerisi,
+                isiHtmlFinal: isiTersimpan,
             };
         });
 
