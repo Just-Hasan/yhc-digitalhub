@@ -7,29 +7,30 @@ import {
     AlignLeft,
     AlignRight,
     Bold,
-    CalendarPlus,
-    Hash,
+    Code,
+    FileCode,
     Italic,
+    Link,
     List,
     ListOrdered,
+    Minus,
+    Quote,
     Redo2,
+    RemoveFormatting,
+    Strikethrough,
     Table,
     TableColumnsSplit,
     TableRowsSplit,
     Trash2,
     Underline,
     Undo2,
+    Unlink,
 } from "lucide-react";
 import { Button, EditorToolbarButton, Separator } from "@/components/atoms";
-import {
-    buatBlokMetaSurat,
-    OPSI_FONT_SURAT,
-    TOKEN_NOMOR_SURAT,
-    TOKEN_TANGGAL_SURAT,
-} from "@/lib/template-surat";
+import { OPSI_FONT_SURAT } from "@/lib/template-surat";
 
 /**
- * Molecule: Toolbar format teks, font seleksi, perataan, daftar, tabel, dan sisip token nomor/tanggal.
+ * Molecule: Toolbar Rich Text Editor lengkap ala Filament (Heading, Font, Format, Link, Struktur, Tabel).
  */
 export function EditorToolbar() {
     const { editor } = useTiptap();
@@ -37,22 +38,33 @@ export function EditorToolbar() {
     const state = useEditorState({
         editor,
         selector: ({ editor: e }) => ({
+            headingLevel: e?.isActive("heading", { level: 1 })
+                ? "1"
+                : e?.isActive("heading", { level: 2 })
+                    ? "2"
+                    : e?.isActive("heading", { level: 3 })
+                        ? "3"
+                        : "0",
+            activeFont:
+                (e?.getAttributes("textStyle")?.fontFamily as string | undefined) ??
+                "",
             bold: e?.isActive("bold") ?? false,
             italic: e?.isActive("italic") ?? false,
             underline: e?.isActive("underline") ?? false,
+            strike: e?.isActive("strike") ?? false,
+            code: e?.isActive("code") ?? false,
+            link: e?.isActive("link") ?? false,
             alignLeft: e?.isActive({ textAlign: "left" }) ?? false,
             alignCenter: e?.isActive({ textAlign: "center" }) ?? false,
             alignRight: e?.isActive({ textAlign: "right" }) ?? false,
             alignJustify: e?.isActive({ textAlign: "justify" }) ?? false,
             bulletList: e?.isActive("bulletList") ?? false,
-            isBorderlessTable: Boolean(e?.getAttributes("table")?.borderless),
             orderedList: e?.isActive("orderedList") ?? false,
+            blockquote: e?.isActive("blockquote") ?? false,
+            codeBlock: e?.isActive("codeBlock") ?? false,
             inTable: e?.isActive("table") ?? false,
             canUndo: e?.can().undo() ?? false,
             canRedo: e?.can().redo() ?? false,
-            activeFont:
-                (e?.getAttributes("textStyle")?.fontFamily as string | undefined) ??
-                "",
         }),
     });
 
@@ -69,6 +81,16 @@ export function EditorToolbar() {
                     .includes(f.css.split(",")[0].replace(/['"]/g, "").toLowerCase()),
         )?.id ?? "";
 
+    function handleHeadingChange(val: string) {
+        if (!editor) return;
+        if (val === "0") {
+            editor.chain().focus().setParagraph().run();
+            return;
+        }
+        const level = Number(val) as 1 | 2 | 3;
+        editor.chain().focus().toggleHeading({ level }).run();
+    }
+
     function handleFontChange(fontId: string) {
         if (!editor) return;
         if (!fontId) {
@@ -81,19 +103,58 @@ export function EditorToolbar() {
         }
     }
 
+    function handleSetLink() {
+        if (!editor) return;
+        const previousUrl =
+            (editor.getAttributes("link").href as string | undefined) ?? "";
+        const url = window.prompt(
+            "Masukkan URL tautan (contoh: https://hasnurcentre.org):",
+            previousUrl,
+        );
+        if (url === null) return;
+        const trimmed = url.trim();
+        if (!trimmed) {
+            editor.chain().focus().extendMarkRange("link").unsetLink().run();
+            return;
+        }
+        const normalizedUrl = /^https?:\/\/|^mailto:|^tel:/i.test(trimmed)
+            ? trimmed
+            : `https://${trimmed}`;
+        editor
+            .chain()
+            .focus()
+            .extendMarkRange("link")
+            .setLink({ href: normalizedUrl })
+            .run();
+    }
+
     return (
         <div
             role="toolbar"
             aria-label="Alat format surat"
-            className="print:hidden sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-t-xl border-b border-slate-200 bg-slate-50/95 px-3 py-2 backdrop-blur"
+            className="flex flex-wrap items-center gap-1 rounded-t-xl border-b border-slate-200 bg-slate-50 px-3 py-2"
         >
-            {/* Pemilih font teks terpilih */}
+            {/* Heading / Paragraf */}
+            <select
+                aria-label="Gaya paragraf atau judul"
+                title="Ubah gaya paragraf / heading"
+                value={state.headingLevel}
+                onChange={(e) => handleHeadingChange(e.target.value)}
+                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shadow-xs outline-none focus:border-ring"
+            >
+                <option value="0">Paragraf</option>
+                <option value="1">Heading 1</option>
+                <option value="2">Heading 2</option>
+                <option value="3">Heading 3</option>
+            </select>
+
+            {/* Font Family per seleksi teks */}
             <select
                 aria-label="Font teks terpilih"
-                title="Ubah jenis huruf pada teks yang dipilih"
+                title="Ubah font pada teks terpilih"
                 value={activeFontId}
                 onChange={(e) => handleFontChange(e.target.value)}
-                className="h-8 max-w-[175px] rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shadow-xs outline-none focus:border-ring"
+                className="h-8 max-w-[165px] rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shadow-xs outline-none focus:border-ring"
             >
                 <option value="">Font Default Surat</option>
                 {OPSI_FONT_SURAT.map((f) => (
@@ -105,7 +166,7 @@ export function EditorToolbar() {
 
             <Separator orientation="vertical" className="mx-1 h-5" />
 
-            {/* Format teks */}
+            {/* Format Teks */}
             <EditorToolbarButton
                 tooltip="Tebal (Ctrl+B)"
                 isActive={state.bold}
@@ -127,10 +188,43 @@ export function EditorToolbar() {
             >
                 <Underline className="size-4" />
             </EditorToolbarButton>
+            <EditorToolbarButton
+                tooltip="Coret (Strikethrough)"
+                isActive={state.strike}
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+            >
+                <Strikethrough className="size-4" />
+            </EditorToolbarButton>
+            <EditorToolbarButton
+                tooltip="Kode Inline"
+                isActive={state.code}
+                onClick={() => editor.chain().focus().toggleCode().run()}
+            >
+                <Code className="size-4" />
+            </EditorToolbarButton>
 
             <Separator orientation="vertical" className="mx-1 h-5" />
 
-            {/* Perataan teks (termasuk untuk posisi Nomor & Judul di atasnya) */}
+            {/* Tautan (Link) */}
+            <EditorToolbarButton
+                tooltip="Tambah / Edit Tautan"
+                isActive={state.link}
+                onClick={handleSetLink}
+            >
+                <Link className="size-4" />
+            </EditorToolbarButton>
+            {state.link && (
+                <EditorToolbarButton
+                    tooltip="Hapus Tautan"
+                    onClick={() => editor.chain().focus().unsetLink().run()}
+                >
+                    <Unlink className="size-4" />
+                </EditorToolbarButton>
+            )}
+
+            <Separator orientation="vertical" className="mx-1 h-5" />
+
+            {/* Perataan */}
             <EditorToolbarButton
                 tooltip="Rata Kiri"
                 isActive={state.alignLeft}
@@ -162,7 +256,7 @@ export function EditorToolbar() {
 
             <Separator orientation="vertical" className="mx-1 h-5" />
 
-            {/* Daftar */}
+            {/* Daftar, Kutipan, Garis Pemisah, Blok Kode */}
             <EditorToolbarButton
                 tooltip="Daftar Poin"
                 isActive={state.bulletList}
@@ -176,6 +270,26 @@ export function EditorToolbar() {
                 onClick={() => editor.chain().focus().toggleOrderedList().run()}
             >
                 <ListOrdered className="size-4" />
+            </EditorToolbarButton>
+            <EditorToolbarButton
+                tooltip="Kutipan (Blockquote)"
+                isActive={state.blockquote}
+                onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            >
+                <Quote className="size-4" />
+            </EditorToolbarButton>
+            <EditorToolbarButton
+                tooltip="Blok Kode"
+                isActive={state.codeBlock}
+                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            >
+                <FileCode className="size-4" />
+            </EditorToolbarButton>
+            <EditorToolbarButton
+                tooltip="Garis Pemisah Horizontal"
+                onClick={() => editor.chain().focus().setHorizontalRule().run()}
+            >
+                <Minus className="size-4" />
             </EditorToolbarButton>
 
             <Separator orientation="vertical" className="mx-1 h-5" />
@@ -196,38 +310,40 @@ export function EditorToolbar() {
             </EditorToolbarButton>
             {state.inTable && (
                 <>
-                    <Button
-                        type="button"
-                        variant={state.isBorderlessTable ? "secondary" : "outline"}
-                        size="sm"
-                        title="Tampilkan atau sembunyikan garis bingkai tabel"
-                        onClick={() =>
-                            editor
-                                .chain()
-                                .focus()
-                                .updateAttributes("table", {
-                                    borderless: !state.isBorderlessTable,
-                                })
-                                .run()
-                        }
-                        className="h-8 px-2 text-xs"
-                    >
-                        {state.isBorderlessTable ? "Tanpa Garis" : "Bergaris"}
-                    </Button>
                     <EditorToolbarButton
                         tooltip="Tambah Baris di Bawah"
                         onClick={() => editor.chain().focus().addRowAfter().run()}
                     >
                         <TableRowsSplit className="size-4" />
                     </EditorToolbarButton>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        title="Hapus Baris Saat Ini"
+                        onClick={() => editor.chain().focus().deleteRow().run()}
+                        className="h-8 px-1.5 text-[11px] text-slate-600"
+                    >
+                        -Baris
+                    </Button>
                     <EditorToolbarButton
                         tooltip="Tambah Kolom di Kanan"
                         onClick={() => editor.chain().focus().addColumnAfter().run()}
                     >
                         <TableColumnsSplit className="size-4" />
                     </EditorToolbarButton>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        title="Hapus Kolom Saat Ini"
+                        onClick={() => editor.chain().focus().deleteColumn().run()}
+                        className="h-8 px-1.5 text-[11px] text-slate-600"
+                    >
+                        -Kolom
+                    </Button>
                     <EditorToolbarButton
-                        tooltip="Hapus Tabel"
+                        tooltip="Hapus Seluruh Tabel"
                         onClick={() => editor.chain().focus().deleteTable().run()}
                         className="text-destructive hover:text-destructive"
                     >
@@ -238,49 +354,15 @@ export function EditorToolbar() {
 
             <Separator orientation="vertical" className="mx-1 h-5" />
 
-            {/* Tombol sisip cepat token dinamis */}
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                title="Sisipkan placeholder nomor surat otomatis di posisi kursor"
+            {/* Hapus Format & Undo/Redo */}
+            <EditorToolbarButton
+                tooltip="Bersihkan Format Teks"
                 onClick={() =>
-                    editor.chain().focus().insertContent(TOKEN_NOMOR_SURAT).run()
+                    editor.chain().focus().unsetAllMarks().clearNodes().run()
                 }
-                className="h-8 bg-white px-2.5 text-xs text-[#11284b]"
             >
-                <Hash className="size-3.5" />
-                Nomor
-            </Button>
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                title="Sisipkan placeholder tanggal surat otomatis di posisi kursor"
-                onClick={() =>
-                    editor.chain().focus().insertContent(TOKEN_TANGGAL_SURAT).run()
-                }
-                className="h-8 bg-white px-2.5 text-xs text-slate-700"
-            >
-                <CalendarPlus className="size-3.5" />
-                Tanggal
-            </Button>
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                title="Sisipkan blok Nomor, Lampiran, dan Perihal sejajar"
-                onClick={() =>
-                    editor.chain().focus().insertContent(buatBlokMetaSurat()).run()
-                }
-                className="h-8 bg-white px-2.5 text-xs text-slate-700"
-            >
-                Blok Perihal
-            </Button>
-
-            <Separator orientation="vertical" className="mx-1 h-5" />
-
-            {/* Riwayat edit */}
+                <RemoveFormatting className="size-4" />
+            </EditorToolbarButton>
             <EditorToolbarButton
                 tooltip="Urungkan (Ctrl+Z)"
                 disabled={!state.canUndo}

@@ -1,4 +1,5 @@
 import DOMPurify from "isomorphic-dompurify";
+
 const ALLOWED_TAGS = [
     "div",
     "p",
@@ -9,9 +10,13 @@ const ALLOWED_TAGS = [
     "i",
     "u",
     "s",
+    "a",
+    "code",
+    "pre",
     "h1",
     "h2",
     "h3",
+    "h4",
     "ul",
     "ol",
     "li",
@@ -27,8 +32,12 @@ const ALLOWED_TAGS = [
     "col",
     "span",
 ];
+
 const ALLOWED_ATTR = [
     "style",
+    "href",
+    "target",
+    "rel",
     "colspan",
     "rowspan",
     "data-borderless",
