@@ -25,27 +25,27 @@ export const OPSI_FONT_SURAT: OpsiFontSurat[] = [
   {
     id: "segoe",
     nama: "Segoe UI / Calibri (Sans-Serif)",
-    css: '"Segoe UI", Calibri, "Liberation Sans", "Noto Sans", Arial, sans-serif',
+    css: "'Segoe UI', Calibri, 'Liberation Sans', 'Noto Sans', Arial, sans-serif",
   },
   {
     id: "times",
     nama: "Times New Roman (Serif Resmi)",
-    css: '"Times New Roman", "Liberation Serif", "Nimbus Roman", Times, Georgia, serif',
+    css: "'Times New Roman', 'Liberation Serif', 'Nimbus Roman', Times, Georgia, serif",
   },
   {
     id: "arial",
     nama: "Arial / Helvetica",
-    css: 'Arial, "Liberation Sans", Helvetica, sans-serif',
+    css: "Arial, 'Liberation Sans', Helvetica, sans-serif",
   },
   {
     id: "georgia",
     nama: "Georgia / Cambria (Serif)",
-    css: 'Georgia, Cambria, "Liberation Serif", serif',
+    css: "Georgia, Cambria, 'Liberation Serif', serif",
   },
   {
     id: "mono",
     nama: "Courier New (Monospace)",
-    css: '"Courier New", "Liberation Mono", Courier, monospace',
+    css: "'Courier New', 'Liberation Mono', Courier, monospace",
   },
 ];
 
@@ -76,22 +76,23 @@ export const OPSI_TATA_LETAK: OpsiTataLetak[] = [
 <p><strong><u>NINA RICHI TRESY PUTRI</u></strong><br>Sekretaris Umum</p>
 `.trim(),
   },
+  // Pada item INTERNAL_MEMO di OPSI_TATA_LETAK:
   {
     id: "INTERNAL_MEMO",
     nama: "Internal Memo (Judul & Nomor di Tengah)",
-    deskripsi: "Judul INTERNAL MEMO dan nomor surat rata tengah, diikuti tabel Dari/Kepada/Tanggal/Perihal.",
+    deskripsi: "Judul INTERNAL MEMO dan nomor surat otomatis rata tengah di atas isi surat.",
     defaultFontId: "times",
     defaultPenerbitKode: "ADM",
     defaultPerihalKode: "IM",
     bodyAwalHtml: `
 <p>Dengan hormat,</p>
-<p style="text-align: justify;">[Tuliskan isi pokok internal memo di sini...]</p>
+<p style="text-align: justify;">[Tuliskan isi pokok internal memo di sini. Anda dapat menyisipkan tabel sendiri melalui toolbar di atas jika diperlukan.]</p>
 <p style="text-align: justify;">Demikian internal memo ini disampaikan untuk menjadi perhatian dan dilaksanakan sebagaimana mestinya. Terima kasih.</p>
 <p>Hormat kami,</p>
 <p><br><br><br></p>
 <p><strong><u>[NAMA PEJABAT PENANDATANGAN]</u></strong><br>[Jabatan]</p>
 `.trim(),
-  },
+  }
 ];
 
 export function tanggalHariIniWITA(): string {
@@ -157,10 +158,7 @@ export interface DataHeaderSurat {
   perihalTeks?: string;
   // Khusus INTERNAL_MEMO
   judulMemo?: string;
-  memoDari?: string;
-  memoKepada?: string;
 }
-
 /**
  * Merakit HTML final surat (Header sesuai Tata Letak + Body Rich Text Editor + Font Dasar).
  * Dipakai identik di Pratinjau A4 dan di Server Action saat menyimpan ke database.
@@ -171,33 +169,21 @@ export function rakitHtmlSuratLengkap(
 ): string {
   const tanggalLabel = formatTanggalSuratIndonesia(header.tanggalIso);
   const nomorAman = escapeHtml(header.nomorTampil);
-  const fontCss = getFontCssById(header.fontId ?? DEFAULT_FONT_ID);
+  const fontCss = getFontCssById(header.fontId ?? DEFAULT_FONT_ID).replaceAll(
+    '"',
+    "'",
+  );
 
   let headerHtml = "";
 
   if (header.tataLetak === "INTERNAL_MEMO") {
     const judul = escapeHtml(header.judulMemo?.trim() || "INTERNAL MEMO");
-    const dari = escapeHtml(header.memoDari?.trim() || "-");
-    const kepada = escapeHtml(header.memoKepada?.trim() || "-");
-    const perihal = escapeHtml(header.perihalTeks?.trim() || "-");
 
     headerHtml = `
-<p style="text-align: center; margin-bottom: 0.9rem;">
+<p style="text-align: center; margin-bottom: 1rem;">
   <strong style="font-size: 12pt; letter-spacing: 0.02em;">${judul}</strong><br>
   <strong>Nomor : ${nomorAman}</strong>
 </p>
-<table>
-  <tbody>
-    <tr>
-      <td><p><strong>Dari</strong> : ${dari}</p></td>
-      <td><p><strong>Tanggal</strong> : ${escapeHtml(tanggalLabel)}</p></td>
-    </tr>
-    <tr>
-      <td><p><strong>Kepada</strong> : ${kepada}</p></td>
-      <td><p><strong>Perihal</strong> : ${perihal}</p></td>
-    </tr>
-  </tbody>
-</table>
 `.trim();
   } else {
     const lampiran = escapeHtml(header.lampiran?.trim() || "-");

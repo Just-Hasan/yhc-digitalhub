@@ -85,8 +85,7 @@ export function SuratGeneratorForm({
         "Permohonan Audiensi [Nama Program / Kerja Sama]",
     );
     const [judulMemo, setJudulMemo] = useState("INTERNAL MEMO");
-    const [memoDari, setMemoDari] = useState("Sekretariat Yayasan");
-    const [memoKepada, setMemoKepada] = useState("Seluruh Kepala Unit");
+
 
     // Konten Rich Text Editor (khusus isi badan surat)
     const [editorSeedHtml, setEditorSeedHtml] = useState(defaultLayout.bodyAwalHtml);
@@ -134,8 +133,7 @@ export function SuratGeneratorForm({
                 lampiran,
                 perihalTeks,
                 judulMemo,
-                memoDari,
-                memoKepada,
+
             },
             bodyHtml,
         );
@@ -148,8 +146,7 @@ export function SuratGeneratorForm({
         lampiran,
         perihalTeks,
         judulMemo,
-        memoDari,
-        memoKepada,
+
         bodyHtml,
     ]);
 
@@ -190,8 +187,7 @@ export function SuratGeneratorForm({
                 lampiran,
                 perihalTeks,
                 judulMemo,
-                memoDari,
-                memoKepada,
+
                 bodyHtml,
             });
 
@@ -374,8 +370,7 @@ export function SuratGeneratorForm({
                                 lampiran={lampiran}
                                 perihalTeks={perihalTeks}
                                 judulMemo={judulMemo}
-                                memoDari={memoDari}
-                                memoKepada={memoKepada}
+
                                 disabled={isPending || terkunci}
                                 onTataLetakChange={handleTataLetakChange}
                                 onPenerbitChange={setPenerbitId}
@@ -387,8 +382,7 @@ export function SuratGeneratorForm({
                                 onLampiranChange={setLampiran}
                                 onPerihalTeksChange={setPerihalTeks}
                                 onJudulMemoChange={setJudulMemo}
-                                onMemoDariChange={setMemoDari}
-                                onMemoKepadaChange={setMemoKepada}
+
                             />
                         </CardContent>
                     </>
@@ -416,16 +410,12 @@ export function SuratGeneratorForm({
                     <Button
                         type="button"
                         size="sm"
-                        variant={modeTampilan === "pratinjau" ? "default" : "ghost"}
-                        onClick={() => setModeTampilan("pratinjau")}
-                        className={
-                            modeTampilan === "pratinjau"
-                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                                : "text-slate-600"
-                        }
+                        variant="outline"
+                        onClick={() => window.print()}
+                        className="bg-white"
                     >
-                        <Eye className="size-4" />
-                        Pratinjau Kop Surat (A4)
+                        <Printer className="size-4" />
+                        {hasil ? "Cetak / Export PDF" : "Pratinjau Cetak (PDF)"}
                     </Button>
                 </div>
 
