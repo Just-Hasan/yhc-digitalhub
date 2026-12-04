@@ -15,6 +15,11 @@ export const auth = betterAuth({
     },
     user: {
         additionalFields: {
+            nrp: {
+                type: "string",
+                required: false,
+                input: true,
+            },
             unitKerjaId: {
                 type: "number",
                 required: false,

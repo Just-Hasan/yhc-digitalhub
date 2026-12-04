@@ -5,3 +5,4 @@ export * from "./surat-list-card";
 export * from "./surat-viewer";
 export * from "./surat-editor";
 export * from "./surat-generator-form";
+export * from "./admin-karyawan-manager";

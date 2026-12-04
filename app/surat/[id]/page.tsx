@@ -6,6 +6,7 @@ import {
     PESAN_DOKUMEN_TIDAK_TERSEDIA,
     bolehLihatSurat,
     getCurrentUser,
+    isAdmin,
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
@@ -29,6 +30,7 @@ import {
 } from "@/components/molecules";
 import { SuratViewer } from "@/components/organisms";
 import { DashboardTemplate } from "@/components/templates";
+import { admin } from "better-auth/plugins";
 
 const LABEL_JENJANG: Record<string, string> = {
     STAF: "Staf / Karyawan",
@@ -61,6 +63,12 @@ async function DetailSuratContent({
                     perihal: { select: { kode: true, nama: true } },
                     unitKerja: { select: { kode: true, nama: true } },
                     pembuat: { select: { name: true, email: true } },
+                    targetUnits: {
+                        select: {
+                            unitKerjaId: true,
+                            unitKerja: { select: { kode: true, nama: true } },
+                        },
+                    },
                 },
             })
             : Promise.resolve(null),
@@ -105,6 +113,7 @@ async function DetailSuratContent({
             userName={user.name}
             jabatanLabel={user.namaJabatan || jenjangLabel}
             unitKerjaNama={unitKerja?.nama}
+            isAdmin={isAdmin(user)}
         >
             {/* Header & tombol aksi (disembunyikan saat cetak) */}
             <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
@@ -187,6 +196,7 @@ async function DetailSuratContent({
             <SuratViewer
                 nomorLengkap={surat.nomorLengkap}
                 tanggalIso={tanggalIso}
+                tanpaKop={surat.tataLetak === "BLANK_CANVAS"}
                 isiHtmlBersih={isiHtmlBersih}
             />
         </DashboardTemplate>

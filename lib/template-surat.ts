@@ -2,16 +2,38 @@ const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI
 
 export const KOTA_SURAT_DEFAULT = "Barito Kuala";
 export const LETTERHEAD_PATH = "/templates/letterhead-yhc.jpg";
+export const TOKEN_NOMOR_SURAT = "{{NOMOR_SURAT}}";
 
-export type TataLetakSurat = "SURAT_RESMI" | "INTERNAL_MEMO";
+export type TataLetakSurat = "SURAT_RESMI" | "INTERNAL_MEMO" | "BLANK_CANVAS";
+
+export type SifatMemoKey =
+  | "PENTING"
+  | "RESPON"
+  | "LAIN_LAIN"
+  | "FYI"
+  | "KOMENTAR"
+  | "DILAKSANAKAN";
+
+export const OPSI_SIFAT_MEMO: Array<{
+  key: SifatMemoKey;
+  label: string;
+  kolom: "kiri" | "kanan";
+}> = [
+    { key: "PENTING", label: "Penting", kolom: "kiri" },
+    { key: "RESPON", label: "Untuk direspon", kolom: "kiri" },
+    { key: "LAIN_LAIN", label: "Lain-Lain", kolom: "kiri" },
+    { key: "FYI", label: "Untuk Informasi (FYI)", kolom: "kanan" },
+    { key: "KOMENTAR", label: "Untuk Dikomentari", kolom: "kanan" },
+    { key: "DILAKSANAKAN", label: "Untuk Dilaksanakan", kolom: "kanan" },
+  ];
 
 export interface OpsiTataLetak {
   id: TataLetakSurat;
   nama: string;
   deskripsi: string;
   defaultFontId: string;
-  defaultPenerbitKode: string;
-  defaultPerihalKode: string;
+  defaultPenerbitKode?: string;
+  defaultPerihalKode?: string;
   bodyAwalHtml: string;
 }
 
@@ -61,8 +83,9 @@ export function getFontCssById(fontId?: string): string {
 export const OPSI_TATA_LETAK: OpsiTataLetak[] = [
   {
     id: "SURAT_RESMI",
-    nama: "Surat Resmi (Nomor, Lampiran & Perihal Sejajar)",
-    deskripsi: "Tanggal di kanan atas, blok Nomor/Lampiran/Perihal sejajar rapi di atas isi surat.",
+    nama: "Surat Resmi (Kop Digital)",
+    deskripsi:
+      "Tanggal kanan atas, blok Nomor/Lampiran/Perihal sejajar rapi di atas kop surat digital.",
     defaultFontId: "segoe",
     defaultPenerbitKode: "SKUM",
     defaultPerihalKode: "PMH",
@@ -76,23 +99,35 @@ export const OPSI_TATA_LETAK: OpsiTataLetak[] = [
 <p><strong><u>NINA RICHI TRESY PUTRI</u></strong><br>Sekretaris Umum</p>
 `.trim(),
   },
-  // Pada item INTERNAL_MEMO di OPSI_TATA_LETAK:
   {
     id: "INTERNAL_MEMO",
-    nama: "Internal Memo (Judul & Nomor di Tengah)",
-    deskripsi: "Judul INTERNAL MEMO dan nomor surat otomatis rata tengah di atas isi surat.",
+    nama: "Internal Memo (Format Standar YHC)",
+    deskripsi:
+      "Judul INTERNAL MEMO & nomor rata tengah, tabel Dari/Cc/Tanggal/Kepada/Perihal, dan kotak sifat memo.",
     defaultFontId: "times",
     defaultPenerbitKode: "ADM",
     defaultPerihalKode: "IM",
     bodyAwalHtml: `
-<p>Dengan hormat,</p>
-<p style="text-align: justify;">[Tuliskan isi pokok internal memo di sini. Anda dapat menyisipkan tabel sendiri melalui toolbar di atas jika diperlukan.]</p>
-<p style="text-align: justify;">Demikian internal memo ini disampaikan untuk menjadi perhatian dan dilaksanakan sebagaimana mestinya. Terima kasih.</p>
-<p>Hormat kami,</p>
+<p>Assalamu'alaikum Warahmatullahi Wabarakaatuh<br>Dengan hormat,</p>
+<p style="text-align: justify;">Bersama ini kami sampaikan informasi terkait ketentuan operasional di lingkungan Yayasan Hasnur Centre agar menjadi perhatian dan pedoman bersama.</p>
+<p style="text-align: justify;">Demikian kami sampaikan, agar menjadi perhatian bersama. Atas perhatian dan kerjasamanya kami ucapkan terima kasih.</p>
+<p>Wassalamu'alaikum Warahmatullahi Wabarakaatuh</p>
+<p>Hormat saya,</p>
 <p><br><br><br></p>
 <p><strong><u>[NAMA PEJABAT PENANDATANGAN]</u></strong><br>[Jabatan]</p>
 `.trim(),
-  }
+  },
+  {
+    id: "BLANK_CANVAS",
+    nama: "Blank Canvas (Kertas Kop Fisik)",
+    deskripsi:
+      "Kertas putih polos tanpa kop digital untuk dicetak di atas kertas berkop fisik. Format bebas mengikuti isi editor.",
+    defaultFontId: "segoe",
+    bodyAwalHtml: `
+<p>Nomor : ${TOKEN_NOMOR_SURAT}</p>
+<p></p>
+`.trim(),
+  },
 ];
 
 export function tanggalHariIniWITA(): string {
@@ -148,20 +183,32 @@ function escapeHtml(teks: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function formatMultilineAman(teks?: string): string {
+  if (!teks?.trim()) return "-";
+  return escapeHtml(teks.trim()).replace(/\r?\n/g, "<br>");
+}
+
 export interface DataHeaderSurat {
   tataLetak: TataLetakSurat;
   nomorTampil: string;
   tanggalIso: string;
   fontId?: string;
-  // Khusus SURAT_RESMI
+  // SURAT_RESMI & INTERNAL_MEMO
   lampiran?: string;
   perihalTeks?: string;
-  // Khusus INTERNAL_MEMO
+  // Khusus INTERNAL_MEMO (Format Ms. Yaya)
   judulMemo?: string;
+  memoDari?: string;
+  memoDariJabatan?: string;
+  memoCc?: string;
+  memoCcJabatan?: string;
+  memoKepada?: string;
+  sifatMemo?: SifatMemoKey[];
 }
+
 /**
  * Merakit HTML final surat (Header sesuai Tata Letak + Body Rich Text Editor + Font Dasar).
- * Dipakai identik di Pratinjau A4 dan di Server Action saat menyimpan ke database.
+ * Dipakai identik di Pratinjau A4 dan Server Action saat menyimpan ke database.
  */
 export function rakitHtmlSuratLengkap(
   header: DataHeaderSurat,
@@ -174,16 +221,78 @@ export function rakitHtmlSuratLengkap(
     "'",
   );
 
+  // Blank Canvas: tanpa header otomatis, ganti token {{NOMOR_SURAT}} jika disisipkan user
+  if (header.tataLetak === "BLANK_CANVAS") {
+    const isiTerisi = bodyHtml.replaceAll(TOKEN_NOMOR_SURAT, nomorAman);
+    return `<div style="font-family: ${fontCss};">${isiTerisi}</div>`;
+  }
+
   let headerHtml = "";
 
   if (header.tataLetak === "INTERNAL_MEMO") {
     const judul = escapeHtml(header.judulMemo?.trim() || "INTERNAL MEMO");
+    const dariNama = escapeHtml(header.memoDari?.trim() || "-");
+    const dariJabatan = header.memoDariJabatan?.trim()
+      ? `<br><span>${escapeHtml(header.memoDariJabatan.trim())}</span>`
+      : "";
+
+    const ccBlok = header.memoCc?.trim()
+      ? `<p style="margin-top: 0.5rem;"><strong>Cc :</strong><br>${escapeHtml(
+        header.memoCc.trim(),
+      )}${header.memoCcJabatan?.trim()
+        ? `<br><span>${escapeHtml(header.memoCcJabatan.trim())}</span>`
+        : ""
+      }</p>`
+      : "";
+
+    const kepadaHtml = formatMultilineAman(header.memoKepada);
+    const perihalHtml = formatMultilineAman(header.perihalTeks);
+
+    const dipilih = new Set<SifatMemoKey>(
+      header.sifatMemo && header.sifatMemo.length > 0
+        ? header.sifatMemo
+        : ["PENTING", "FYI"],
+    );
+
+    const renderCheckList = (kolom: "kiri" | "kanan") =>
+      OPSI_SIFAT_MEMO.filter((item) => item.kolom === kolom)
+        .map((item) => {
+          const mark = dipilih.has(item.key) ? "&#9745;" : "&#9744;";
+          return `<p style="margin-bottom: 0.15rem;">${mark} ${item.label}</p>`;
+        })
+        .join("");
 
     headerHtml = `
-<p style="text-align: center; margin-bottom: 1rem;">
-  <strong style="font-size: 12pt; letter-spacing: 0.02em;">${judul}</strong><br>
+<p style="text-align: center; margin-bottom: 0.85rem;">
+  <strong style="font-size: 13pt; letter-spacing: 0.03em;">${judul}</strong><br>
   <strong>Nomor : ${nomorAman}</strong>
 </p>
+<table data-layout="memo">
+  <tbody>
+    <tr>
+      <td>
+        <p><strong>Dari :</strong><br>${dariNama}${dariJabatan}</p>
+        ${ccBlok}
+      </td>
+      <td>
+        <p><strong>Tanggal :</strong><br>${escapeHtml(tanggalLabel)}</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><strong>Kepada :</strong><br>${kepadaHtml}</p>
+      </td>
+      <td>
+        <p><strong>Perihal :</strong><br>${perihalHtml}</p>
+      </td>
+    </tr>
+    <tr>
+      <td>${renderCheckList("kiri")}</td>
+      <td>${renderCheckList("kanan")}</td>
+    </tr>
+  </tbody>
+</table>
+<p style="margin-top: 0.9rem; margin-bottom: 0.65rem;"><strong>MEMO</strong></p>
 `.trim();
   } else {
     const lampiran = escapeHtml(header.lampiran?.trim() || "-");
@@ -213,5 +322,6 @@ export function rakitHtmlSuratLengkap(
 `.trim();
   }
 
-  return `<div style="font-family: ${fontCss};">${headerHtml}${bodyHtml}</div>`;
+  const bodyTerisi = bodyHtml.replaceAll(TOKEN_NOMOR_SURAT, nomorAman);
+  return `<div style="font-family: ${fontCss};">${headerHtml}${bodyTerisi}</div>`;
 }

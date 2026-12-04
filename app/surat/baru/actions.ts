@@ -9,6 +9,7 @@ import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
     DEFAULT_FONT_ID,
     rakitHtmlSuratLengkap,
+    type SifatMemoKey,
     type TataLetakSurat,
 } from "@/lib/template-surat";
 
@@ -19,12 +20,17 @@ export interface GenerateSuratInput {
     tanggalSurat: string; // YYYY-MM-DD
     isBackdate: boolean;
     visibilitas: string;
+    targetUnitIds?: number[];
     fontId?: string;
     lampiran?: string;
     perihalTeks?: string;
     judulMemo?: string;
     memoDari?: string;
+    memoDariJabatan?: string;
+    memoCc?: string;
+    memoCcJabatan?: string;
     memoKepada?: string;
+    sifatMemo?: SifatMemoKey[];
     bodyHtml: string;
 }
 
@@ -50,7 +56,11 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
     "EKSEKUTIF",
 ];
 
-const TATA_LETAK_VALID: TataLetakSurat[] = ["SURAT_RESMI", "INTERNAL_MEMO"];
+const TATA_LETAK_VALID: TataLetakSurat[] = [
+    "SURAT_RESMI",
+    "INTERNAL_MEMO",
+    "BLANK_CANVAS",
+];
 
 export async function generateSuratAction(
     input: GenerateSuratInput,
@@ -62,7 +72,7 @@ export async function generateSuratAction(
     if (!bolehBuatSurat(user)) {
         return {
             ok: false,
-            error: "Anda tidak memiliki hak akses untuk membuat surat.",
+            error: "Hanya Admin yang memiliki hak akses untuk membuat surat.",
         };
     }
 
@@ -77,6 +87,20 @@ export async function generateSuratAction(
     }
     if (!VISIBILITAS_VALID.includes(input.visibilitas as VisibilitasSurat)) {
         return { ok: false, error: "Tingkat visibilitas dokumen tidak valid." };
+    }
+
+    const targetUnitIds = Array.from(
+        new Set(
+            (input.targetUnitIds ?? []).filter(
+                (id) => Number.isInteger(id) && id > 0,
+            ),
+        ),
+    );
+    if (input.visibilitas === "UNIT_KERJA" && targetUnitIds.length === 0) {
+        return {
+            ok: false,
+            error: "Pilih minimal satu unit kerja tujuan untuk visibilitas Unit Kerja.",
+        };
     }
 
     const bodyBersih = sanitizeSuratHtml(input.bodyHtml ?? "").trim();
@@ -95,6 +119,7 @@ export async function generateSuratAction(
     }
 
     const tanggalDate = new Date(`${input.tanggalSurat}T12:00:00+08:00`);
+    const perihalTeksBersih = input.perihalTeks?.trim() || null;
 
     try {
         const hasilSimpan = await prisma.$transaction(async (tx) => {
@@ -114,7 +139,12 @@ export async function generateSuratAction(
                     lampiran: input.lampiran,
                     perihalTeks: input.perihalTeks,
                     judulMemo: input.judulMemo,
-
+                    memoDari: input.memoDari,
+                    memoDariJabatan: input.memoDariJabatan,
+                    memoCc: input.memoCc,
+                    memoCcJabatan: input.memoCcJabatan,
+                    memoKepada: input.memoKepada,
+                    sifatMemo: input.sifatMemo,
                 },
                 bodyBersih,
             );
@@ -131,11 +161,25 @@ export async function generateSuratAction(
                     tanggalSurat: tanggalDate,
                     penerbitId: penerbit.id,
                     perihalId: perihal.id,
+                    tataLetak: input.tataLetak,
+                    perihalTeks: perihalTeksBersih,
                     isiHtml: isiTersimpan,
                     status: "DRAFT",
                     visibilitas: input.visibilitas as VisibilitasSurat,
-                    unitKerjaId: user.unitKerjaId ?? null,
+                    unitKerjaId:
+                        input.visibilitas === "UNIT_KERJA"
+                            ? (targetUnitIds[0] ?? null)
+                            : (user.unitKerjaId ?? null),
                     pembuatId: user.id,
+                    ...(input.visibilitas === "UNIT_KERJA"
+                        ? {
+                            targetUnits: {
+                                create: targetUnitIds.map((unitKerjaId) => ({
+                                    unitKerjaId,
+                                })),
+                            },
+                        }
+                        : {}),
                 },
                 select: {
                     id: true,
@@ -152,6 +196,7 @@ export async function generateSuratAction(
 
         revalidatePath("/");
         revalidatePath("/surat");
+
         return { ok: true, surat: hasilSimpan };
     } catch (err) {
         const pesan =

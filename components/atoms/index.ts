@@ -15,7 +15,13 @@ export {
     SelectTrigger,
     SelectValue,
 } from "./select";
+export * from "./table";
+export * from "./dialog";
+export * from "./alert-dialog";
+export * from "./tabs";
+export * from "./navigation-menu";
 export { LogoBrand, type LogoBrandProps } from "./logo-brand";
+export * from "./pagination";
 export {
     VantaNetBackground,
     type VantaNetBackgroundProps,

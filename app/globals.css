@@ -472,3 +472,27 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* Tabel Kepala Internal Memo (Versi Standar YHC) */
+.surat-viewer-content table[data-layout="memo"] {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0.4rem 0 0.85rem;
+}
+
+.surat-viewer-content table[data-layout="memo"] td {
+  width: 50%;
+  border: 1px solid #1e293b;
+  padding: 6px 10px;
+  vertical-align: top;
+}
+
+.surat-viewer-content table[data-layout="memo"] p {
+  margin-bottom: 0.2rem;
+  line-height: 1.4;
+}
+
+.surat-viewer-content table[data-layout="memo"] p:last-child {
+  margin-bottom: 0;
+}

@@ -9,6 +9,7 @@ import {
     Bold,
     Code,
     FileCode,
+    Hash,
     Italic,
     Link,
     List,
@@ -27,12 +28,11 @@ import {
     Unlink,
 } from "lucide-react";
 import { Button, EditorToolbarButton, Separator } from "@/components/atoms";
-import { OPSI_FONT_SURAT } from "@/lib/template-surat";
-
+import { OPSI_FONT_SURAT, TOKEN_NOMOR_SURAT } from "@/lib/template-surat";
 /**
  * Molecule: Toolbar Rich Text Editor lengkap ala Filament (Heading, Font, Format, Link, Struktur, Tabel).
  */
-export function EditorToolbar() {
+export function EditorToolbar({ showInsertNomor = false }: { showInsertNomor?: boolean }) {
     const { editor } = useTiptap();
 
     const state = useEditorState({
@@ -351,7 +351,24 @@ export function EditorToolbar() {
                     </EditorToolbarButton>
                 </>
             )}
-
+            {showInsertNomor && (
+                <>
+                    <Separator orientation="vertical" className="mx-1 h-5" />
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        title="Sisipkan nomor surat otomatis di posisi kursor"
+                        onClick={() =>
+                            editor.chain().focus().insertContent(TOKEN_NOMOR_SURAT).run()
+                        }
+                        className="h-8 bg-white px-2.5 text-xs text-[#11284b]"
+                    >
+                        <Hash className="size-3.5" />
+                        Sisip Nomor
+                    </Button>
+                </>
+            )}
             <Separator orientation="vertical" className="mx-1 h-5" />
 
             {/* Hapus Format & Undo/Redo */}
