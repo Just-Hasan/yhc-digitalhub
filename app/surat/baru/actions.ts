@@ -114,8 +114,7 @@ export async function generateSuratAction(
                     lampiran: input.lampiran,
                     perihalTeks: input.perihalTeks,
                     judulMemo: input.judulMemo,
-                    memoDari: input.memoDari,
-                    memoKepada: input.memoKepada,
+
                 },
                 bodyBersih,
             );

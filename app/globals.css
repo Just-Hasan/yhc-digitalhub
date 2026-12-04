@@ -161,6 +161,7 @@
 
   html,
   body {
+    width: 210mm;
     margin: 0 !important;
     padding: 0 !important;
     background: transparent !important;
@@ -168,69 +169,64 @@
     print-color-adjust: exact;
   }
 
-  /* Gambar letterhead penuh A4 dan otomatis berulang di setiap halaman */
   .surat-print-letterhead {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
     width: 210mm;
     height: 297mm;
-    object-fit: cover;
+    object-fit: fill;
     z-index: 0;
     pointer-events: none;
   }
 
-  /* Reset kotak editor agar transparan dan tidak menutupi gambar letterhead */
   .surat-paper-sheet {
     position: relative;
     z-index: 1;
     width: 210mm !important;
+    max-width: 210mm !important;
     min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
+    box-sizing: border-box !important;
     background: transparent !important;
     background-image: none !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
+    overflow: visible !important;
   }
 
   .surat-print-frame {
     position: relative;
     z-index: 1;
-    width: 210mm;
+    width: 210mm !important;
+    max-width: 210mm !important;
+    table-layout: fixed !important;
     border-collapse: collapse;
   }
 
-  /* Ruang aman logo Hasnur Centre di atas (berulang di setiap halaman) */
   .surat-print-header-spacer {
     height: 36mm;
   }
 
-  /* Ruang aman alamat Jakarta & Barito Kuala di bawah (berulang di setiap halaman) */
   .surat-print-footer-spacer {
     height: 32mm;
   }
 
-  /* Ruang aman margin kiri & gelombang biru sisi kanan */
   .surat-print-body-cell {
+    width: 210mm !important;
+    box-sizing: border-box !important;
     padding-left: 19mm !important;
     padding-right: 28mm !important;
-  }
-
-  /* Hindari baris tabel terpotong di tengah saat ganti halaman */
-  .surat-editor-content .ProseMirror tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
   }
 
   .surat-editor-content .ProseMirror tr,
   .surat-viewer-content tr {
     break-inside: avoid;
     page-break-inside: avoid;
-  }
-
-  .surat-editor-content .ProseMirror table[data-borderless="true"]:hover td {
-    outline: none !important;
   }
 }
 
@@ -419,4 +415,60 @@
 
 .surat-viewer-content table[data-layout="meta"] td:nth-child(3) {
   width: auto;
+}
+
+/* Kunci batas lebar agar teks, URL, tabel, atau blok kode tidak pernah overflow keluar kertas */
+.surat-print-frame {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.surat-print-body-cell {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.surat-viewer-content {
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Pastikan blok kode dan tabel melipat baris (wrap) dengan rapi, bukan mendorong lebar halaman */
+.surat-editor-content .ProseMirror pre,
+.surat-viewer-content pre {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 0.75rem 0.9rem;
+  margin: 0.75rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.surat-editor-content .ProseMirror pre code,
+.surat-viewer-content pre code {
+  background: transparent;
+  padding: 0;
+  white-space: inherit;
+  word-break: inherit;
+}
+
+.surat-editor-content .ProseMirror th,
+.surat-editor-content .ProseMirror td,
+.surat-viewer-content th,
+.surat-viewer-content td {
+  border: 1px solid #1e293b;
+  padding: 6px 10px;
+  vertical-align: top;
+  position: relative;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { Calendar, LayoutTemplate, Type } from "lucide-react";
 import {
     Checkbox,
     Label,
@@ -10,12 +9,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/atoms";
-import { FormField } from "./form-field";
 import {
     OPSI_FONT_SURAT,
     OPSI_TATA_LETAK,
     type TataLetakSurat,
 } from "@/lib/template-surat";
+import { Calendar, LayoutTemplate, Type } from "lucide-react";
+import { FormField } from "./form-field";
 
 export interface MasterOpsi {
     id: number;
@@ -77,8 +77,6 @@ export function SuratMetaFields({
     lampiran,
     perihalTeks,
     judulMemo,
-    memoDari,
-    memoKepada,
     disabled = false,
     onTataLetakChange,
     onPenerbitChange,
@@ -90,8 +88,6 @@ export function SuratMetaFields({
     onLampiranChange,
     onPerihalTeksChange,
     onJudulMemoChange,
-    onMemoDariChange,
-    onMemoKepadaChange,
 }: SuratMetaFieldsProps) {
     return (
         <div className="space-y-4">
@@ -241,45 +237,15 @@ export function SuratMetaFields({
                 </p>
 
                 {tataLetak === "INTERNAL_MEMO" ? (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+                    <div className="max-w-sm">
                         <FormField
                             id="judul-memo"
                             name="judulMemo"
-                            label="Judul Atas Nomor"
+                            label="Judul di Atas Nomor"
                             placeholder="INTERNAL MEMO"
                             value={judulMemo}
                             disabled={disabled}
                             onChange={(e) => onJudulMemoChange(e.target.value)}
-                            className="h-9 bg-white"
-                        />
-                        <FormField
-                            id="memo-dari"
-                            name="memoDari"
-                            label="Dari"
-                            placeholder="Sekretariat / Unit Pengirim"
-                            value={memoDari}
-                            disabled={disabled}
-                            onChange={(e) => onMemoDariChange(e.target.value)}
-                            className="h-9 bg-white"
-                        />
-                        <FormField
-                            id="memo-kepada"
-                            name="memoKepada"
-                            label="Kepada"
-                            placeholder="Seluruh Kepala Unit / Nama"
-                            value={memoKepada}
-                            disabled={disabled}
-                            onChange={(e) => onMemoKepadaChange(e.target.value)}
-                            className="h-9 bg-white"
-                        />
-                        <FormField
-                            id="perihal-memo"
-                            name="perihalTeks"
-                            label="Perihal"
-                            placeholder="Uraian perihal memo..."
-                            value={perihalTeks}
-                            disabled={disabled}
-                            onChange={(e) => onPerihalTeksChange(e.target.value)}
                             className="h-9 bg-white"
                         />
                     </div>
