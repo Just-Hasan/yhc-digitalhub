@@ -1,24 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import type { JenjangJabatan } from "../generated/prisma/client";
+import {
+    PASSWORD_DEFAULT_KARYAWAN,
+    type BarisImporKaryawan,
+} from "./karyawan-csv";
 import { prisma } from "./prisma";
 
-export interface BarisImporKaryawan {
-    nama: string;
-    email: string;
-    kodeUnitKerja?: string;
-    namaUnitKerja?: string;
-    jenjangJabatan?: JenjangJabatan;
-    namaJabatan?: string;
-    isAdmin?: boolean;
-    passwordAwal?: string;
-}
+export type { BarisImporKaryawan };
+export { PASSWORD_DEFAULT_KARYAWAN };
 
 export interface HasilImporKaryawan {
     berhasilDibuat: number;
     berhasilDiperbarui: number;
     detail: Array<{
         email: string;
+        nrp?: string | null;
         aksi: "DIBUAT" | "DIPERBARUI";
         unitKerja?: string;
         jenjangJabatan: JenjangJabatan;
@@ -27,13 +24,13 @@ export interface HasilImporKaryawan {
 
 /**
  * Mengimpor atau memperbarui daftar karyawan secara massal.
- * - Jika kodeUnitKerja diberikan dan belum ada di tabel UnitKerja, otomatis dibuatkan.
- * - Jika email karyawan sudah terdaftar, data unit kerja, jenjang jabatan, dan nama jabatannya diperbarui.
- * - Jika email belum terdaftar, dibuatkan akun User baru beserta kredensial login (password awal).
+ * - Mendukung NRP (unik), nama, email, unit kerja (auto-upsert), jabatan, dan penandaan Ketua Unit.
+ * - Jika email sudah terdaftar, profil diperbarui tanpa mereset password.
+ * - Jika email belum terdaftar, dibuatkan akun User + Account credential dengan password default.
  */
 export async function imporKaryawanMassal(
     daftar: BarisImporKaryawan[],
-    passwordDefault = "HasnurCentre2026!",
+    passwordDefault = PASSWORD_DEFAULT_KARYAWAN,
 ): Promise<HasilImporKaryawan> {
     let berhasilDibuat = 0;
     let berhasilDiperbarui = 0;
@@ -42,16 +39,17 @@ export async function imporKaryawanMassal(
     for (const baris of daftar) {
         const email = baris.email.trim().toLowerCase();
         const nama = baris.nama.trim();
+        const nrp = baris.nrp?.trim() ? baris.nrp.trim().toUpperCase() : null;
         const jenjang: JenjangJabatan = baris.jenjangJabatan ?? "STAF";
         const role = baris.isAdmin ? "admin" : "user";
 
-        let unitKerjaId: number | null = null;
-        if (baris.kodeUnitKerja) {
+        let unitKerjaId: number | undefined = undefined;
+        if (baris.kodeUnitKerja?.trim()) {
             const kodeUnit = baris.kodeUnitKerja.trim().toUpperCase();
             const namaUnit = baris.namaUnitKerja?.trim() || kodeUnit;
             const unit = await prisma.unitKerja.upsert({
                 where: { kode: kodeUnit },
-                update: baris.namaUnitKerja ? { nama: namaUnit } : {},
+                update: baris.namaUnitKerja?.trim() ? { nama: namaUnit } : {},
                 create: { kode: kodeUnit, nama: namaUnit },
             });
             unitKerjaId = unit.id;
@@ -61,39 +59,58 @@ export async function imporKaryawanMassal(
             where: { email },
         });
 
+        // Cek konflik NRP dengan karyawan lain
+        if (nrp) {
+            const pemilikNrp = await prisma.user.findUnique({
+                where: { nrp },
+                select: { id: true, email: true },
+            });
+            if (pemilikNrp && pemilikNrp.id !== existingUser?.id) {
+                throw new Error(
+                    `NRP "${nrp}" sudah digunakan oleh akun ${pemilikNrp.email}.`,
+                );
+            }
+        }
+
         if (existingUser) {
             await prisma.user.update({
                 where: { id: existingUser.id },
                 data: {
                     name: nama,
-                    unitKerjaId,
+                    ...(nrp !== null ? { nrp } : {}),
+                    ...(unitKerjaId !== undefined ? { unitKerjaId } : {}),
                     jenjangJabatan: jenjang,
-                    namaJabatan: baris.namaJabatan ?? existingUser.namaJabatan,
+                    namaJabatan:
+                        baris.namaJabatan?.trim() || existingUser.namaJabatan,
                     role: baris.isAdmin !== undefined ? role : existingUser.role,
                 },
             });
             berhasilDiperbarui++;
             detail.push({
                 email,
+                nrp: nrp ?? existingUser.nrp,
                 aksi: "DIPERBARUI",
                 unitKerja: baris.kodeUnitKerja,
                 jenjangJabatan: jenjang,
             });
         } else {
             const userId = randomUUID();
-            const hashedPassword = await hashPassword(baris.passwordAwal || passwordDefault);
+            const hashedPassword = await hashPassword(
+                baris.passwordAwal?.trim() || passwordDefault,
+            );
 
             await prisma.$transaction([
                 prisma.user.create({
                     data: {
                         id: userId,
                         name: nama,
+                        nrp,
                         email,
                         emailVerified: true,
                         role,
-                        unitKerjaId,
+                        unitKerjaId: unitKerjaId ?? null,
                         jenjangJabatan: jenjang,
-                        namaJabatan: baris.namaJabatan ?? null,
+                        namaJabatan: baris.namaJabatan?.trim() || null,
                     },
                 }),
                 prisma.account.create({
@@ -110,6 +127,7 @@ export async function imporKaryawanMassal(
             berhasilDibuat++;
             detail.push({
                 email,
+                nrp,
                 aksi: "DIBUAT",
                 unitKerja: baris.kodeUnitKerja,
                 jenjangJabatan: jenjang,

@@ -50,6 +50,35 @@ const PERIHAL: Array<{ kode: string; nama: string }> = [
     { kode: "SM", nama: "Standarisasi Manual" },
     { kode: "SOS", nama: "Sosialisasi" },
     { kode: "LAP", nama: "Laporan" },
+    { kode: "IM", nama: "Internal Memo" },
+];
+
+const UNIT_KERJA: Array<{ kode: string; nama: string }> = [
+    // Pendidikan Formal & Vokasi
+    { kode: "TKIT-ANNUR", nama: "KB-TK IT An-Nur" },
+    { kode: "SDIT-ANNUR", nama: "SD Islam Terpadu An-Nur" },
+    { kode: "SMPIT-ANNUR", nama: "SMP Islam Terpadu An-Nur" },
+    { kode: "GIBS", nama: "SMP-SMA Global Islamic Boarding School" },
+    { kode: "POLIHASNUR", nama: "Politeknik Hasnur" },
+
+    // Pengembangan SDM, Riset & Ekosistem Sosial
+    { kode: "BCTI", nama: "Business & Communication Training Institute" },
+    {
+        kode: "HAFECS",
+        nama: "HAFECS (Highly Functioning Education Consulting Services)",
+    },
+    { kode: "HRP", nama: "HAFECS Research and Publication" },
+    { kode: "PBB", nama: "Pemuda Bakti Banua" },
+    { kode: "COMPRE", nama: "Compre.id" },
+    { kode: "SIC", nama: "Social Innovation Centre" },
+
+    // Teknologi, Inkubasi Bisnis & Ekonomi Kreatif
+    { kode: "DIGITALIZ", nama: "Digitaliz" },
+    { kode: "WLB", nama: "Wetland Box" },
+    { kode: "WLS", nama: "Wetland Square" },
+
+    // Operasional Yayasan
+    { kode: "SEKRE", nama: "Sekretariat Yayasan" },
 ];
 
 async function main() {
@@ -69,7 +98,16 @@ async function main() {
             create: item,
         });
     }
+
     console.log(`OK Perihal: ${PERIHAL.length} baris`);
+    for (const item of UNIT_KERJA) {
+        await prisma.unitKerja.upsert({
+            where: { kode: item.kode },
+            update: { nama: item.nama },
+            create: item,
+        });
+    }
+    console.log(`OK Unit Kerja: ${UNIT_KERJA.length} baris`);
 }
 
 main().finally(() => prisma.$disconnect());

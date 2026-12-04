@@ -2,7 +2,13 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, FilePlus2 } from "lucide-react";
-import { bolehBuatSurat, filterAksesSurat, getCurrentUser } from "@/lib/akses";
+import {
+    bolehBuatSurat,
+    bolehHapusSurat,
+    filterAksesSurat,
+    getCurrentUser,
+    isAdmin,
+} from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/atoms";
 import type { SuratListItemData } from "@/components/molecules";
@@ -15,13 +21,20 @@ const LABEL_JENJANG: Record<string, string> = {
     EKSEKUTIF: "Eksekutif",
 };
 
-async function DaftarSuratContent() {
+async function DaftarSuratContent({
+    searchParams,
+}: {
+    searchParams: Promise<{ perihal?: string }>;
+}) {
     const user = await getCurrentUser();
     if (!user) {
         redirect("/login");
     }
 
-    const [unitKerja, suratRows] = await Promise.all([
+    const resolvedParams = await searchParams;
+    const perihalKode = resolvedParams.perihal?.trim().toUpperCase() || "";
+
+    const [unitKerja, suratRows, perihalList] = await Promise.all([
         user.unitKerjaId
             ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
             : Promise.resolve(null),
@@ -34,9 +47,12 @@ async function DaftarSuratContent() {
                 pembuat: { select: { name: true } },
             },
         }),
+        prisma.perihal.findMany({
+            orderBy: { kode: "asc" },
+            select: { kode: true, nama: true },
+        }),
     ]);
 
-    // Pengurutan arsip (terbaru di atas): periodeScope desc -> nomorUrut desc -> panjang suffix desc -> suffix desc (AA di atas Z, Z di atas A, A di atas surat utama)
     suratRows.sort((a, b) => {
         if (a.periodeScope !== b.periodeScope) {
             return b.periodeScope.localeCompare(a.periodeScope);
@@ -73,6 +89,7 @@ async function DaftarSuratContent() {
             userName={user.name}
             jabatanLabel={user.namaJabatan || jenjangLabel}
             unitKerjaNama={unitKerja?.nama}
+            isAdmin={isAdmin(user)}
         >
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -94,7 +111,7 @@ async function DaftarSuratContent() {
                     {bisaBuatSurat && (
                         <Button
                             asChild
-                            className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                         >
                             <Link href="/surat/baru">
                                 <FilePlus2 className="size-4" />
@@ -105,12 +122,22 @@ async function DaftarSuratContent() {
                 </div>
             </div>
 
-            <SuratListCard items={items} bisaBuatSurat={bisaBuatSurat} />
+            <SuratListCard
+                items={items}
+                bisaBuatSurat={bisaBuatSurat}
+                bisaHapusSurat={bolehHapusSurat(user)}
+                perihalList={perihalList}
+                initialPerihalKode={perihalKode}
+            />
         </DashboardTemplate>
     );
 }
 
-export default function DaftarSuratPage() {
+export default function DaftarSuratPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ perihal?: string }>;
+}) {
     return (
         <Suspense
             fallback={
@@ -119,7 +146,7 @@ export default function DaftarSuratPage() {
                 </div>
             }
         >
-            <DaftarSuratContent />
+            <DaftarSuratContent searchParams={searchParams} />
         </Suspense>
     );
 }

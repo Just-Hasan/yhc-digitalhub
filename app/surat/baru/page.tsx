@@ -1,12 +1,12 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
+import { bolehBuatSurat, getCurrentUser, isAdmin } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/atoms";
 import { SuratGeneratorForm } from "@/components/organisms";
 import { DashboardTemplate } from "@/components/templates";
-import { Suspense } from "react";
 
 const LABEL_JENJANG: Record<string, string> = {
     STAF: "Staf / Karyawan",
@@ -14,7 +14,7 @@ const LABEL_JENJANG: Record<string, string> = {
     EKSEKUTIF: "Eksekutif",
 };
 
-export default async function BuatSuratPage() {
+async function BuatSuratContent() {
     const user = await getCurrentUser();
     if (!user) {
         redirect("/login");
@@ -23,7 +23,7 @@ export default async function BuatSuratPage() {
         redirect("/");
     }
 
-    const [unitKerja, penerbitList, perihalList] = await Promise.all([
+    const [unitKerja, penerbitList, perihalList, unitList] = await Promise.all([
         user.unitKerjaId
             ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
             : Promise.resolve(null),
@@ -35,10 +35,50 @@ export default async function BuatSuratPage() {
             orderBy: { kode: "asc" },
             select: { id: true, kode: true, nama: true },
         }),
+        prisma.unitKerja.findMany({
+            orderBy: { kode: "asc" },
+            select: { id: true, kode: true, nama: true },
+        }),
     ]);
 
     const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
+    return (
+        <DashboardTemplate
+            userName={user.name}
+            jabatanLabel={user.namaJabatan || jenjangLabel}
+            unitKerjaNama={unitKerja?.nama}
+            isAdmin={isAdmin(user)}
+        >
+            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                        Buat Surat Baru
+                    </h1>
+                    <p className="text-sm text-slate-600">
+                        Susun isi surat di atas letterhead resmi Yayasan Hasnur Centre dan generate
+                        nomor surat otomatis.
+                    </p>
+                </div>
+
+                <Button variant="outline" asChild>
+                    <Link href="/">
+                        <ArrowLeft className="size-4" />
+                        Kembali ke Beranda
+                    </Link>
+                </Button>
+            </div>
+
+            <SuratGeneratorForm
+                penerbitList={penerbitList}
+                perihalList={perihalList}
+                unitList={unitList}
+            />
+        </DashboardTemplate>
+    );
+}
+
+export default function BuatSuratPage() {
     return (
         <Suspense
             fallback={
@@ -47,37 +87,7 @@ export default async function BuatSuratPage() {
                 </div>
             }
         >
-
-            <DashboardTemplate
-                userName={user.name}
-                jabatanLabel={user.namaJabatan || jenjangLabel}
-                unitKerjaNama={unitKerja?.nama}
-            >
-                <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                            Buat Surat Baru
-                        </h1>
-                        <p className="text-sm text-slate-600">
-                            Susun isi surat di atas letterhead resmi Yayasan Hasnur Centre dan generate
-                            nomor surat otomatis.
-                        </p>
-                    </div>
-
-                    <Button variant="outline" asChild>
-                        <Link href="/">
-                            <ArrowLeft className="size-4" />
-                            Kembali ke Beranda
-                        </Link>
-                    </Button>
-                </div>
-
-                <SuratGeneratorForm
-                    penerbitList={penerbitList}
-                    perihalList={perihalList}
-                />
-            </DashboardTemplate>
+            <BuatSuratContent />
         </Suspense>
-
     );
 }
