@@ -36,6 +36,13 @@ import {
     DialogTitle,
     Input,
     Label,
+    Pagination,
+    PaginationContent,
+    PaginationEllipsis,
+    PaginationItem,
+    PaginationLink,
+    PaginationNext,
+    PaginationPrevious,
     Select,
     SelectContent,
     SelectItem,
@@ -74,6 +81,25 @@ import {
     toggleKetuaUnitAction,
 } from "@/app/admin/karyawan/actions";
 
+const KARYAWAN_PER_PAGE = 20;
+
+function buatDaftarHalaman(
+    current: number,
+    total: number,
+): Array<number | "ellipsis"> {
+    if (total <= 7) {
+        return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages: Array<number | "ellipsis"> = [1];
+    if (current > 3) pages.push("ellipsis");
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (current < total - 2) pages.push("ellipsis");
+    pages.push(total);
+    return pages;
+}
+
 export interface UnitKerjaRow {
     id: number;
     kode: string;
@@ -108,16 +134,19 @@ export function AdminKaryawanManager({
 }: AdminKaryawanManagerProps) {
     const [isPending, startTransition] = useTransition();
 
-    // Filter & seleksi tabel karyawan
+    // Filter, pagination & seleksi tabel karyawan
     const [cari, setCari] = useState("");
     const [filterUnit, setFilterUnit] = useState("ALL");
     const [filterJenjang, setFilterJenjang] = useState("ALL");
+    const [currentPage, setCurrentPage] = useState(1);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
     // Dialog Tambah/Edit Karyawan
     const [dialogKaryawanOpen, setDialogKaryawanOpen] = useState(false);
-    const [editKaryawanId, setEditKaryawanId] = useState<string | undefined>(undefined);
+    const [editKaryawanId, setEditKaryawanId] = useState<string | undefined>(
+        undefined,
+    );
     const [fNama, setFNama] = useState("");
     const [fNrp, setFNrp] = useState("");
     const [fEmail, setFEmail] = useState("");
@@ -125,7 +154,9 @@ export function AdminKaryawanManager({
     const [fJabatan, setFJabatan] = useState("");
     const [fJenjang, setFJenjang] = useState<JenjangJabatan>("STAF");
     const [fIsAdmin, setFIsAdmin] = useState(false);
-    const [fPasswordAwal, setFPasswordAwal] = useState(PASSWORD_DEFAULT_KARYAWAN);
+    const [fPasswordAwal, setFPasswordAwal] = useState(
+        PASSWORD_DEFAULT_KARYAWAN,
+    );
 
     // Dialog Impor Massal CSV
     const [dialogImporOpen, setDialogImporOpen] = useState(false);
@@ -140,12 +171,16 @@ export function AdminKaryawanManager({
     const [editUnitId, setEditUnitId] = useState<number | undefined>(undefined);
     const [uKode, setUKode] = useState("");
     const [uNama, setUNama] = useState("");
-    const [hapusUnitTarget, setHapusUnitTarget] = useState<UnitKerjaRow | null>(null);
+    const [hapusUnitTarget, setHapusUnitTarget] =
+        useState<UnitKerjaRow | null>(null);
 
     const karyawanTersaring = useMemo(() => {
         const q = cari.trim().toLowerCase();
         return karyawanList.filter((k) => {
-            if (filterUnit !== "ALL" && String(k.unitKerjaId ?? "") !== filterUnit) {
+            if (
+                filterUnit !== "ALL" &&
+                String(k.unitKerjaId ?? "") !== filterUnit
+            ) {
                 return false;
             }
             if (filterJenjang !== "ALL" && k.jenjangJabatan !== filterJenjang) {
@@ -166,17 +201,38 @@ export function AdminKaryawanManager({
         });
     }, [karyawanList, cari, filterUnit, filterJenjang]);
 
+    const totalPages = Math.max(
+        1,
+        Math.ceil(karyawanTersaring.length / KARYAWAN_PER_PAGE),
+    );
+    const safePage = Math.min(currentPage, totalPages);
+
+    const pagedKaryawan = useMemo(() => {
+        const start = (safePage - 1) * KARYAWAN_PER_PAGE;
+        return karyawanTersaring.slice(start, start + KARYAWAN_PER_PAGE);
+    }, [karyawanTersaring, safePage]);
+
     const selectableVisibleIds = useMemo(
         () =>
-            karyawanTersaring
+            pagedKaryawan
                 .filter((k) => k.id !== currentUserId)
                 .map((k) => k.id),
-        [karyawanTersaring, currentUserId],
+        [pagedKaryawan, currentUserId],
     );
 
     const semuaTerpilih =
         selectableVisibleIds.length > 0 &&
         selectableVisibleIds.every((id) => selectedIds.includes(id));
+
+    const startRow =
+        karyawanTersaring.length === 0
+            ? 0
+            : (safePage - 1) * KARYAWAN_PER_PAGE + 1;
+    const endRow = Math.min(
+        safePage * KARYAWAN_PER_PAGE,
+        karyawanTersaring.length,
+    );
+    const daftarHalaman = buatDaftarHalaman(safePage, totalPages);
 
     function togglePilihSemua(checked: boolean) {
         if (checked) {
@@ -406,7 +462,7 @@ export function AdminKaryawanManager({
                             <Button
                                 type="button"
                                 size="sm"
-                                className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                                className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                                 onClick={bukaDialogTambahKaryawan}
                             >
                                 <UserPlus className="size-4" />
@@ -424,16 +480,27 @@ export function AdminKaryawanManager({
                                     type="search"
                                     placeholder="Cari nama, NRP, email, atau jabatan..."
                                     value={cari}
-                                    onChange={(e) => setCari(e.target.value)}
+                                    onChange={(e) => {
+                                        setCari(e.target.value);
+                                        setCurrentPage(1);
+                                    }}
                                     className="pl-9"
                                 />
                             </div>
-                            <Select value={filterUnit} onValueChange={setFilterUnit}>
+                            <Select
+                                value={filterUnit}
+                                onValueChange={(v) => {
+                                    setFilterUnit(v);
+                                    setCurrentPage(1);
+                                }}
+                            >
                                 <SelectTrigger className="w-full sm:w-52">
                                     <SelectValue placeholder="Filter Unit Kerja" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="ALL">Semua Unit Kerja</SelectItem>
+                                    <SelectItem value="ALL">
+                                        Semua Unit Kerja
+                                    </SelectItem>
                                     {unitList.map((u) => (
                                         <SelectItem key={u.id} value={String(u.id)}>
                                             {u.kode} - {u.nama}
@@ -441,15 +508,27 @@ export function AdminKaryawanManager({
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <Select value={filterJenjang} onValueChange={setFilterJenjang}>
+                            <Select
+                                value={filterJenjang}
+                                onValueChange={(v) => {
+                                    setFilterJenjang(v);
+                                    setCurrentPage(1);
+                                }}
+                            >
                                 <SelectTrigger className="w-full sm:w-44">
                                     <SelectValue placeholder="Filter Jenjang" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="ALL">Semua Jenjang</SelectItem>
+                                    <SelectItem value="ALL">
+                                        Semua Jenjang
+                                    </SelectItem>
                                     <SelectItem value="STAF">Staf</SelectItem>
-                                    <SelectItem value="KEPALA_UNIT">Ketua Unit</SelectItem>
-                                    <SelectItem value="EKSEKUTIF">Eksekutif</SelectItem>
+                                    <SelectItem value="KEPALA_UNIT">
+                                        Ketua Unit
+                                    </SelectItem>
+                                    <SelectItem value="EKSEKUTIF">
+                                        Eksekutif
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -461,7 +540,7 @@ export function AdminKaryawanManager({
                                     <TableRow>
                                         <TableHead className="w-10">
                                             <Checkbox
-                                                aria-label="Pilih semua karyawan"
+                                                aria-label="Pilih semua karyawan di halaman ini"
                                                 checked={semuaTerpilih}
                                                 onCheckedChange={(v) =>
                                                     togglePilihSemua(v === true)
@@ -473,11 +552,13 @@ export function AdminKaryawanManager({
                                         <TableHead>Unit Kerja</TableHead>
                                         <TableHead>Jabatan</TableHead>
                                         <TableHead>Status Ketua Unit</TableHead>
-                                        <TableHead className="text-right">Aksi</TableHead>
+                                        <TableHead className="text-right">
+                                            Aksi
+                                        </TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {karyawanTersaring.length === 0 ? (
+                                    {pagedKaryawan.length === 0 ? (
                                         <TableRow>
                                             <TableCell
                                                 colSpan={7}
@@ -487,18 +568,24 @@ export function AdminKaryawanManager({
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        karyawanTersaring.map((k) => {
+                                        pagedKaryawan.map((k) => {
                                             const isSelf = k.id === currentUserId;
-                                            const isKetua = k.jenjangJabatan === "KEPALA_UNIT";
+                                            const isKetua =
+                                                k.jenjangJabatan === "KEPALA_UNIT";
                                             return (
                                                 <TableRow key={k.id}>
                                                     <TableCell>
                                                         <Checkbox
                                                             aria-label={`Pilih ${k.name}`}
                                                             disabled={isSelf}
-                                                            checked={selectedIds.includes(k.id)}
+                                                            checked={selectedIds.includes(
+                                                                k.id,
+                                                            )}
                                                             onCheckedChange={(v) =>
-                                                                togglePilihSatu(k.id, v === true)
+                                                                togglePilihSatu(
+                                                                    k.id,
+                                                                    v === true,
+                                                                )
                                                             }
                                                         />
                                                     </TableCell>
@@ -544,7 +631,8 @@ export function AdminKaryawanManager({
                                                         {k.namaJabatan ?? "-"}
                                                     </TableCell>
                                                     <TableCell>
-                                                        {k.jenjangJabatan === "EKSEKUTIF" ? (
+                                                        {k.jenjangJabatan ===
+                                                            "EKSEKUTIF" ? (
                                                             <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100">
                                                                 Eksekutif
                                                             </Badge>
@@ -552,9 +640,17 @@ export function AdminKaryawanManager({
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
-                                                                variant={isKetua ? "default" : "outline"}
+                                                                variant={
+                                                                    isKetua
+                                                                        ? "default"
+                                                                        : "outline"
+                                                                }
                                                                 disabled={isPending}
-                                                                onClick={() => handleToggleKetuaUnit(k)}
+                                                                onClick={() =>
+                                                                    handleToggleKetuaUnit(
+                                                                        k,
+                                                                    )
+                                                                }
                                                                 className={
                                                                     isKetua
                                                                         ? "h-7 bg-emerald-700 text-xs text-white hover:bg-emerald-800"
@@ -562,7 +658,9 @@ export function AdminKaryawanManager({
                                                                 }
                                                             >
                                                                 <Crown className="size-3.5" />
-                                                                {isKetua ? "Ketua Unit" : "Staf"}
+                                                                {isKetua
+                                                                    ? "Ketua Unit"
+                                                                    : "Staf"}
                                                             </Button>
                                                         )}
                                                     </TableCell>
@@ -571,7 +669,11 @@ export function AdminKaryawanManager({
                                                             type="button"
                                                             variant="ghost"
                                                             size="sm"
-                                                            onClick={() => bukaDialogEditKaryawan(k)}
+                                                            onClick={() =>
+                                                                bukaDialogEditKaryawan(
+                                                                    k,
+                                                                )
+                                                            }
                                                         >
                                                             <Pencil className="size-4" />
                                                             Ubah
@@ -583,6 +685,96 @@ export function AdminKaryawanManager({
                                     )}
                                 </TableBody>
                             </Table>
+                        </div>
+
+                        {/* Footer Pagination shadcn/ui */}
+                        <div className="flex flex-col items-center justify-between gap-3 pt-1 sm:flex-row">
+                            <p className="text-xs text-slate-500">
+                                Menampilkan{" "}
+                                <span className="font-medium text-slate-700">
+                                    {startRow}–{endRow}
+                                </span>{" "}
+                                dari{" "}
+                                <span className="font-medium text-slate-700">
+                                    {karyawanTersaring.length}
+                                </span>{" "}
+                                karyawan
+                            </p>
+
+                            {totalPages > 1 && (
+                                <Pagination className="mx-0 w-auto justify-end">
+                                    <PaginationContent>
+                                        <PaginationItem>
+                                            <PaginationPrevious
+                                                href="#"
+                                                aria-disabled={safePage <= 1}
+                                                className={
+                                                    safePage <= 1
+                                                        ? "pointer-events-none opacity-50"
+                                                        : ""
+                                                }
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    if (safePage > 1) {
+                                                        setCurrentPage(
+                                                            safePage - 1,
+                                                        );
+                                                    }
+                                                }}
+                                            />
+                                        </PaginationItem>
+
+                                        {daftarHalaman.map((hal, idx) =>
+                                            hal === "ellipsis" ? (
+                                                <PaginationItem
+                                                    key={`e-${idx}`}
+                                                >
+                                                    <PaginationEllipsis />
+                                                </PaginationItem>
+                                            ) : (
+                                                <PaginationItem key={hal}>
+                                                    <PaginationLink
+                                                        href="#"
+                                                        isActive={
+                                                            hal === safePage
+                                                        }
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            setCurrentPage(hal);
+                                                        }}
+                                                    >
+                                                        {hal}
+                                                    </PaginationLink>
+                                                </PaginationItem>
+                                            ),
+                                        )}
+
+                                        <PaginationItem>
+                                            <PaginationNext
+                                                href="#"
+                                                aria-disabled={
+                                                    safePage >= totalPages
+                                                }
+                                                className={
+                                                    safePage >= totalPages
+                                                        ? "pointer-events-none opacity-50"
+                                                        : ""
+                                                }
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    if (
+                                                        safePage < totalPages
+                                                    ) {
+                                                        setCurrentPage(
+                                                            safePage + 1,
+                                                        );
+                                                    }
+                                                }}
+                                            />
+                                        </PaginationItem>
+                                    </PaginationContent>
+                                </Pagination>
+                            )}
                         </div>
                     </CardContent>
                 </Card>
@@ -603,7 +795,7 @@ export function AdminKaryawanManager({
                         <Button
                             type="button"
                             size="sm"
-                            className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             onClick={() => bukaDialogUnit()}
                         >
                             <Plus className="size-4" />
@@ -619,7 +811,9 @@ export function AdminKaryawanManager({
                                         <TableHead>Nama Unit Kerja</TableHead>
                                         <TableHead>Ketua Unit</TableHead>
                                         <TableHead>Total Karyawan</TableHead>
-                                        <TableHead className="text-right">Aksi</TableHead>
+                                        <TableHead className="text-right">
+                                            Aksi
+                                        </TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -648,16 +842,22 @@ export function AdminKaryawanManager({
                                                         </span>
                                                     ) : (
                                                         <div className="flex flex-wrap gap-1">
-                                                            {u.ketuaUnit.map((ketua) => (
-                                                                <Badge
-                                                                    key={ketua.id}
-                                                                    variant="secondary"
-                                                                    className="text-xs"
-                                                                >
-                                                                    <Crown className="mr-1 size-3 text-amber-600" />
-                                                                    {ketua.name}
-                                                                </Badge>
-                                                            ))}
+                                                            {u.ketuaUnit.map(
+                                                                (ketua) => (
+                                                                    <Badge
+                                                                        key={
+                                                                            ketua.id
+                                                                        }
+                                                                        variant="secondary"
+                                                                        className="text-xs"
+                                                                    >
+                                                                        <Crown className="mr-1 size-3 text-amber-600" />
+                                                                        {
+                                                                            ketua.name
+                                                                        }
+                                                                    </Badge>
+                                                                ),
+                                                            )}
                                                         </div>
                                                     )}
                                                 </TableCell>
@@ -670,7 +870,9 @@ export function AdminKaryawanManager({
                                                             type="button"
                                                             variant="ghost"
                                                             size="sm"
-                                                            onClick={() => bukaDialogUnit(u)}
+                                                            onClick={() =>
+                                                                bukaDialogUnit(u)
+                                                            }
                                                         >
                                                             <Pencil className="size-4" />
                                                         </Button>
@@ -679,7 +881,11 @@ export function AdminKaryawanManager({
                                                             variant="ghost"
                                                             size="sm"
                                                             className="text-destructive hover:text-destructive"
-                                                            onClick={() => setHapusUnitTarget(u)}
+                                                            onClick={() =>
+                                                                setHapusUnitTarget(
+                                                                    u,
+                                                                )
+                                                            }
                                                         >
                                                             <Trash2 className="size-4" />
                                                         </Button>
@@ -696,11 +902,16 @@ export function AdminKaryawanManager({
             </TabsContent>
 
             {/* ==================== DIALOG TAMBAH / EDIT KARYAWAN ==================== */}
-            <Dialog open={dialogKaryawanOpen} onOpenChange={setDialogKaryawanOpen}>
+            <Dialog
+                open={dialogKaryawanOpen}
+                onOpenChange={setDialogKaryawanOpen}
+            >
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>
-                            {editKaryawanId ? "Ubah Data Karyawan" : "Tambah Karyawan Baru"}
+                            {editKaryawanId
+                                ? "Ubah Data Karyawan"
+                                : "Tambah Karyawan Baru"}
                         </DialogTitle>
                         <DialogDescription>
                             Lengkapi data identitas, unit kerja, dan status jenjang jabatan karyawan.
@@ -745,7 +956,9 @@ export function AdminKaryawanManager({
                                 <Input
                                     id="k-jabatan"
                                     value={fJabatan}
-                                    onChange={(e) => setFJabatan(e.target.value)}
+                                    onChange={(e) =>
+                                        setFJabatan(e.target.value)
+                                    }
                                     placeholder="Contoh: Staf Operasional"
                                 />
                             </div>
@@ -754,13 +967,19 @@ export function AdminKaryawanManager({
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="k-unit">Unit Kerja</Label>
-                                <Select value={fUnitId} onValueChange={setFUnitId}>
+                                <Select
+                                    value={fUnitId}
+                                    onValueChange={setFUnitId}
+                                >
                                     <SelectTrigger id="k-unit">
                                         <SelectValue placeholder="Pilih unit kerja" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {unitList.map((u) => (
-                                            <SelectItem key={u.id} value={String(u.id)}>
+                                            <SelectItem
+                                                key={u.id}
+                                                value={String(u.id)}
+                                            >
                                                 {u.kode} - {u.nama}
                                             </SelectItem>
                                         ))}
@@ -768,18 +987,28 @@ export function AdminKaryawanManager({
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="k-jenjang">Jenjang / Status Ketua Unit</Label>
+                                <Label htmlFor="k-jenjang">
+                                    Jenjang / Status Ketua Unit
+                                </Label>
                                 <Select
                                     value={fJenjang}
-                                    onValueChange={(v) => setFJenjang(v as JenjangJabatan)}
+                                    onValueChange={(v) =>
+                                        setFJenjang(v as JenjangJabatan)
+                                    }
                                 >
                                     <SelectTrigger id="k-jenjang">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="STAF">Staf / Karyawan</SelectItem>
-                                        <SelectItem value="KEPALA_UNIT">Ketua Unit</SelectItem>
-                                        <SelectItem value="EKSEKUTIF">Eksekutif</SelectItem>
+                                        <SelectItem value="STAF">
+                                            Staf / Karyawan
+                                        </SelectItem>
+                                        <SelectItem value="KEPALA_UNIT">
+                                            Ketua Unit
+                                        </SelectItem>
+                                        <SelectItem value="EKSEKUTIF">
+                                            Eksekutif
+                                        </SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -787,11 +1016,15 @@ export function AdminKaryawanManager({
 
                         {!editKaryawanId && (
                             <div className="space-y-1.5">
-                                <Label htmlFor="k-pass">Password Awal Default</Label>
+                                <Label htmlFor="k-pass">
+                                    Password Awal Default
+                                </Label>
                                 <Input
                                     id="k-pass"
                                     value={fPasswordAwal}
-                                    onChange={(e) => setFPasswordAwal(e.target.value)}
+                                    onChange={(e) =>
+                                        setFPasswordAwal(e.target.value)
+                                    }
                                 />
                                 <p className="text-xs text-slate-500">
                                     Dipakai karyawan untuk login pertama kali ke YHC Digitalhub.
@@ -805,7 +1038,10 @@ export function AdminKaryawanManager({
                                 checked={fIsAdmin}
                                 onCheckedChange={(v) => setFIsAdmin(v === true)}
                             />
-                            <Label htmlFor="k-admin" className="cursor-pointer text-sm">
+                            <Label
+                                htmlFor="k-admin"
+                                className="cursor-pointer text-sm"
+                            >
                                 Berikan hak akses Admin Aplikasi (buat surat, kelola karyawan &amp; Drive)
                             </Label>
                         </div>
@@ -822,7 +1058,7 @@ export function AdminKaryawanManager({
                         <Button
                             type="button"
                             disabled={isPending}
-                            className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             onClick={handleSimpanKaryawan}
                         >
                             {isPending ? "Menyimpan..." : "Simpan"}
@@ -850,12 +1086,16 @@ export function AdminKaryawanManager({
                                     type="file"
                                     accept=".csv,text/csv"
                                     onChange={(e) =>
-                                        handlePilihFileCsv(e.target.files?.[0] ?? null)
+                                        handlePilihFileCsv(
+                                            e.target.files?.[0] ?? null,
+                                        )
                                     }
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="csv-pass">Password Default Akun Baru</Label>
+                                <Label htmlFor="csv-pass">
+                                    Password Default Akun Baru
+                                </Label>
                                 <Input
                                     id="csv-pass"
                                     value={imporPasswordDefault}
@@ -867,8 +1107,10 @@ export function AdminKaryawanManager({
                         </div>
 
                         {csvErrors.length > 0 && (
-                            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800 space-y-1">
-                                <p className="font-semibold">Catatan Validasi:</p>
+                            <div className="space-y-1 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                                <p className="font-semibold">
+                                    Catatan Validasi:
+                                </p>
                                 {csvErrors.slice(0, 5).map((err, i) => (
                                     <p key={i}>• {err}</p>
                                 ))}
@@ -892,25 +1134,28 @@ export function AdminKaryawanManager({
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {csvPreview.slice(0, 20).map((row, idx) => (
-                                                <TableRow key={idx}>
-                                                    <TableCell className="font-mono text-xs">
-                                                        {row.nrp ?? "-"}
-                                                    </TableCell>
-                                                    <TableCell className="text-xs font-medium">
-                                                        {row.nama}
-                                                    </TableCell>
-                                                    <TableCell className="text-xs">
-                                                        {row.email}
-                                                    </TableCell>
-                                                    <TableCell className="font-mono text-xs">
-                                                        {row.kodeUnitKerja ?? "-"}
-                                                    </TableCell>
-                                                    <TableCell className="text-xs">
-                                                        {row.jenjangJabatan}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
+                                            {csvPreview
+                                                .slice(0, 20)
+                                                .map((row, idx) => (
+                                                    <TableRow key={idx}>
+                                                        <TableCell className="font-mono text-xs">
+                                                            {row.nrp ?? "-"}
+                                                        </TableCell>
+                                                        <TableCell className="text-xs font-medium">
+                                                            {row.nama}
+                                                        </TableCell>
+                                                        <TableCell className="text-xs">
+                                                            {row.email}
+                                                        </TableCell>
+                                                        <TableCell className="font-mono text-xs">
+                                                            {row.kodeUnitKerja ??
+                                                                "-"}
+                                                        </TableCell>
+                                                        <TableCell className="text-xs">
+                                                            {row.jenjangJabatan}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))}
                                         </TableBody>
                                     </Table>
                                 </div>
@@ -930,7 +1175,7 @@ export function AdminKaryawanManager({
                         <Button
                             type="button"
                             disabled={isPending || csvPreview.length === 0}
-                            className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             onClick={handleEksekusiImporCsv}
                         >
                             {isPending
@@ -946,7 +1191,9 @@ export function AdminKaryawanManager({
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>
-                            {editUnitId ? "Ubah Unit Kerja" : "Tambah Unit Kerja Baru"}
+                            {editUnitId
+                                ? "Ubah Unit Kerja"
+                                : "Tambah Unit Kerja Baru"}
                         </DialogTitle>
                         <DialogDescription>
                             Kode unit digunakan untuk penandaan karyawan, target surat/memo, dan folder Google Drive.
@@ -959,7 +1206,9 @@ export function AdminKaryawanManager({
                             <Input
                                 id="u-kode"
                                 value={uKode}
-                                onChange={(e) => setUKode(e.target.value.toUpperCase())}
+                                onChange={(e) =>
+                                    setUKode(e.target.value.toUpperCase())
+                                }
                                 placeholder="Contoh: HCM, SEKRE, GIBS"
                             />
                         </div>
@@ -985,7 +1234,7 @@ export function AdminKaryawanManager({
                         <Button
                             type="button"
                             disabled={isPending}
-                            className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             onClick={handleSimpanUnit}
                         >
                             {isPending ? "Menyimpan..." : "Simpan"}
@@ -995,7 +1244,10 @@ export function AdminKaryawanManager({
             </Dialog>
 
             {/* ==================== ALERT DIALOG BULK DELETE KARYAWAN ==================== */}
-            <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}>
+            <AlertDialog
+                open={confirmBulkDelete}
+                onOpenChange={setConfirmBulkDelete}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
@@ -1006,7 +1258,9 @@ export function AdminKaryawanManager({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isPending}>Batal</AlertDialogCancel>
+                        <AlertDialogCancel disabled={isPending}>
+                            Batal
+                        </AlertDialogCancel>
                         <AlertDialogAction
                             disabled={isPending}
                             onClick={handleBulkDeleteKaryawan}
@@ -1033,7 +1287,9 @@ export function AdminKaryawanManager({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isPending}>Batal</AlertDialogCancel>
+                        <AlertDialogCancel disabled={isPending}>
+                            Batal
+                        </AlertDialogCancel>
                         <AlertDialogAction
                             disabled={isPending}
                             onClick={handleHapusUnit}

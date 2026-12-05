@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertCircle, ArrowLeft, History } from "lucide-react";
+import { AlertCircle, ArrowLeft, History, Pencil } from "lucide-react";
 import {
     PESAN_DOKUMEN_TIDAK_TERSEDIA,
+    bolehBuatSurat,
     bolehLihatSurat,
     getCurrentUser,
     isAdmin,
@@ -146,6 +147,14 @@ async function DetailSuratContent({
                         </Link>
                     </Button>
                     <SuratPrintButton className="bg-[#11284b] hover:bg-[#1a3b70] text-white" />
+                    {bolehBuatSurat(user) && (
+                        <Button variant="outline" asChild>
+                            <Link href={`/surat/${surat.id}/edit`}>
+                                <Pencil className="size-4" />
+                                Edit Surat
+                            </Link>
+                        </Button>
+                    )}
                 </div>
             </div>
 

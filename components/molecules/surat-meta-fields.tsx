@@ -18,6 +18,7 @@ import {
     type SifatMemoKey,
     type TataLetakSurat,
 } from "@/lib/template-surat";
+import { UnitMultiSelect } from "./unit-multi-select";
 
 export interface MasterOpsi {
     id: number;
@@ -54,7 +55,7 @@ export interface SuratMetaFieldsProps {
     onTanggalChange: (val: string) => void;
     onBackdateChange: (val: boolean) => void;
     onVisibilitasChange: (val: string) => void;
-    onToggleTargetUnit: (unitId: number, checked: boolean) => void;
+    onTargetUnitIdsChange: (ids: number[]) => void;
     onFontChange: (fontId: string) => void;
     onLampiranChange: (val: string) => void;
     onPerihalTeksChange: (val: string) => void;
@@ -102,7 +103,6 @@ export function SuratMetaFields({
     onTanggalChange,
     onBackdateChange,
     onVisibilitasChange,
-    onToggleTargetUnit,
     onFontChange,
     onLampiranChange,
     onPerihalTeksChange,
@@ -113,6 +113,7 @@ export function SuratMetaFields({
     onMemoCcJabatanChange,
     onMemoKepadaChange,
     onToggleSifatMemo,
+    onTargetUnitIdsChange,
 }: SuratMetaFieldsProps) {
     return (
         <div className="space-y-4">
@@ -255,43 +256,23 @@ export function SuratMetaFields({
 
             {/* Pemilih Target Multi-Unit Kerja (muncul khusus saat visibilitas UNIT_KERJA) */}
             {visibilitas === "UNIT_KERJA" && (
-                <div className="space-y-2.5 rounded-lg border border-blue-200/80 bg-blue-50/40 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-[#11284b]">
-                            Pilih Unit Kerja Tujuan ({targetUnitIds.length} dipilih)
-                        </p>
+                <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label className="font-medium text-slate-700">
+                            Unit Kerja Tujuan
+                        </Label>
                         <span className="text-xs text-slate-500">
-                            Hanya karyawan di unit yang dicentang yang dapat melihat surat ini.
+                            Hanya karyawan di unit terpilih yang dapat melihat surat ini.
                         </span>
                     </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {unitList.map((u) => {
-                            const checked = targetUnitIds.includes(u.id);
-                            return (
-                                <label
-                                    key={u.id}
-                                    className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs transition-colors hover:bg-slate-50"
-                                >
-                                    <Checkbox
-                                        checked={checked}
-                                        disabled={disabled}
-                                        onCheckedChange={(v) =>
-                                            onToggleTargetUnit(u.id, v === true)
-                                        }
-                                    />
-                                    <span className="font-mono font-semibold text-[#11284b]">
-                                        {u.kode}
-                                    </span>
-                                    <span className="truncate text-slate-700">
-                                        {u.nama}
-                                    </span>
-                                </label>
-                            );
-                        })}
-                    </div>
+                    <UnitMultiSelect
+                        unitList={unitList}
+                        selectedIds={targetUnitIds}
+                        disabled={disabled}
+                        onChange={onTargetUnitIdsChange}
+                    />
                 </div>
             )}
-
             {/* Baris 3: Isian Kepala Surat Sesuai Template */}
             <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                 {tataLetak === "INTERNAL_MEMO" && (

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
+
 import {
     AlertCircle,
     CheckCircle2,
@@ -34,6 +35,7 @@ import {
     OPSI_TATA_LETAK,
     formatPratinjauNomor,
     getFontCssById,
+    getTemplateGaleriById,
     rakitHtmlSuratLengkap,
     tanggalHariIniWITA,
     type SifatMemoKey,
@@ -45,6 +47,7 @@ export interface SuratGeneratorFormProps {
     penerbitList: MasterOpsi[];
     perihalList: MasterOpsi[];
     unitList: MasterOpsi[];
+    initialTemplateId?: string;
 }
 
 interface HasilGenerate {
@@ -58,13 +61,23 @@ export function SuratGeneratorForm({
     penerbitList,
     perihalList,
     unitList,
+    initialTemplateId,
 }: SuratGeneratorFormProps) {
-    const defaultLayout = OPSI_TATA_LETAK[0];
+    const galeriTerpilih = getTemplateGaleriById(initialTemplateId);
+    const defaultLayout =
+        OPSI_TATA_LETAK.find((t) => t.id === galeriTerpilih?.tataLetak) ??
+        OPSI_TATA_LETAK[0];
+
+    const defaultPenerbitKode =
+        galeriTerpilih?.defaultPenerbitKode ?? defaultLayout.defaultPenerbitKode;
+    const defaultPerihalKode =
+        galeriTerpilih?.defaultPerihalKode ?? defaultLayout.defaultPerihalKode;
+
     const defaultPenerbit =
-        penerbitList.find((p) => p.kode === defaultLayout.defaultPenerbitKode)?.id ??
+        penerbitList.find((p) => p.kode === defaultPenerbitKode)?.id ??
         penerbitList[0]?.id;
     const defaultPerihal =
-        perihalList.find((p) => p.kode === defaultLayout.defaultPerihalKode)?.id ??
+        perihalList.find((p) => p.kode === defaultPerihalKode)?.id ??
         perihalList[0]?.id;
 
     const [tataLetak, setTataLetak] = useState<TataLetakSurat>(defaultLayout.id);
@@ -83,9 +96,9 @@ export function SuratGeneratorForm({
     );
 
     // Header Surat Resmi & Internal Memo (Ms. Yaya)
-    const [lampiran, setLampiran] = useState("1 bundel");
+    const [lampiran, setLampiran] = useState(galeriTerpilih?.defaultLampiran ?? "1 bundel");
     const [perihalTeks, setPerihalTeks] = useState(
-        "Permohonan Audiensi [Nama Program / Kerja Sama]",
+        galeriTerpilih?.defaultPerihalTeks ?? "Permohonan Audiensi [Nama Program / Kerja Sama]"
     );
     const [judulMemo, setJudulMemo] = useState("INTERNAL MEMO");
     const [memoDari, setMemoDari] = useState("Muhammad Rijali Riyadi");
@@ -99,10 +112,10 @@ export function SuratGeneratorForm({
 
     // Konten Rich Text Editor
     const [editorSeedHtml, setEditorSeedHtml] = useState(
-        defaultLayout.bodyAwalHtml,
+        galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml
     );
     const [templateVersion, setTemplateVersion] = useState(0);
-    const [bodyHtml, setBodyHtml] = useState(defaultLayout.bodyAwalHtml);
+    const [bodyHtml, setBodyHtml] = useState(galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml);
 
     const [modeTampilan, setModeTampilan] = useState<"tulis" | "pratinjau">("tulis");
     const [pengaturanTerbuka, setPengaturanTerbuka] = useState(true);
@@ -195,13 +208,7 @@ export function SuratGeneratorForm({
         setTemplateVersion((v) => v + 1);
     }
 
-    function handleToggleTargetUnit(unitId: number, checked: boolean) {
-        setTargetUnitIds((prev) =>
-            checked
-                ? Array.from(new Set([...prev, unitId]))
-                : prev.filter((id) => id !== unitId),
-        );
-    }
+
 
     function handleToggleSifatMemo(key: SifatMemoKey, checked: boolean) {
         setSifatMemo((prev) =>
@@ -430,7 +437,7 @@ export function SuratGeneratorForm({
                                 onTanggalChange={setTanggalSurat}
                                 onBackdateChange={setIsBackdate}
                                 onVisibilitasChange={setVisibilitas}
-                                onToggleTargetUnit={handleToggleTargetUnit}
+                                onTargetUnitIdsChange={setTargetUnitIds}
                                 onFontChange={setFontId}
                                 onLampiranChange={setLampiran}
                                 onPerihalTeksChange={setPerihalTeks}

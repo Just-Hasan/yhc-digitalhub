@@ -20,6 +20,8 @@ export * from "./dialog";
 export * from "./alert-dialog";
 export * from "./tabs";
 export * from "./navigation-menu";
+export * from "./popover";
+export * from "./command";
 export { LogoBrand, type LogoBrandProps } from "./logo-brand";
 export * from "./pagination";
 export {

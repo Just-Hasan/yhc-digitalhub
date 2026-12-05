@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, FilePlus2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
     bolehBuatSurat,
     bolehHapusSurat,
@@ -11,9 +11,13 @@ import {
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/atoms";
-import type { SuratListItemData } from "@/components/molecules";
+import {
+    TemplateGalleryStrip,
+    type SuratListItemData,
+} from "@/components/molecules";
 import { SuratListCard } from "@/components/organisms";
 import { DashboardTemplate } from "@/components/templates";
+import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 
 const LABEL_JENJANG: Record<string, string> = {
     STAF: "Staf / Karyawan",
@@ -34,7 +38,7 @@ async function DaftarSuratContent({
     const resolvedParams = await searchParams;
     const perihalKode = resolvedParams.perihal?.trim().toUpperCase() || "";
 
-    const [unitKerja, suratRows, perihalList] = await Promise.all([
+    const [unitKerja, suratRows, perihalList, penerbitList] = await Promise.all([
         user.unitKerjaId
             ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
             : Promise.resolve(null),
@@ -43,42 +47,48 @@ async function DaftarSuratContent({
             include: {
                 penerbit: { select: { kode: true, nama: true } },
                 perihal: { select: { kode: true, nama: true } },
-                unitKerja: { select: { nama: true } },
+                unitKerja: { select: { id: true, nama: true } },
                 pembuat: { select: { name: true } },
+                targetUnits: {
+                    select: {
+                        unitKerja: { select: { id: true, kode: true, nama: true } },
+                    },
+                    orderBy: { unitKerja: { nama: "asc" } },
+                },
             },
         }),
         prisma.perihal.findMany({
             orderBy: { kode: "asc" },
             select: { kode: true, nama: true },
         }),
+        prisma.penerbit.findMany({
+            orderBy: { kode: "asc" },
+            select: { kode: true, nama: true },
+        }),
     ]);
-
-    suratRows.sort((a, b) => {
-        if (a.periodeScope !== b.periodeScope) {
-            return b.periodeScope.localeCompare(a.periodeScope);
-        }
-        if (a.nomorUrut !== b.nomorUrut) {
-            return b.nomorUrut - a.nomorUrut;
-        }
-        if (a.suffix.length !== b.suffix.length) {
-            return b.suffix.length - a.suffix.length;
-        }
-        return b.suffix.localeCompare(a.suffix);
-    });
 
     const items: SuratListItemData[] = suratRows.map((row) => ({
         id: row.id,
         nomorLengkap: row.nomorLengkap,
+        isiHtmlBersih: sanitizeSuratHtml(row.isiHtml),
+        nomorUrut: row.nomorUrut,
+        suffix: row.suffix ?? "",
+        periodeScope: row.periodeScope,
         tanggalIso: row.tanggalSurat.toISOString().slice(0, 10),
         isBackdate: row.isBackdate,
         status: row.status,
         visibilitas: row.visibilitas,
+        tataLetak: row.tataLetak,
         penerbitKode: row.penerbit.kode,
         penerbitNama: row.penerbit.nama,
         perihalKode: row.perihal.kode,
         perihalNama: row.perihal.nama,
+        perihalTeks: row.perihalTeks,
+        unitKerjaId: row.unitKerjaId,
         unitKerjaNama: row.unitKerja?.nama ?? null,
+        pembuatId: row.pembuatId,
         pembuatNama: row.pembuat?.name ?? null,
+        targetUnits: row.targetUnits.map((t) => t.unitKerja),
     }));
 
     const bisaBuatSurat = bolehBuatSurat(user);
@@ -93,40 +103,32 @@ async function DaftarSuratContent({
         >
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                        Arsip Surat
+                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                        Persuratan &amp; Arsip
                     </h1>
-                    <p className="text-sm text-slate-600">
-                        Daftar surat resmi Yayasan Hasnur Centre yang sesuai dengan hak akses Anda.
+                    <p className="text-sm text-slate-500">
+                        Kelola, cari, dan cetak surat resmi sesuai hak akses Anda.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline" asChild>
-                        <Link href="/">
-                            <ArrowLeft className="size-4" />
-                            Beranda
-                        </Link>
-                    </Button>
-                    {bisaBuatSurat && (
-                        <Button
-                            asChild
-                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                        >
-                            <Link href="/surat/baru">
-                                <FilePlus2 className="size-4" />
-                                Buat Surat Baru
-                            </Link>
-                        </Button>
-                    )}
-                </div>
+                <Button variant="outline" asChild>
+                    <Link href="/">
+                        <ArrowLeft className="size-4" />
+                        Beranda
+                    </Link>
+                </Button>
             </div>
+
+            {bisaBuatSurat && <TemplateGalleryStrip />}
 
             <SuratListCard
                 items={items}
                 bisaBuatSurat={bisaBuatSurat}
                 bisaHapusSurat={bolehHapusSurat(user)}
+                currentUserId={user.id}
+                currentUserUnitId={user.unitKerjaId ?? null}
                 perihalList={perihalList}
+                penerbitList={penerbitList}
                 initialPerihalKode={perihalKode}
             />
         </DashboardTemplate>
