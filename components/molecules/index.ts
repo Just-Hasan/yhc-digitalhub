@@ -13,6 +13,9 @@ export * from "./surat-paper-header";
 export * from "./surat-meta-fields";
 export * from "./surat-list-row";
 export * from "./surat-print-button";
+export * from "./unit-multi-select";
+export * from "./template-gallery-strip";
+export * from "./surat-grid-card";
 export {
     FeatureCardItem,
     type FeatureCardItemProps,

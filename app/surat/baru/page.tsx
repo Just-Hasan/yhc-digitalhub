@@ -14,7 +14,11 @@ const LABEL_JENJANG: Record<string, string> = {
     EKSEKUTIF: "Eksekutif",
 };
 
-async function BuatSuratContent() {
+async function BuatSuratContent({
+    searchParams,
+}: {
+    searchParams: Promise<{ template?: string }>;
+}) {
     const user = await getCurrentUser();
     if (!user) {
         redirect("/login");
@@ -22,6 +26,8 @@ async function BuatSuratContent() {
     if (!bolehBuatSurat(user)) {
         redirect("/");
     }
+
+    const resolvedParams = await searchParams;
 
     const [unitKerja, penerbitList, perihalList, unitList] = await Promise.all([
         user.unitKerjaId
@@ -56,15 +62,14 @@ async function BuatSuratContent() {
                         Buat Surat Baru
                     </h1>
                     <p className="text-sm text-slate-600">
-                        Susun isi surat di atas letterhead resmi Yayasan Hasnur Centre dan generate
-                        nomor surat otomatis.
+                        Susun isi surat resmi Yayasan Hasnur Centre dan generate nomor surat otomatis.
                     </p>
                 </div>
 
                 <Button variant="outline" asChild>
-                    <Link href="/">
+                    <Link href="/surat">
                         <ArrowLeft className="size-4" />
-                        Kembali ke Beranda
+                        Kembali ke Persuratan
                     </Link>
                 </Button>
             </div>
@@ -73,12 +78,17 @@ async function BuatSuratContent() {
                 penerbitList={penerbitList}
                 perihalList={perihalList}
                 unitList={unitList}
+                initialTemplateId={resolvedParams.template}
             />
         </DashboardTemplate>
     );
 }
 
-export default function BuatSuratPage() {
+export default function BuatSuratPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ template?: string }>;
+}) {
     return (
         <Suspense
             fallback={
@@ -87,7 +97,7 @@ export default function BuatSuratPage() {
                 </div>
             }
         >
-            <BuatSuratContent />
+            <BuatSuratContent searchParams={searchParams} />
         </Suspense>
     );
 }

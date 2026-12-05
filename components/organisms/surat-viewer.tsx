@@ -60,6 +60,105 @@ function bagiMenjadiHalaman(container: HTMLElement): string[] {
     };
 
     for (const child of children) {
+        // Kasus 0: Bingkai isi Internal Memo (data-layout="memo-body") -> pecah anak-anaknya & pertahankan border tiap halaman
+        if (
+            child.tagName === "DIV" &&
+            child.getAttribute("data-layout") === "memo-body"
+        ) {
+            const innerChildren = Array.from(child.children) as HTMLElement[];
+            let memoChunks: string[] = [];
+            let memoOverhead = 22; // padding atas+bawah + border
+            let isContinued = false;
+
+            const flushMemoBox = () => {
+                if (memoChunks.length === 0) return;
+                const contAttr = isContinued ? ' data-memo-continued="true"' : "";
+                currentChunks.push(
+                    `<div data-layout="memo-body"${contAttr}>${memoChunks.join("")}</div>`,
+                );
+                memoChunks = [];
+            };
+
+            const nextMemoPage = () => {
+                flushMemoBox();
+                pushPage();
+                isContinued = true;
+                memoOverhead = 22;
+            };
+
+            for (const sub of innerChildren) {
+                const subH = ukurTinggiElemen(sub);
+
+                // Pecah list panjang (<ul>/<ol>) di dalam memo agar tidak memotong halaman secara kasar
+                if (
+                    (sub.tagName === "UL" || sub.tagName === "OL") &&
+                    sub.children.length > 1 &&
+                    currentHeight + memoOverhead + subH > MAX_PAGE_CONTENT_HEIGHT
+                ) {
+                    const tag = sub.tagName.toLowerCase();
+                    const liItems = Array.from(sub.children) as HTMLElement[];
+                    let liBucket: string[] = [];
+                    let liHAcc = 10;
+                    let startIdx = 1;
+                    let processed = 0;
+
+                    for (const li of liItems) {
+                        const liH = ukurTinggiElemen(li);
+                        if (
+                            currentHeight + memoOverhead + liHAcc + liH >
+                            MAX_PAGE_CONTENT_HEIGHT &&
+                            (liBucket.length > 0 ||
+                                memoChunks.length > 0 ||
+                                currentChunks.length > 0)
+                        ) {
+                            if (liBucket.length > 0) {
+                                const startAttr =
+                                    tag === "ol" && startIdx > 1
+                                        ? ` start="${startIdx}"`
+                                        : "";
+                                memoChunks.push(
+                                    `<${tag}${startAttr}>${liBucket.join("")}</${tag}>`,
+                                );
+                                startIdx = processed + 1;
+                                liBucket = [];
+                                liHAcc = 10;
+                            }
+                            nextMemoPage();
+                        }
+                        liBucket.push(li.outerHTML);
+                        liHAcc += liH;
+                        processed++;
+                    }
+
+                    if (liBucket.length > 0) {
+                        const startAttr =
+                            tag === "ol" && startIdx > 1
+                                ? ` start="${startIdx}"`
+                                : "";
+                        memoChunks.push(
+                            `<${tag}${startAttr}>${liBucket.join("")}</${tag}>`,
+                        );
+                        currentHeight += liHAcc;
+                    }
+                    continue;
+                }
+
+                if (
+                    currentHeight + memoOverhead + subH >
+                    MAX_PAGE_CONTENT_HEIGHT &&
+                    (memoChunks.length > 0 || currentChunks.length > 0)
+                ) {
+                    nextMemoPage();
+                }
+
+                memoChunks.push(sub.outerHTML);
+                currentHeight += subH + memoOverhead;
+                memoOverhead = 0;
+            }
+
+            flushMemoBox();
+            continue;
+        }
         const h = ukurTinggiElemen(child);
 
         // Jika muat di halaman berjalan

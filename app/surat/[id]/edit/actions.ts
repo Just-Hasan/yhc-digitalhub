@@ -1,0 +1,173 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { StatusSurat, VisibilitasSurat } from "@/generated/prisma/client";
+import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
+import { prisma } from "@/lib/prisma";
+import { sanitizeSuratHtml } from "@/lib/sanitize-html";
+import {
+    DEFAULT_FONT_ID,
+    getFontCssById,
+    rakitHtmlSuratLengkap,
+    type SifatMemoKey,
+} from "@/lib/template-surat";
+
+export interface UpdateSuratInput {
+    id: number;
+    status: StatusSurat;
+    visibilitas: VisibilitasSurat;
+    targetUnitIds?: number[];
+    fontId?: string;
+    lampiran?: string;
+    perihalTeks?: string;
+    judulMemo?: string;
+    memoDari?: string;
+    memoDariJabatan?: string;
+    memoCc?: string;
+    memoCcJabatan?: string;
+    memoKepada?: string;
+    sifatMemo?: SifatMemoKey[];
+    bodyHtml: string;
+    modeRawHtml?: boolean;
+}
+
+export type UpdateSuratResult =
+    | { ok: true; isiHtmlFinal: string; status: StatusSurat }
+    | { ok: false; error: string };
+
+const VISIBILITAS_VALID: VisibilitasSurat[] = [
+    "SEMUA_KARYAWAN",
+    "UNIT_KERJA",
+    "KEPALA_UNIT",
+    "EKSEKUTIF",
+];
+
+const STATUS_VALID: StatusSurat[] = ["DRAFT", "FINAL", "BATAL"];
+
+export async function updateSuratAction(
+    input: UpdateSuratInput,
+): Promise<UpdateSuratResult> {
+    const user = await getCurrentUser();
+    if (!user) {
+        return { ok: false, error: "Sesi Anda telah berakhir. Silakan masuk kembali." };
+    }
+    if (!bolehBuatSurat(user)) {
+        return { ok: false, error: "Hanya Admin yang dapat mengubah surat." };
+    }
+
+    if (!Number.isInteger(input.id) || input.id <= 0) {
+        return { ok: false, error: "ID surat tidak valid." };
+    }
+    if (!STATUS_VALID.includes(input.status)) {
+        return { ok: false, error: "Status surat tidak valid." };
+    }
+    if (!VISIBILITAS_VALID.includes(input.visibilitas)) {
+        return { ok: false, error: "Tingkat visibilitas tidak valid." };
+    }
+
+    const targetUnitIds = Array.from(
+        new Set(
+            (input.targetUnitIds ?? []).filter(
+                (id) => Number.isInteger(id) && id > 0,
+            ),
+        ),
+    );
+    if (input.visibilitas === "UNIT_KERJA" && targetUnitIds.length === 0) {
+        return {
+            ok: false,
+            error: "Pilih minimal satu unit kerja tujuan untuk visibilitas Unit Kerja.",
+        };
+    }
+
+    const bodyBersih = sanitizeSuratHtml(input.bodyHtml ?? "").trim();
+    const teksPolos = bodyBersih.replace(/<[^>]*>/g, "").trim();
+    if (!teksPolos) {
+        return { ok: false, error: "Isi surat tidak boleh kosong." };
+    }
+
+    const suratLama = await prisma.surat.findUnique({
+        where: { id: input.id },
+        select: {
+            id: true,
+            nomorLengkap: true,
+            tanggalSurat: true,
+            tataLetak: true,
+            unitKerjaId: true,
+        },
+    });
+
+    if (!suratLama) {
+        return { ok: false, error: "Surat tidak ditemukan." };
+    }
+
+    const tanggalIso = suratLama.tanggalSurat.toISOString().slice(0, 10);
+    const fontId = input.fontId ?? DEFAULT_FONT_ID;
+
+    let isiLengkap: string;
+    if (input.modeRawHtml) {
+        const fontCss = getFontCssById(fontId).replaceAll('"', "'");
+        isiLengkap = `<div style="font-family: ${fontCss};">${bodyBersih}</div>`;
+    } else {
+        isiLengkap = rakitHtmlSuratLengkap(
+            {
+                tataLetak: suratLama.tataLetak,
+                nomorTampil: suratLama.nomorLengkap,
+                tanggalIso,
+                fontId,
+                lampiran: input.lampiran,
+                perihalTeks: input.perihalTeks,
+                judulMemo: input.judulMemo,
+                memoDari: input.memoDari,
+                memoDariJabatan: input.memoDariJabatan,
+                memoCc: input.memoCc,
+                memoCcJabatan: input.memoCcJabatan,
+                memoKepada: input.memoKepada,
+                sifatMemo: input.sifatMemo,
+            },
+            bodyBersih,
+        );
+    }
+
+    const isiTersimpan = sanitizeSuratHtml(isiLengkap);
+    const perihalTeksBersih = input.perihalTeks?.trim() || null;
+
+    try {
+        await prisma.$transaction(async (tx) => {
+            await tx.suratTargetUnit.deleteMany({
+                where: { suratId: suratLama.id },
+            });
+
+            await tx.surat.update({
+                where: { id: suratLama.id },
+                data: {
+                    status: input.status,
+                    visibilitas: input.visibilitas,
+                    perihalTeks: perihalTeksBersih,
+                    isiHtml: isiTersimpan,
+                    unitKerjaId:
+                        input.visibilitas === "UNIT_KERJA"
+                            ? (targetUnitIds[0] ?? null)
+                            : suratLama.unitKerjaId,
+                    ...(input.visibilitas === "UNIT_KERJA"
+                        ? {
+                            targetUnits: {
+                                create: targetUnitIds.map((unitKerjaId) => ({
+                                    unitKerjaId,
+                                })),
+                            },
+                        }
+                        : {}),
+                },
+            });
+        });
+
+        revalidatePath("/");
+        revalidatePath("/surat");
+        revalidatePath(`/surat/${suratLama.id}`);
+        revalidatePath(`/surat/${suratLama.id}/edit`);
+
+        return { ok: true, isiHtmlFinal: isiTersimpan, status: input.status };
+    } catch {
+        return { ok: false, error: "Gagal menyimpan perubahan surat." };
+    }
+}

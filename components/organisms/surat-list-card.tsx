@@ -4,7 +4,16 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FilePlus2, FileSearch, Search, Trash2 } from "lucide-react";
+import {
+    ArrowDownWideNarrow,
+    ArrowUpNarrowWide,
+    FilePlus2,
+    FileSearch,
+    LayoutGrid,
+    List,
+    Search,
+    Trash2,
+} from "lucide-react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -36,14 +45,13 @@ import {
     CardDescription,
     CardHeader,
     CardTitle,
+    SuratGridCard,
     SuratListRow,
     type SuratListItemData,
 } from "@/components/molecules";
 import { bulkHapusSuratAction } from "@/app/surat/actions";
 
-const ITEMS_PER_PAGE = 10;
-
-export interface PerihalFilterOpsi {
+export interface KodeNamaFilterOpsi {
     kode: string;
     nama: string;
 }
@@ -52,13 +60,23 @@ export interface SuratListCardProps {
     items: SuratListItemData[];
     bisaBuatSurat: boolean;
     bisaHapusSurat?: boolean;
-    perihalList?: PerihalFilterOpsi[];
+    currentUserId: string;
+    currentUserUnitId: number | null;
+    perihalList?: KodeNamaFilterOpsi[];
+    penerbitList?: KodeNamaFilterOpsi[];
     initialPerihalKode?: string;
 }
 
-/**
- * Menghasilkan daftar nomor halaman dengan ellipsis (misal: [1, "...", 4, 5, 6, "...", 12]).
- */
+type CakupanFilter =
+    | "ALL"
+    | "MILIK_SAYA"
+    | "UNIT_SAYA"
+    | "SEMUA_KARYAWAN"
+    | "KEPALA_UNIT"
+    | "EKSEKUTIF";
+
+type SortByKey = "NOMOR" | "TANGGAL" | "PERIHAL";
+
 function buatDaftarHalaman(
     current: number,
     total: number,
@@ -66,56 +84,104 @@ function buatDaftarHalaman(
     if (total <= 7) {
         return Array.from({ length: total }, (_, i) => i + 1);
     }
-
     const pages: Array<number | "ellipsis"> = [1];
-
-    if (current > 3) {
-        pages.push("ellipsis");
-    }
-
+    if (current > 3) pages.push("ellipsis");
     const start = Math.max(2, current - 1);
     const end = Math.min(total - 1, current + 1);
-    for (let p = start; p <= end; p++) {
-        pages.push(p);
-    }
-
-    if (current < total - 2) {
-        pages.push("ellipsis");
-    }
-
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (current < total - 2) pages.push("ellipsis");
     pages.push(total);
     return pages;
+}
+
+function bandingkanNomorResmi(a: SuratListItemData, b: SuratListItemData): number {
+    if (a.periodeScope !== b.periodeScope) {
+        return a.periodeScope.localeCompare(b.periodeScope);
+    }
+    if (a.nomorUrut !== b.nomorUrut) {
+        return a.nomorUrut - b.nomorUrut;
+    }
+    if (a.suffix.length !== b.suffix.length) {
+        return a.suffix.length - b.suffix.length;
+    }
+    return a.suffix.localeCompare(b.suffix);
 }
 
 export function SuratListCard({
     items,
     bisaBuatSurat,
     bisaHapusSurat = false,
+    currentUserId,
+    currentUserUnitId,
     perihalList = [],
+    penerbitList = [],
     initialPerihalKode = "",
 }: SuratListCardProps) {
     const router = useRouter();
+    const [viewMode, setViewMode] = useState<"list" | "grid">("list");
     const [kataKunci, setKataKunci] = useState("");
+    const [filterCakupan, setFilterCakupan] = useState<CakupanFilter>("ALL");
     const [filterPerihal, setFilterPerihal] = useState(
         initialPerihalKode || "ALL",
     );
+    const [filterPenerbit, setFilterPenerbit] = useState("ALL");
+    const [sortBy, setSortBy] = useState<SortByKey>("NOMOR");
+    const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
     const [currentPage, setCurrentPage] = useState(1);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
     const [isPending, startTransition] = useTransition();
 
-    // Sinkronkan filter ketika user berpindah lewat sub-menu hover di Navbar
     useEffect(() => {
         setFilterPerihal(initialPerihalKode || "ALL");
         setCurrentPage(1);
     }, [initialPerihalKode]);
 
-    const hasilFilter = useMemo(() => {
+    const itemsPerPage = viewMode === "grid" ? 12 : 10;
+
+    const hasilFilterDanSort = useMemo(() => {
         const q = kataKunci.trim().toLowerCase();
-        return items.filter((item) => {
+
+        const filtered = items.filter((item) => {
+            // 1. Filter Cakupan / Kepemilikan
+            if (filterCakupan === "MILIK_SAYA") {
+                if (item.pembuatId !== currentUserId) return false;
+            } else if (filterCakupan === "UNIT_SAYA") {
+                if (currentUserUnitId == null) return false;
+                const cocokTarget = item.targetUnits.some(
+                    (u) => u.id === currentUserUnitId,
+                );
+                const cocokFallback =
+                    item.targetUnits.length === 0 &&
+                    item.unitKerjaId === currentUserUnitId;
+                if (
+                    item.visibilitas !== "UNIT_KERJA" ||
+                    (!cocokTarget && !cocokFallback)
+                ) {
+                    return false;
+                }
+            } else if (
+                filterCakupan === "SEMUA_KARYAWAN" ||
+                filterCakupan === "KEPALA_UNIT" ||
+                filterCakupan === "EKSEKUTIF"
+            ) {
+                if (item.visibilitas !== filterCakupan) return false;
+            }
+
+            // 2. Filter Perihal / Kategori
             if (filterPerihal !== "ALL" && item.perihalKode !== filterPerihal) {
                 return false;
             }
+
+            // 3. Filter Penerbit
+            if (
+                filterPenerbit !== "ALL" &&
+                item.penerbitKode !== filterPenerbit
+            ) {
+                return false;
+            }
+
+            // 4. Pencarian teks bebas
             if (!q) return true;
             const gabungan = [
                 item.nomorLengkap,
@@ -123,32 +189,67 @@ export function SuratListCard({
                 item.penerbitNama,
                 item.perihalKode,
                 item.perihalNama,
+                item.perihalTeks ?? "",
                 item.unitKerjaNama ?? "",
                 item.pembuatNama ?? "",
+                ...item.targetUnits.flatMap((u) => [u.kode, u.nama]),
             ]
                 .join(" ")
                 .toLowerCase();
             return gabungan.includes(q);
         });
-    }, [items, kataKunci, filterPerihal]);
 
-    const totalPages = Math.max(1, Math.ceil(hasilFilter.length / ITEMS_PER_PAGE));
+        // 5. Sortir ASC / DESC
+        const sorted = [...filtered].sort((a, b) => {
+            let cmp = 0;
+            if (sortBy === "TANGGAL") {
+                cmp = a.tanggalIso.localeCompare(b.tanggalIso);
+                if (cmp === 0) cmp = bandingkanNomorResmi(a, b);
+            } else if (sortBy === "PERIHAL") {
+                cmp = (a.perihalTeks || a.perihalNama).localeCompare(
+                    b.perihalTeks || b.perihalNama,
+                    "id",
+                );
+            } else {
+                cmp = bandingkanNomorResmi(a, b);
+            }
+            return sortDir === "desc" ? -cmp : cmp;
+        });
+
+        return sorted;
+    }, [
+        items,
+        kataKunci,
+        filterCakupan,
+        filterPerihal,
+        filterPenerbit,
+        sortBy,
+        sortDir,
+        currentUserId,
+        currentUserUnitId,
+    ]);
+
+    const totalPages = Math.max(
+        1,
+        Math.ceil(hasilFilterDanSort.length / itemsPerPage),
+    );
     const safePage = Math.min(currentPage, totalPages);
 
     const pagedItems = useMemo(() => {
-        const start = (safePage - 1) * ITEMS_PER_PAGE;
-        return hasilFilter.slice(start, start + ITEMS_PER_PAGE);
-    }, [hasilFilter, safePage]);
+        const start = (safePage - 1) * itemsPerPage;
+        return hasilFilterDanSort.slice(start, start + itemsPerPage);
+    }, [hasilFilterDanSort, safePage, itemsPerPage]);
 
     const visibleIds = useMemo(() => pagedItems.map((i) => i.id), [pagedItems]);
     const semuaTerpilih =
         visibleIds.length > 0 &&
         visibleIds.every((id) => selectedIds.includes(id));
 
-    function handleSearchChange(val: string) {
-        setKataKunci(val);
-        setCurrentPage(1);
-    }
+    const adaFilterAktif =
+        filterCakupan !== "ALL" ||
+        filterPerihal !== "ALL" ||
+        filterPenerbit !== "ALL" ||
+        Boolean(kataKunci);
 
     function handlePerihalChange(val: string) {
         setFilterPerihal(val);
@@ -156,6 +257,13 @@ export function SuratListCard({
         router.replace(val === "ALL" ? "/surat" : `/surat?perihal=${val}`, {
             scroll: false,
         });
+    }
+
+    function resetSemuaFilter() {
+        setKataKunci("");
+        setFilterCakupan("ALL");
+        setFilterPenerbit("ALL");
+        handlePerihalChange("ALL");
     }
 
     function togglePilihSemua(checked: boolean) {
@@ -190,82 +298,221 @@ export function SuratListCard({
     }
 
     const startItem =
-        hasilFilter.length === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
-    const endItem = Math.min(safePage * ITEMS_PER_PAGE, hasilFilter.length);
+        hasilFilterDanSort.length === 0
+            ? 0
+            : (safePage - 1) * itemsPerPage + 1;
+    const endItem = Math.min(
+        safePage * itemsPerPage,
+        hasilFilterDanSort.length,
+    );
     const daftarHalaman = buatDaftarHalaman(safePage, totalPages);
 
     return (
         <>
             <Card className="overflow-hidden border-slate-200/90 shadow-sm">
-                <CardHeader className="flex flex-col gap-4 border-b border-slate-100 pb-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex items-center gap-3">
-                        {bisaHapusSurat && pagedItems.length > 0 && (
-                            <Checkbox
-                                aria-label="Pilih semua surat di halaman ini"
-                                checked={semuaTerpilih}
-                                onCheckedChange={(v) =>
-                                    togglePilihSemua(v === true)
+                <CardHeader className="space-y-4 border-b border-slate-100 pb-4">
+                    {/* Baris Atas: Judul + Bulk Delete + Toggle Mode Tampilan */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            {bisaHapusSurat && pagedItems.length > 0 && (
+                                <Checkbox
+                                    aria-label="Pilih semua surat di halaman ini"
+                                    checked={semuaTerpilih}
+                                    onCheckedChange={(v) =>
+                                        togglePilihSemua(v === true)
+                                    }
+                                />
+                            )}
+                            <div>
+                                <CardTitle className="text-base font-semibold text-slate-900">
+                                    Daftar Surat ({hasilFilterDanSort.length})
+                                </CardTitle>
+                                <CardDescription className="text-xs">
+                                    Klik dokumen untuk melihat pratinjau penuh dan mencetak PDF.
+                                </CardDescription>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {bisaHapusSurat && selectedIds.length > 0 && (
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    disabled={isPending}
+                                    onClick={() => setConfirmDeleteOpen(true)}
+                                >
+                                    <Trash2 className="size-4" />
+                                    Hapus ({selectedIds.length})
+                                </Button>
+                            )}
+
+                            {/* Toggle Arah Urut ASC / DESC */}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                title={
+                                    sortDir === "desc"
+                                        ? "Urutan Terbaru / Z-A (klik untuk ASC)"
+                                        : "Urutan Terlama / A-Z (klik untuk DESC)"
                                 }
-                            />
-                        )}
-                        <div>
-                            <CardTitle className="text-lg text-slate-900">
-                                Daftar Surat ({hasilFilter.length})
-                            </CardTitle>
-                            <CardDescription>
-                                Klik salah satu surat untuk melihat dokumen lengkap dan mencetaknya.
-                            </CardDescription>
+                                onClick={() =>
+                                    setSortDir((prev) =>
+                                        prev === "desc" ? "asc" : "desc",
+                                    )
+                                }
+                                className="gap-1.5 text-xs"
+                            >
+                                {sortDir === "desc" ? (
+                                    <>
+                                        <ArrowDownWideNarrow className="size-3.5" />
+                                        DESC
+                                    </>
+                                ) : (
+                                    <>
+                                        <ArrowUpNarrowWide className="size-3.5" />
+                                        ASC
+                                    </>
+                                )}
+                            </Button>
+
+                            {/* Toggle Mode List / Grid */}
+                            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+                                <Button
+                                    type="button"
+                                    variant={viewMode === "list" ? "default" : "ghost"}
+                                    size="sm"
+                                    aria-label="Tampilan Daftar"
+                                    onClick={() => {
+                                        setViewMode("list");
+                                        setCurrentPage(1);
+                                    }}
+                                    className={`h-7 px-2 ${viewMode === "list"
+                                        ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                        : "text-slate-600"
+                                        }`}
+                                >
+                                    <List className="size-3.5" />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant={viewMode === "grid" ? "default" : "ghost"}
+                                    size="sm"
+                                    aria-label="Tampilan Grid"
+                                    onClick={() => {
+                                        setViewMode("grid");
+                                        setCurrentPage(1);
+                                    }}
+                                    className={`h-7 px-2 ${viewMode === "grid"
+                                        ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                        : "text-slate-600"
+                                        }`}
+                                >
+                                    <LayoutGrid className="size-3.5" />
+                                </Button>
+                            </div>
                         </div>
                     </div>
 
-                    {/* Toolbar Filter & Pencarian (terpisah rapi, tidak tumpang tindih) */}
-                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                        {bisaHapusSurat && selectedIds.length > 0 && (
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                disabled={isPending}
-                                onClick={() => setConfirmDeleteOpen(true)}
-                            >
-                                <Trash2 className="size-4" />
-                                Hapus ({selectedIds.length})
-                            </Button>
-                        )}
-
-                        {perihalList.length > 0 && (
-                            <Select
-                                value={filterPerihal}
-                                onValueChange={handlePerihalChange}
-                            >
-                                <SelectTrigger className="w-full sm:w-56">
-                                    <SelectValue placeholder="Semua Kategori / Perihal" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="ALL">
-                                        Semua Kategori / Perihal
-                                    </SelectItem>
-                                    {perihalList.map((p) => (
-                                        <SelectItem key={p.kode} value={p.kode}>
-                                            {p.kode} — {p.nama}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        )}
-
-                        <div className="relative w-full sm:w-64">
+                    {/* Baris Bawah: Pencarian + 4 Filter (Cakupan, Perihal, Penerbit, Sortir) */}
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                        <div className="relative">
                             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                             <Input
                                 type="search"
                                 value={kataKunci}
-                                onChange={(e) =>
-                                    handleSearchChange(e.target.value)
-                                }
-                                placeholder="Cari nomor, penerbit, perihal..."
+                                onChange={(e) => {
+                                    setKataKunci(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                placeholder="Cari nomor, perihal, unit..."
                                 className="pl-9"
                             />
                         </div>
+
+                        <Select
+                            value={filterCakupan}
+                            onValueChange={(v) => {
+                                setFilterCakupan(v as CakupanFilter);
+                                setCurrentPage(1);
+                            }}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Cakupan Surat" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="ALL">Semua Cakupan</SelectItem>
+                                <SelectItem value="MILIK_SAYA">Milik Saya</SelectItem>
+                                <SelectItem value="UNIT_SAYA">Unit Kerja Saya</SelectItem>
+                                <SelectItem value="SEMUA_KARYAWAN">
+                                    Semua Karyawan
+                                </SelectItem>
+                                <SelectItem value="KEPALA_UNIT">
+                                    Ketua Unit
+                                </SelectItem>
+                                <SelectItem value="EKSEKUTIF">Eksekutif</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Select
+                            value={filterPerihal}
+                            onValueChange={handlePerihalChange}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Semua Kategori" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="ALL">
+                                    Semua Kategori / Perihal
+                                </SelectItem>
+                                {perihalList.map((p) => (
+                                    <SelectItem key={p.kode} value={p.kode}>
+                                        {p.kode} — {p.nama}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <Select
+                            value={filterPenerbit}
+                            onValueChange={(v) => {
+                                setFilterPenerbit(v);
+                                setCurrentPage(1);
+                            }}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Semua Penerbit" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="ALL">Semua Penerbit</SelectItem>
+                                {penerbitList.map((p) => (
+                                    <SelectItem key={p.kode} value={p.kode}>
+                                        {p.kode} — {p.nama}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <Select
+                            value={sortBy}
+                            onValueChange={(v) => setSortBy(v as SortByKey)}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Urutkan" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="NOMOR">
+                                    Urut: Nomor Surat
+                                </SelectItem>
+                                <SelectItem value="TANGGAL">
+                                    Urut: Tanggal Surat
+                                </SelectItem>
+                                <SelectItem value="PERIHAL">
+                                    Urut: Perihal (A–Z)
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                 </CardHeader>
 
@@ -284,7 +531,7 @@ export function SuratListCard({
                                 <p className="text-xs text-slate-500">
                                     {items.length === 0
                                         ? "Surat yang dibuat dan sesuai hak akses Anda akan muncul di sini."
-                                        : "Coba ubah filter kategori atau kata kunci pencarian."}
+                                        : "Coba ubah filter cakupan, penerbit, kategori, atau kata kunci."}
                                 </p>
                             </div>
                             {items.length === 0 && bisaBuatSurat && (
@@ -299,51 +546,64 @@ export function SuratListCard({
                                     </Link>
                                 </Button>
                             )}
-                            {items.length > 0 &&
-                                (filterPerihal !== "ALL" || kataKunci) && (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => {
-                                            setKataKunci("");
-                                            handlePerihalChange("ALL");
-                                        }}
-                                    >
-                                        Reset Filter
-                                    </Button>
-                                )}
+                            {items.length > 0 && adaFilterAktif && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={resetSemuaFilter}
+                                >
+                                    Reset Semua Filter
+                                </Button>
+                            )}
                         </div>
                     ) : (
                         <>
-                            <div className="divide-y divide-slate-100">
-                                {pagedItems.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className="flex items-center"
-                                    >
-                                        {bisaHapusSurat && (
-                                            <div className="pl-5">
-                                                <Checkbox
-                                                    aria-label={`Pilih surat ${item.nomorLengkap}`}
-                                                    checked={selectedIds.includes(
-                                                        item.id,
-                                                    )}
-                                                    onCheckedChange={(v) =>
-                                                        togglePilihSatu(
+                            {viewMode === "grid" ? (
+                                <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                    {pagedItems.map((item) => (
+                                        <SuratGridCard
+                                            key={item.id}
+                                            isAdmin={bisaBuatSurat}
+                                            item={item}
+                                            selectable={bisaHapusSurat}
+                                            selected={selectedIds.includes(item.id)}
+                                            onToggleSelect={(checked) =>
+                                                togglePilihSatu(item.id, checked)
+                                            }
+                                        />
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="divide-y divide-slate-100">
+                                    {pagedItems.map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className="flex items-center"
+                                        >
+                                            {bisaHapusSurat && (
+                                                <div className="pl-5">
+                                                    <Checkbox
+                                                        aria-label={`Pilih surat ${item.nomorLengkap}`}
+                                                        checked={selectedIds.includes(
                                                             item.id,
-                                                            v === true,
-                                                        )
-                                                    }
-                                                />
+                                                        )}
+                                                        onCheckedChange={(v) =>
+                                                            togglePilihSatu(
+                                                                item.id,
+                                                                v === true,
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                <SuratListRow isAdmin={bisaBuatSurat} item={item} />
                                             </div>
-                                        )}
-                                        <div className="min-w-0 flex-1">
-                                            <SuratListRow item={item} />
                                         </div>
-                                    </div>
-                                ))}
-                            </div>
+                                    ))}
+                                </div>
+                            )}
 
                             {/* Footer Pagination shadcn/ui */}
                             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 sm:flex-row">
@@ -354,7 +614,7 @@ export function SuratListCard({
                                     </span>{" "}
                                     dari{" "}
                                     <span className="font-medium text-slate-700">
-                                        {hasilFilter.length}
+                                        {hasilFilterDanSort.length}
                                     </span>{" "}
                                     surat
                                 </p>
@@ -384,23 +644,17 @@ export function SuratListCard({
 
                                             {daftarHalaman.map((hal, idx) =>
                                                 hal === "ellipsis" ? (
-                                                    <PaginationItem
-                                                        key={`e-${idx}`}
-                                                    >
+                                                    <PaginationItem key={`e-${idx}`}>
                                                         <PaginationEllipsis />
                                                     </PaginationItem>
                                                 ) : (
                                                     <PaginationItem key={hal}>
                                                         <PaginationLink
                                                             href="#"
-                                                            isActive={
-                                                                hal === safePage
-                                                            }
+                                                            isActive={hal === safePage}
                                                             onClick={(e) => {
                                                                 e.preventDefault();
-                                                                setCurrentPage(
-                                                                    hal,
-                                                                );
+                                                                setCurrentPage(hal);
                                                             }}
                                                         >
                                                             {hal}
@@ -422,9 +676,7 @@ export function SuratListCard({
                                                     }
                                                     onClick={(e) => {
                                                         e.preventDefault();
-                                                        if (
-                                                            safePage < totalPages
-                                                        ) {
+                                                        if (safePage < totalPages) {
                                                             setCurrentPage(
                                                                 safePage + 1,
                                                             );
