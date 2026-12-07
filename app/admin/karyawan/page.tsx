@@ -2,120 +2,122 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser, isAdmin } from "@/lib/akses";
+import { getCurrentUser, isAdmin, bolehLihatKerjaSama } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/atoms";
 import {
-    AdminKaryawanManager,
-    type KaryawanRow,
-    type UnitKerjaRow,
+  AdminKaryawanManager,
+  type KaryawanRow,
+  type UnitKerjaRow,
 } from "@/components/organisms";
 import { DashboardTemplate } from "@/components/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
-    STAF: "Staf / Karyawan",
-    KEPALA_UNIT: "Kepala Unit",
-    EKSEKUTIF: "Eksekutif",
+  STAF: "Staf / Karyawan",
+  KEPALA_UNIT: "Kepala Unit",
+  EKSEKUTIF: "Eksekutif",
 };
 
 async function AdminKaryawanContent() {
-    const user = await getCurrentUser();
-    if (!user) {
-        redirect("/login");
-    }
-    if (!isAdmin(user)) {
-        redirect("/");
-    }
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login");
+  }
+  if (!isAdmin(user)) {
+    redirect("/");
+  }
 
-    const [unitUser, unitRows, userRows] = await Promise.all([
-        user.unitKerjaId
-            ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
-            : Promise.resolve(null),
-        prisma.unitKerja.findMany({
-            orderBy: { kode: "asc" },
-            include: {
-                _count: { select: { users: true } },
-                users: {
-                    where: { jenjangJabatan: "KEPALA_UNIT" },
-                    select: { id: true, name: true },
-                    orderBy: { name: "asc" },
-                },
-            },
-        }),
-        prisma.user.findMany({
-            orderBy: [{ unitKerja: { kode: "asc" } }, { name: "asc" }],
-            include: {
-                unitKerja: { select: { kode: true, nama: true } },
-            },
-        }),
-    ]);
+  const [unitUser, unitRows, userRows] = await Promise.all([
+    user.unitKerjaId
+      ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
+      : Promise.resolve(null),
+    prisma.unitKerja.findMany({
+      orderBy: { kode: "asc" },
+      include: {
+        _count: { select: { users: true } },
+        users: {
+          where: { jenjangJabatan: "KEPALA_UNIT" },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        },
+      },
+    }),
+    prisma.user.findMany({
+      orderBy: [{ unitKerja: { kode: "asc" } }, { name: "asc" }],
+      include: {
+        unitKerja: { select: { kode: true, nama: true } },
+      },
+    }),
+  ]);
 
-    const unitList: UnitKerjaRow[] = unitRows.map((u) => ({
-        id: u.id,
-        kode: u.kode,
-        nama: u.nama,
-        jumlahKaryawan: u._count.users,
-        ketuaUnit: u.users,
-    }));
+  const unitList: UnitKerjaRow[] = unitRows.map((u) => ({
+    id: u.id,
+    kode: u.kode,
+    nama: u.nama,
+    jumlahKaryawan: u._count.users,
+    ketuaUnit: u.users,
+  }));
 
-    const karyawanList: KaryawanRow[] = userRows.map((u) => ({
-        id: u.id,
-        name: u.name,
-        nrp: u.nrp,
-        email: u.email,
-        role: u.role,
-        unitKerjaId: u.unitKerjaId,
-        unitKerjaKode: u.unitKerja?.kode ?? null,
-        unitKerjaNama: u.unitKerja?.nama ?? null,
-        jenjangJabatan: u.jenjangJabatan,
-        namaJabatan: u.namaJabatan,
-    }));
+  const karyawanList: KaryawanRow[] = userRows.map((u) => ({
+    id: u.id,
+    name: u.name,
+    nrp: u.nrp,
+    email: u.email,
+    role: u.role,
+    unitKerjaId: u.unitKerjaId,
+    unitKerjaKode: u.unitKerja?.kode ?? null,
+    unitKerjaNama: u.unitKerja?.nama ?? null,
+    jenjangJabatan: u.jenjangJabatan,
+    namaJabatan: u.namaJabatan,
+  }));
 
-    const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
+  const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
-    return (
-        <DashboardTemplate
-            userName={user.name}
-            jabatanLabel={user.namaJabatan || jenjangLabel}
-            unitKerjaNama={unitUser?.nama}
-            isAdmin={isAdmin(user)}
-        >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                        Kelola Karyawan &amp; Unit Kerja
-                    </h1>
-                    <p className="text-sm text-slate-600">
-                        Panel administrasi data karyawan (NRP), unit kerja, dan penunjukan Ketua Unit.
-                    </p>
-                </div>
-                <Button variant="outline" asChild>
-                    <Link href="/">
-                        <ArrowLeft className="size-4" />
-                        Beranda
-                    </Link>
-                </Button>
-            </div>
+  return (
+    <DashboardTemplate
+      userName={user.name}
+      jabatanLabel={user.namaJabatan || jenjangLabel}
+      unitKerjaNama={unitUser?.nama}
+      isAdmin={isAdmin(user)}
+      bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Kelola Karyawan &amp; Unit Kerja
+          </h1>
+          <p className="text-sm text-slate-600">
+            Panel administrasi data karyawan (NRP), unit kerja, dan penunjukan
+            Ketua Unit.
+          </p>
+        </div>
+        <Button variant="outline" asChild>
+          <Link href="/">
+            <ArrowLeft className="size-4" />
+            Beranda
+          </Link>
+        </Button>
+      </div>
 
-            <AdminKaryawanManager
-                currentUserId={user.id}
-                karyawanList={karyawanList}
-                unitList={unitList}
-            />
-        </DashboardTemplate>
-    );
+      <AdminKaryawanManager
+        currentUserId={user.id}
+        karyawanList={karyawanList}
+        unitList={unitList}
+      />
+    </DashboardTemplate>
+  );
 }
 
 export default function AdminKaryawanPage() {
-    return (
-        <Suspense
-            fallback={
-                <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-                    Memuat panel karyawan &amp; unit kerja...
-                </div>
-            }
-        >
-            <AdminKaryawanContent />
-        </Suspense>
-    );
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
+          Memuat panel karyawan &amp; unit kerja...
+        </div>
+      }
+    >
+      <AdminKaryawanContent />
+    </Suspense>
+  );
 }

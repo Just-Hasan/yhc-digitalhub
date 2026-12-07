@@ -7,3 +7,4 @@ export * from "./surat-editor";
 export * from "./surat-generator-form";
 export * from "./admin-karyawan-manager";
 export * from "./surat-edit-form";
+export * from "./kerja-sama-board";
