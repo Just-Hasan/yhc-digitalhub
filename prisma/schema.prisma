@@ -54,10 +54,11 @@ model User {
   updatedAt     DateTime @updatedAt
 
   // Kolom plugin admin Better Auth ("user" | "admin")
-  role       String?   @default("user") @db.VarChar(50)
-  banned     Boolean?  @default(false)
-  banReason  String?   @db.Text
-  banExpires DateTime?
+  role              String?             @default("user") @db.VarChar(50)
+  banned            Boolean?            @default(false)
+  banReason         String?             @db.Text
+  banExpires        DateTime?
+  lampiranKerjaSama KerjaSamaLampiran[]
 
   // Kolom struktur organisasi YHC & Google Drive
   nrp            String?        @unique @db.VarChar(50)
@@ -304,10 +305,13 @@ model KerjaSama {
   bidangKerjaSama       String          @db.VarChar(255)
   status                StatusKerjaSama @default(PENJAJAKAN)
   tanggalKontakTerakhir DateTime        @db.Date
+  tanggalMulai          DateTime?       @db.Date
+  tanggalBerakhir       DateTime?       @db.Date
   namaPicUnit           String          @db.VarChar(150)
   kontakPicUnit         String?         @db.VarChar(100)
   kontakMitra           String?         @db.VarChar(200)
   catatan               String?         @db.Text
+  driveFolderId         String?         @db.VarChar(255)
   driveFileId           String?         @db.VarChar(255)
   namaFileLampiran      String?         @db.VarChar(255)
   unitKerjaId           Int
@@ -315,14 +319,35 @@ model KerjaSama {
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
 
-  unitKerja  UnitKerja @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
-  dibuatOleh User?     @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  unitKerja  UnitKerja           @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+  dibuatOleh User?               @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  lampiran   KerjaSamaLampiran[]
 
   @@index([namaMitra])
   @@index([unitKerjaId])
   @@index([status])
   @@index([dibuatOlehId])
   @@map("kerja_sama")
+}
+
+model KerjaSamaLampiran {
+  id             Int             @id @default(autoincrement())
+  kerjaSamaId    Int
+  tahap          StatusKerjaSama
+  judul          String          @db.VarChar(255)
+  namaFileAsli   String          @db.VarChar(255)
+  mimeType       String          @db.VarChar(150)
+  ukuranByte     Int
+  driveFileId    String          @unique @db.VarChar(255)
+  diunggahOlehId String?
+  createdAt      DateTime        @default(now())
+
+  kerjaSama    KerjaSama @relation(fields: [kerjaSamaId], references: [id], onDelete: Cascade)
+  diunggahOleh User?     @relation(fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+
+  @@index([kerjaSamaId, tahap])
+  @@index([diunggahOlehId])
+  @@map("kerja_sama_lampiran")
 }
 
 // ---------- Integrasi OAuth2 Google Drive ----------
