@@ -1,13 +1,14 @@
 import { headers } from "next/headers";
 import { auth, type AuthUser } from "./auth";
+
 import type {
-    Dokumen,
-    JenjangJabatan,
-    KerjaSama,
-    Prisma,
-    Surat,
-    VisibilitasDokumen,
-    VisibilitasSurat,
+  Dokumen,
+  JenjangJabatan,
+  KerjaSama,
+  Prisma,
+  Surat,
+  VisibilitasDokumen,
+  VisibilitasSurat,
 } from "../generated/prisma/client";
 
 /**
@@ -15,29 +16,29 @@ import type {
  * untuk mencegah enumerasi ID dokumen.
  */
 export const PESAN_DOKUMEN_TIDAK_TERSEDIA =
-    "Dokumen tidak ditemukan atau Anda tidak memiliki akses.";
+  "Dokumen tidak ditemukan atau Anda tidak memiliki akses.";
 
 /**
  * Mengambil user yang sedang login di server (Server Component / Server Action / Route Handler).
  * Mengembalikan null jika belum login atau akun diblokir/nonaktif.
  */
 export async function getCurrentUser(): Promise<AuthUser | null> {
-    const session = await auth.api.getSession({
-        headers: await headers(),
-    });
-    if (!session?.user || session.user.banned) {
-        return null;
-    }
-    return session.user;
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+  if (!session?.user || session.user.banned) {
+    return null;
+  }
+  return session.user;
 }
 
 /**
  * Apakah user merupakan Admin aplikasi (kelola karyawan, unit, dokumen Drive, surat, dan counter).
  */
 export function isAdmin(
-    user: Pick<AuthUser, "role"> | null | undefined,
+  user: Pick<AuthUser, "role"> | null | undefined,
 ): boolean {
-    return user?.role === "admin";
+  return user?.role === "admin";
 }
 
 // ============================================================================
@@ -48,22 +49,25 @@ export function isAdmin(
  * Untuk saat ini hanya Admin yang berhak men-generate surat resmi / memo.
  */
 export function bolehBuatSurat(
-    user: Pick<AuthUser, "role"> | null | undefined,
+  user: Pick<AuthUser, "role"> | null | undefined,
 ): boolean {
-    return isAdmin(user);
+  return isAdmin(user);
 }
 
 /**
  * Hanya Admin yang berhak menghapus surat (satuan maupun bulk delete).
  */
 export function bolehHapusSurat(
-    user: Pick<AuthUser, "role"> | null | undefined,
+  user: Pick<AuthUser, "role"> | null | undefined,
 ): boolean {
-    return isAdmin(user);
+  return isAdmin(user);
 }
 
-type SuratUntukAkses = Pick<Surat, "visibilitas" | "unitKerjaId" | "pembuatId"> & {
-    targetUnits?: Array<{ unitKerjaId: number }>;
+type SuratUntukAkses = Pick<
+  Surat,
+  "visibilitas" | "unitKerjaId" | "pembuatId"
+> & {
+  targetUnits?: Array<{ unitKerjaId: number }>;
 };
 
 /**
@@ -71,55 +75,57 @@ type SuratUntukAkses = Pick<Surat, "visibilitas" | "unitKerjaId" | "pembuatId"> 
  * Mendukung multi-unit (`targetUnits`) dan tetap kompatibel mundur dengan `unitKerjaId` lama.
  */
 export function bolehLihatSurat(
-    user: Pick<AuthUser, "id" | "jenjangJabatan" | "unitKerjaId" | "role"> | null | undefined,
-    surat: SuratUntukAkses,
+  user:
+    | Pick<AuthUser, "id" | "jenjangJabatan" | "unitKerjaId" | "role">
+    | null
+    | undefined,
+  surat: SuratUntukAkses,
 ): boolean {
-    if (!user) return false;
+  if (!user) return false;
 
-    // Admin dan pembuat surat selalu boleh melihat
-    if (isAdmin(user)) {
-        return true;
+  // Admin dan pembuat surat selalu boleh melihat
+  if (isAdmin(user)) {
+    return true;
+  }
+  if (surat.pembuatId && surat.pembuatId === user.id) {
+    return true;
+  }
+
+  const jenjang = user.jenjangJabatan as JenjangJabatan;
+
+  // Eksekutif dapat melihat seluruh tingkat visibilitas surat
+  if (jenjang === "EKSEKUTIF") {
+    return true;
+  }
+
+  const visibilitas: VisibilitasSurat = surat.visibilitas;
+
+  switch (visibilitas) {
+    case "SEMUA_KARYAWAN":
+      return true;
+
+    case "UNIT_KERJA": {
+      if (user.unitKerjaId == null) return false;
+      if (surat.targetUnits && surat.targetUnits.length > 0) {
+        return surat.targetUnits.some(
+          (t) => t.unitKerjaId === user.unitKerjaId,
+        );
+      }
+      // Fallback untuk surat lama sebelum fitur target multi-unit
+      return (
+        surat.unitKerjaId != null && user.unitKerjaId === surat.unitKerjaId
+      );
     }
-    if (surat.pembuatId && surat.pembuatId === user.id) {
-        return true;
-    }
 
-    const jenjang = user.jenjangJabatan as JenjangJabatan;
+    case "KEPALA_UNIT":
+      return jenjang === "KEPALA_UNIT";
 
-    // Eksekutif dapat melihat seluruh tingkat visibilitas surat
-    if (jenjang === "EKSEKUTIF") {
-        return true;
-    }
+    case "EKSEKUTIF":
+      return false;
 
-    const visibilitas: VisibilitasSurat = surat.visibilitas;
-
-    switch (visibilitas) {
-        case "SEMUA_KARYAWAN":
-            return true;
-
-        case "UNIT_KERJA": {
-            if (user.unitKerjaId == null) return false;
-            if (surat.targetUnits && surat.targetUnits.length > 0) {
-                return surat.targetUnits.some(
-                    (t) => t.unitKerjaId === user.unitKerjaId,
-                );
-            }
-            // Fallback untuk surat lama sebelum fitur target multi-unit
-            return (
-                surat.unitKerjaId != null &&
-                user.unitKerjaId === surat.unitKerjaId
-            );
-        }
-
-        case "KEPALA_UNIT":
-            return jenjang === "KEPALA_UNIT";
-
-        case "EKSEKUTIF":
-            return false;
-
-        default:
-            return false;
-    }
+    default:
+      return false;
+  }
 }
 
 /**
@@ -127,43 +133,43 @@ export function bolehLihatSurat(
  * supaya database hanya mengembalikan surat yang berhak dilihat user tersebut.
  */
 export function filterAksesSurat(
-    user: Pick<AuthUser, "id" | "jenjangJabatan" | "unitKerjaId" | "role">,
+  user: Pick<AuthUser, "id" | "jenjangJabatan" | "unitKerjaId" | "role">,
 ): Prisma.SuratWhereInput {
-    const jenjang = user.jenjangJabatan as JenjangJabatan;
+  const jenjang = user.jenjangJabatan as JenjangJabatan;
 
-    if (isAdmin(user) || jenjang === "EKSEKUTIF") {
-        return {};
-    }
+  if (isAdmin(user) || jenjang === "EKSEKUTIF") {
+    return {};
+  }
 
-    const kondisiOr: Prisma.SuratWhereInput[] = [
-        { visibilitas: "SEMUA_KARYAWAN" },
-        { pembuatId: user.id },
-    ];
+  const kondisiOr: Prisma.SuratWhereInput[] = [
+    { visibilitas: "SEMUA_KARYAWAN" },
+    { pembuatId: user.id },
+  ];
 
-    if (user.unitKerjaId != null) {
-        kondisiOr.push({
-            visibilitas: "UNIT_KERJA",
-            OR: [
-                {
-                    targetUnits: {
-                        some: { unitKerjaId: user.unitKerjaId },
-                    },
-                },
-                {
-                    targetUnits: { none: {} },
-                    unitKerjaId: user.unitKerjaId,
-                },
-            ],
-        });
-    }
+  if (user.unitKerjaId != null) {
+    kondisiOr.push({
+      visibilitas: "UNIT_KERJA",
+      OR: [
+        {
+          targetUnits: {
+            some: { unitKerjaId: user.unitKerjaId },
+          },
+        },
+        {
+          targetUnits: { none: {} },
+          unitKerjaId: user.unitKerjaId,
+        },
+      ],
+    });
+  }
 
-    if (jenjang === "KEPALA_UNIT") {
-        kondisiOr.push({
-            visibilitas: "KEPALA_UNIT",
-        });
-    }
+  if (jenjang === "KEPALA_UNIT") {
+    kondisiOr.push({
+      visibilitas: "KEPALA_UNIT",
+    });
+  }
 
-    return { OR: kondisiOr };
+  return { OR: kondisiOr };
 }
 
 // ============================================================================
@@ -173,14 +179,23 @@ export function filterAksesSurat(
 /**
  * Hanya Admin yang berhak mengunggah dan menghapus dokumen di Google Drive Wrapper.
  */
-export function bolehKelolaDokumen(
-    user: Pick<AuthUser, "role"> | null | undefined,
+export function bolehKelolaDokumen(user: AuthUser): boolean {
+  if (isAdmin(user)) return true;
+  return user.jenjangJabatan === "KEPALA_UNIT" && user.unitKerjaId != null;
+}
+
+export function bolehHapusDokumen(
+  user: AuthUser,
+  dokumen: { diunggahOlehId: string | null },
 ): boolean {
-    return isAdmin(user);
+  if (isAdmin(user)) return true;
+  return (
+    user.jenjangJabatan === "KEPALA_UNIT" && dokumen.diunggahOlehId === user.id
+  );
 }
 
 type DokumenUntukAkses = Pick<Dokumen, "visibilitas" | "pemilikUserId"> & {
-    targetUnits?: Array<{ unitKerjaId: number }>;
+  targetUnits?: Array<{ unitKerjaId: number }>;
 };
 
 /**
@@ -188,93 +203,70 @@ type DokumenUntukAkses = Pick<Dokumen, "visibilitas" | "pemilikUserId"> & {
  * Khusus PERSONAL_KARYAWAN (misal SPK/Kontrak): hanya bisa dilihat pemiliknya sendiri dan Admin.
  */
 export function bolehLihatDokumen(
-    user: Pick<AuthUser, "id" | "jenjangJabatan" | "unitKerjaId" | "role"> | null | undefined,
-    dokumen: DokumenUntukAkses,
+  user: AuthUser,
+  dokumen: {
+    visibilitas: VisibilitasDokumen;
+    pemilikUserId: string | null;
+    diunggahOlehId: string | null;
+    targetUnits: Array<{ unitKerjaId: number }>;
+  },
 ): boolean {
-    if (!user) return false;
-    if (isAdmin(user)) return true;
+  if (isAdmin(user)) return true;
+  if (dokumen.diunggahOlehId === user.id) return true;
 
-    const visibilitas: VisibilitasDokumen = dokumen.visibilitas;
-
-    if (visibilitas === "PERSONAL_KARYAWAN") {
-        return (
-            dokumen.pemilikUserId != null &&
-            dokumen.pemilikUserId === user.id
-        );
-    }
-
-    const jenjang = user.jenjangJabatan as JenjangJabatan;
-    if (jenjang === "EKSEKUTIF") {
-        return true;
-    }
-
-    switch (visibilitas) {
-        case "SEMUA_KARYAWAN":
-            return true;
-
-        case "UNIT_KERJA":
-            if (user.unitKerjaId == null) return false;
-            return Boolean(
-                dokumen.targetUnits?.some(
-                    (t) => t.unitKerjaId === user.unitKerjaId,
-                ),
-            );
-
-        case "KEPALA_UNIT":
-            return jenjang === "KEPALA_UNIT";
-
-        case "EKSEKUTIF":
-            return false;
-
-        default:
-            return false;
-    }
+  switch (dokumen.visibilitas) {
+    case "SEMUA_KARYAWAN":
+      return true;
+    case "PERSONAL_KARYAWAN":
+      return dokumen.pemilikUserId === user.id;
+    case "UNIT_KERJA":
+      return (
+        user.unitKerjaId != null &&
+        dokumen.targetUnits.some((t) => t.unitKerjaId === user.unitKerjaId)
+      );
+    case "KEPALA_UNIT":
+      return (
+        user.jenjangJabatan === "KEPALA_UNIT" ||
+        user.jenjangJabatan === "EKSEKUTIF"
+      );
+    case "EKSEKUTIF":
+      return user.jenjangJabatan === "EKSEKUTIF";
+    default:
+      return false;
+  }
 }
 
-export function filterAksesDokumen(
-    user: Pick<AuthUser, "id" | "jenjangJabatan" | "unitKerjaId" | "role">,
-): Prisma.DokumenWhereInput {
-    if (isAdmin(user)) {
-        return {};
-    }
+export function filterAksesDokumen(user: AuthUser): Prisma.DokumenWhereInput {
+  if (isAdmin(user)) {
+    return {};
+  }
 
-    const jenjang = user.jenjangJabatan as JenjangJabatan;
+  const kondisi: Prisma.DokumenWhereInput[] = [
+    { visibilitas: "SEMUA_KARYAWAN" },
+    { visibilitas: "PERSONAL_KARYAWAN", pemilikUserId: user.id },
+    { diunggahOlehId: user.id },
+  ];
 
-    if (jenjang === "EKSEKUTIF") {
-        return {
-            OR: [
-                { visibilitas: { not: "PERSONAL_KARYAWAN" } },
-                { pemilikUserId: user.id },
-            ],
-        };
-    }
+  if (user.unitKerjaId != null) {
+    kondisi.push({
+      visibilitas: "UNIT_KERJA",
+      targetUnits: { some: { unitKerjaId: user.unitKerjaId } },
+    });
+  }
 
-    const kondisiOr: Prisma.DokumenWhereInput[] = [
-        { visibilitas: "SEMUA_KARYAWAN" },
-        {
-            visibilitas: "PERSONAL_KARYAWAN",
-            pemilikUserId: user.id,
-        },
-    ];
+  if (
+    user.jenjangJabatan === "KEPALA_UNIT" ||
+    user.jenjangJabatan === "EKSEKUTIF"
+  ) {
+    kondisi.push({ visibilitas: "KEPALA_UNIT" });
+  }
 
-    if (user.unitKerjaId != null) {
-        kondisiOr.push({
-            visibilitas: "UNIT_KERJA",
-            targetUnits: {
-                some: { unitKerjaId: user.unitKerjaId },
-            },
-        });
-    }
+  if (user.jenjangJabatan === "EKSEKUTIF") {
+    kondisi.push({ visibilitas: "EKSEKUTIF" });
+  }
 
-    if (jenjang === "KEPALA_UNIT") {
-        kondisiOr.push({
-            visibilitas: "KEPALA_UNIT",
-        });
-    }
-
-    return { OR: kondisiOr };
+  return { OR: kondisi };
 }
-
 // ============================================================================
 // OTORISASI KERJA SAMA (ANTI-OVERLAPPING)
 // ============================================================================
@@ -283,25 +275,25 @@ export function filterAksesDokumen(
  * Hanya Ketua Unit, Eksekutif, dan Admin yang boleh melihat direktori kerja sama lintas unit.
  */
 export function bolehLihatKerjaSama(
-    user: Pick<AuthUser, "jenjangJabatan" | "role"> | null | undefined,
+  user: Pick<AuthUser, "jenjangJabatan" | "role"> | null | undefined,
 ): boolean {
-    if (!user) return false;
-    if (isAdmin(user)) return true;
-    const jenjang = user.jenjangJabatan as JenjangJabatan;
-    return jenjang === "KEPALA_UNIT" || jenjang === "EKSEKUTIF";
+  if (!user) return false;
+  if (isAdmin(user)) return true;
+  const jenjang = user.jenjangJabatan as JenjangJabatan;
+  return jenjang === "KEPALA_UNIT" || jenjang === "EKSEKUTIF";
 }
 
 /**
  * Hanya Ketua Unit (yang terhubung ke sebuah Unit Kerja) yang boleh menambah data kerja sama.
  */
 export function bolehBuatKerjaSama(
-    user: Pick<AuthUser, "jenjangJabatan" | "unitKerjaId"> | null | undefined,
+  user: Pick<AuthUser, "jenjangJabatan" | "unitKerjaId"> | null | undefined,
 ): boolean {
-    if (!user) return false;
-    return (
-        (user.jenjangJabatan as JenjangJabatan) === "KEPALA_UNIT" &&
-        user.unitKerjaId != null
-    );
+  if (!user) return false;
+  return (
+    (user.jenjangJabatan as JenjangJabatan) === "KEPALA_UNIT" &&
+    user.unitKerjaId != null
+  );
 }
 
 /**
@@ -309,9 +301,9 @@ export function bolehBuatKerjaSama(
  * yang boleh mengubah atau menghapus entri kerja sama milik unitnya.
  */
 export function bolehUbahKerjaSama(
-    user: Pick<AuthUser, "jenjangJabatan" | "unitKerjaId"> | null | undefined,
-    kerjaSama: Pick<KerjaSama, "unitKerjaId">,
+  user: Pick<AuthUser, "jenjangJabatan" | "unitKerjaId"> | null | undefined,
+  kerjaSama: Pick<KerjaSama, "unitKerjaId">,
 ): boolean {
-    if (!bolehBuatKerjaSama(user)) return false;
-    return user!.unitKerjaId === kerjaSama.unitKerjaId;
+  if (!bolehBuatKerjaSama(user)) return false;
+  return user!.unitKerjaId === kerjaSama.unitKerjaId;
 }

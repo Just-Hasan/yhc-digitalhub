@@ -180,14 +180,18 @@ export function GoogleDriveSettingsCard({
             </div>
             <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs leading-relaxed text-slate-700">
               {`YHC Digitalhub/
+├── 01 - Dokumen Karyawan/
+│   └── [NRP] - [Nama Karyawan]/
+│       ├── SPK/
+│       ├── SK Kepegawaian/
+│       └── Kontrak/
+├── 02 - Dokumen Organisasi & Unit/
+│   ├── Semua Karyawan/
+│   ├── Khusus Ketua Unit/
+│   ├── Khusus Eksekutif/
+│   └── Per Unit Kerja/[KODE] - [Nama Unit]/
 └── 03 - Kerja Sama/
-    └── [KODE] - [Nama Unit Kerja]/
-        └── [Nama Mitra]/
-            ├── 01 - Penjajakan/
-            ├── 02 - Kunjungan/
-            ├── 03 - Proses MoU/
-            ├── 04 - Aktif/
-            └── 05 - Selesai/`}
+    └── [KODE] - [Nama Unit Kerja]/[Nama Mitra]/[Tahap]/`}
             </pre>
             <p className="text-xs text-slate-500">
               Subfolder tahap dibuat otomatis secara <em>lazy</em> saat dokumen
