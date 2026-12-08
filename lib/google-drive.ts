@@ -1,4 +1,8 @@
-import type { StatusKerjaSama } from "@/generated/prisma/client";
+import type {
+  StatusKerjaSama,
+  KategoriDokumen,
+  VisibilitasDokumen,
+} from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -10,6 +14,19 @@ const DRIVE_UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const ROOT_FOLDER_NAME = "YHC Digitalhub";
 const KERJA_SAMA_FOLDER_NAME = "03 - Kerja Sama";
+
+const DOKUMEN_KARYAWAN_FOLDER_NAME = "01 - Dokumen Karyawan";
+const DOKUMEN_ORGANISASI_FOLDER_NAME = "02 - Dokumen Organisasi & Unit";
+const SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
+
+export const KATEGORI_DOKUMEN_FOLDER_MAP: Record<KategoriDokumen, string> = {
+  SPK: "SPK",
+  SK_KEPEGAWAIAN: "SK Kepegawaian",
+  KONTRAK: "Kontrak",
+  SOP: "SOP",
+  MEMO_EKSTERNAL: "Memo Eksternal",
+  LAINNYA: "Lainnya",
+};
 
 export const GOOGLE_DRIVE_SCOPES = [
   "https://www.googleapis.com/auth/drive.file",
@@ -451,4 +468,184 @@ export async function deleteDriveFile(
     const errText = await res.text();
     throw new Error(`Gagal menghapus file di Google Drive: ${errText}`);
   }
+}
+
+/**
+ * Memastikan folder untuk 1 unit kerja di bawah "02 - Dokumen Organisasi & Unit / Per Unit Kerja"
+ * dan menyimpannya ke UnitKerja.driveFolderId.
+ */
+async function ensureUnitDokumenFolder(params: {
+  accessToken: string;
+  perUnitRootId: string;
+  unit: {
+    id: number;
+    kode: string;
+    nama: string;
+    driveFolderId: string | null;
+  };
+}): Promise<string> {
+  if (
+    params.unit.driveFolderId &&
+    (await isFolderStillValid(params.accessToken, params.unit.driveFolderId))
+  ) {
+    return params.unit.driveFolderId;
+  }
+
+  const folderId = await findOrCreateFolder(
+    params.accessToken,
+    `${params.unit.kode} - ${params.unit.nama}`,
+    params.perUnitRootId,
+  );
+
+  await prisma.unitKerja.update({
+    where: { id: params.unit.id },
+    data: { driveFolderId: folderId },
+  });
+
+  return folderId;
+}
+
+/**
+ * Memastikan folder tujuan unggah Dokumen (Karyawan / Organisasi / Per Unit Kerja).
+ */
+export async function ensureDokumenTargetFolders(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+  visibilitas: VisibilitasDokumen;
+  kategori: KategoriDokumen;
+  pemilikUser?: {
+    id: string;
+    name: string;
+    nrp: string | null;
+    driveFolderId: string | null;
+  } | null;
+  targetUnits?: Array<{
+    id: number;
+    kode: string;
+    nama: string;
+    driveFolderId: string | null;
+  }>;
+}): Promise<{
+  primaryFolderId: string;
+  shortcutUnits: Array<{ unitKerjaId: number; folderId: string }>;
+}> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+
+  // 1. Dokumen Personal Karyawan: 01 - Dokumen Karyawan / [NRP] - [Nama] / [Kategori]
+  if (params.visibilitas === "PERSONAL_KARYAWAN" && params.pemilikUser) {
+    let userFolderId = params.pemilikUser.driveFolderId;
+    if (
+      userFolderId &&
+      !(await isFolderStillValid(params.accessToken, userFolderId))
+    ) {
+      userFolderId = null;
+    }
+
+    if (!userFolderId) {
+      const karyawanRootId = await findOrCreateFolder(
+        params.accessToken,
+        DOKUMEN_KARYAWAN_FOLDER_NAME,
+        rootId,
+      );
+      const labelUser = params.pemilikUser.nrp
+        ? `${params.pemilikUser.nrp} - ${params.pemilikUser.name}`
+        : params.pemilikUser.name;
+      userFolderId = await findOrCreateFolder(
+        params.accessToken,
+        labelUser,
+        karyawanRootId,
+      );
+      await prisma.user.update({
+        where: { id: params.pemilikUser.id },
+        data: { driveFolderId: userFolderId },
+      });
+    }
+
+    const kategoriFolderId = await findOrCreateFolder(
+      params.accessToken,
+      KATEGORI_DOKUMEN_FOLDER_MAP[params.kategori] ?? "Lainnya",
+      userFolderId,
+    );
+    return { primaryFolderId: kategoriFolderId, shortcutUnits: [] };
+  }
+
+  // 2. Dokumen Organisasi & Unit
+  const orgRootId = await findOrCreateFolder(
+    params.accessToken,
+    DOKUMEN_ORGANISASI_FOLDER_NAME,
+    rootId,
+  );
+
+  if (
+    params.visibilitas === "UNIT_KERJA" &&
+    params.targetUnits &&
+    params.targetUnits.length > 0
+  ) {
+    const perUnitRootId = await findOrCreateFolder(
+      params.accessToken,
+      "Per Unit Kerja",
+      orgRootId,
+    );
+
+    const resolvedUnits: Array<{ unitKerjaId: number; folderId: string }> = [];
+    for (const u of params.targetUnits) {
+      const folderId = await ensureUnitDokumenFolder({
+        accessToken: params.accessToken,
+        perUnitRootId,
+        unit: u,
+      });
+      resolvedUnits.push({ unitKerjaId: u.id, folderId });
+    }
+
+    return {
+      primaryFolderId: resolvedUnits[0].folderId,
+      shortcutUnits: resolvedUnits.slice(1),
+    };
+  }
+
+  const namaSubFolder =
+    params.visibilitas === "KEPALA_UNIT"
+      ? "Khusus Ketua Unit"
+      : params.visibilitas === "EKSEKUTIF"
+        ? "Khusus Eksekutif"
+        : "Semua Karyawan";
+
+  const targetFolderId = await findOrCreateFolder(
+    params.accessToken,
+    namaSubFolder,
+    orgRootId,
+  );
+  return { primaryFolderId: targetFolderId, shortcutUnits: [] };
+}
+
+/**
+ * Membuat Google Drive Shortcut di folder unit lain untuk dokumen multi-unit.
+ */
+export async function createDriveShortcut(params: {
+  accessToken: string;
+  targetFileId: string;
+  parentFolderId: string;
+  fileName: string;
+}): Promise<string | null> {
+  const res = await fetch(`${DRIVE_API_BASE}/files?fields=id`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${params.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      name: sanitizeDriveName(params.fileName) || "dokumen",
+      mimeType: SHORTCUT_MIME,
+      parents: [params.parentFolderId],
+      shortcutDetails: { targetId: params.targetFileId },
+    }),
+    cache: "no-store",
+  });
+
+  if (!res.ok) return null;
+  const data = (await res.json()) as { id?: string };
+  return data.id ?? null;
 }

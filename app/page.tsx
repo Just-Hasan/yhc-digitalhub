@@ -12,6 +12,7 @@ import {
 import {
   bolehBuatSurat,
   bolehLihatKerjaSama,
+  filterAksesDokumen,
   filterAksesSurat,
   getCurrentUser,
   isAdmin,
@@ -26,7 +27,6 @@ import {
   CardTitle,
 } from "@/components/molecules";
 import { DashboardTemplate } from "@/components/templates";
-
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf",
   KEPALA_UNIT: "Ketua Unit",
@@ -51,6 +51,7 @@ async function HomeContent() {
     totalKaryawan,
     totalUnit,
     totalKerjaSama,
+    totalDokumen,
   ] = await Promise.all([
     user.unitKerjaId
       ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
@@ -68,6 +69,7 @@ async function HomeContent() {
     admin ? prisma.user.count() : Promise.resolve(0),
     admin ? prisma.unitKerja.count() : Promise.resolve(0),
     lihatKerjaSama ? prisma.kerjaSama.count() : Promise.resolve(0),
+    prisma.dokumen.count({ where: filterAksesDokumen(user) }),
   ]);
 
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
@@ -169,6 +171,26 @@ async function HomeContent() {
             </Card>
           </Link>
         )}
+
+        <Link href="/dokumen" className="group block">
+          <Card className="h-full border-slate-200/80 shadow-none transition-colors group-hover:border-slate-300 group-hover:bg-white">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-slate-600">
+                Dokumen &amp; Arsip
+              </CardTitle>
+              <FolderOpen className="size-4 text-slate-400 transition-colors group-hover:text-[#11284b]" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-semibold tracking-tight text-slate-900">
+                {totalDokumen}
+              </div>
+              <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 group-hover:text-[#11284b]">
+                Buka arsip dokumen
+                <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Daftar Surat Terbaru (Maksimal 5 Item, Bebas Clutter) */}

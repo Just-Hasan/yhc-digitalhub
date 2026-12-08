@@ -136,7 +136,13 @@ export function NavbarHeader({
                 >
                   Beranda
                 </Link>
-
+                <Link
+                  href="/dokumen"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-md px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
+                >
+                  Dokumen
+                </Link>
                 {bisaLihatKerjaSama && (
                   <Link
                     href="/kerja-sama"
@@ -156,6 +162,14 @@ export function NavbarHeader({
                     Karyawan &amp; Unit
                   </Link>
                 )}
+
+                <Link
+                  href="/akun"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-md px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
+                >
+                  Akun &amp; Password
+                </Link>
 
                 <Separator className="my-2" />
                 <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -233,7 +247,14 @@ export function NavbarHeader({
                   </ul>
                 </NavigationMenuContent>
               </NavigationMenuItem>
-
+              <NavigationMenuItem>
+                <NavigationMenuLink
+                  asChild
+                  className={navigationMenuTriggerStyle()}
+                >
+                  <Link href="/dokumen">Dokumen</Link>
+                </NavigationMenuLink>
+              </NavigationMenuItem>
               {bisaLihatKerjaSama && (
                 <NavigationMenuItem>
                   <NavigationMenuLink
@@ -260,10 +281,14 @@ export function NavbarHeader({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="hidden text-right leading-tight sm:block">
+          <Link
+            href="/akun"
+            title="Pengaturan Akun & Ganti Password"
+            className="hidden rounded-md px-2 py-1 text-right leading-tight transition-colors hover:bg-slate-100 sm:block"
+          >
             <p className="text-sm font-medium text-slate-900">{userName}</p>
             {subLabel && <p className="text-xs text-slate-500">{subLabel}</p>}
-          </div>
+          </Link>
 
           <Separator orientation="vertical" className="hidden h-6 sm:block" />
 

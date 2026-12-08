@@ -9,3 +9,8 @@ export * from "./admin-karyawan-manager";
 export * from "./surat-edit-form";
 export * from "./google-drive-settings-card";
 export * from "./kerja-sama-board";
+export * from "./lupa-password-form";
+export * from "./ganti-password-card";
+export * from "./dokumen-upload-dialog";
+export * from "./dokumen-manager";
+export * from "./kerja-sama-lampiran-section";
