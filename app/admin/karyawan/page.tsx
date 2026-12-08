@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCurrentUser, isAdmin, bolehLihatKerjaSama } from "@/lib/akses";
+import { bolehLihatKerjaSama, getCurrentUser, isAdmin } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/atoms";
 import {
@@ -18,7 +18,17 @@ const LABEL_JENJANG: Record<string, string> = {
   EKSEKUTIF: "Eksekutif",
 };
 
-async function AdminKaryawanContent() {
+type AdminKaryawanSearchParams = Promise<{
+  tab?: string;
+  drive?: string;
+  msg?: string;
+}>;
+
+async function AdminKaryawanContent({
+  searchParams,
+}: {
+  searchParams: AdminKaryawanSearchParams;
+}) {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
@@ -27,28 +37,34 @@ async function AdminKaryawanContent() {
     redirect("/");
   }
 
-  const [unitUser, unitRows, userRows] = await Promise.all([
-    user.unitKerjaId
-      ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
-      : Promise.resolve(null),
-    prisma.unitKerja.findMany({
-      orderBy: { kode: "asc" },
-      include: {
-        _count: { select: { users: true } },
-        users: {
-          where: { jenjangJabatan: "KEPALA_UNIT" },
-          select: { id: true, name: true },
-          orderBy: { name: "asc" },
+  const [resolvedParams, unitUser, unitRows, userRows, driveRow] =
+    await Promise.all([
+      searchParams,
+      user.unitKerjaId
+        ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
+        : Promise.resolve(null),
+      prisma.unitKerja.findMany({
+        orderBy: { kode: "asc" },
+        include: {
+          _count: { select: { users: true } },
+          users: {
+            where: { jenjangJabatan: "KEPALA_UNIT" },
+            select: { id: true, name: true },
+            orderBy: { name: "asc" },
+          },
         },
-      },
-    }),
-    prisma.user.findMany({
-      orderBy: [{ unitKerja: { kode: "asc" } }, { name: "asc" }],
-      include: {
-        unitKerja: { select: { kode: true, nama: true } },
-      },
-    }),
-  ]);
+      }),
+      prisma.user.findMany({
+        orderBy: [{ unitKerja: { kode: "asc" } }, { name: "asc" }],
+        include: {
+          unitKerja: { select: { kode: true, nama: true } },
+        },
+      }),
+      prisma.googleDriveIntegration.findUnique({
+        where: { id: 1 },
+        include: { connectedBy: { select: { name: true } } },
+      }),
+    ]);
 
   const unitList: UnitKerjaRow[] = unitRows.map((u) => ({
     id: u.id,
@@ -70,6 +86,15 @@ async function AdminKaryawanContent() {
     jenjangJabatan: u.jenjangJabatan,
     namaJabatan: u.namaJabatan,
   }));
+
+  const driveIntegration = driveRow
+    ? {
+        googleEmail: driveRow.googleEmail,
+        rootFolderId: driveRow.rootFolderId,
+        connectedByName: driveRow.connectedBy?.name ?? null,
+        updatedAtIso: driveRow.updatedAt.toISOString(),
+      }
+    : null;
 
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
@@ -103,12 +128,24 @@ async function AdminKaryawanContent() {
         currentUserId={user.id}
         karyawanList={karyawanList}
         unitList={unitList}
+        driveIntegration={driveIntegration}
+        initialTab={resolvedParams.tab === "drive" ? "drive" : "karyawan"}
+        driveNotice={
+          resolvedParams.drive === "connected" ||
+          resolvedParams.drive === "error"
+            ? { status: resolvedParams.drive, msg: resolvedParams.msg }
+            : undefined
+        }
       />
     </DashboardTemplate>
   );
 }
 
-export default function AdminKaryawanPage() {
+export default function AdminKaryawanPage({
+  searchParams,
+}: {
+  searchParams: AdminKaryawanSearchParams;
+}) {
   return (
     <Suspense
       fallback={
@@ -117,7 +154,7 @@ export default function AdminKaryawanPage() {
         </div>
       }
     >
-      <AdminKaryawanContent />
+      <AdminKaryawanContent searchParams={searchParams} />
     </Suspense>
   );
 }

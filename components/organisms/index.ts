@@ -7,4 +7,5 @@ export * from "./surat-editor";
 export * from "./surat-generator-form";
 export * from "./admin-karyawan-manager";
 export * from "./surat-edit-form";
+export * from "./google-drive-settings-card";
 export * from "./kerja-sama-board";

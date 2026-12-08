@@ -28,7 +28,7 @@ async function KerjaSamaContent() {
     redirect("/");
   }
 
-  const [unitUser, unitList, rows] = await Promise.all([
+  const [unitUser, unitList, rows, driveRow] = await Promise.all([
     user.unitKerjaId
       ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
       : Promise.resolve(null),
@@ -48,11 +48,16 @@ async function KerjaSamaContent() {
             tahap: true,
             judul: true,
             namaFileAsli: true,
+            mimeType: true,
             ukuranByte: true,
             createdAt: true,
           },
         },
       },
+    }),
+    prisma.googleDriveIntegration.findUnique({
+      where: { id: 1 },
+      select: { id: true },
     }),
   ]);
 
@@ -82,6 +87,7 @@ async function KerjaSamaContent() {
       tahap: l.tahap,
       judul: l.judul,
       namaFileAsli: l.namaFileAsli,
+      mimeType: l.mimeType,
       ukuranByte: l.ukuranByte,
       createdAtIso: l.createdAt.toISOString().slice(0, 10),
     })),
@@ -122,6 +128,7 @@ async function KerjaSamaContent() {
         bisaBuat={bolehBuatKerjaSama(user)}
         currentUserUnitId={user.unitKerjaId ?? null}
         currentUserName={user.name}
+        driveConnected={Boolean(driveRow)}
       />
     </DashboardTemplate>
   );
