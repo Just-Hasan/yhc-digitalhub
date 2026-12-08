@@ -21,6 +21,7 @@ export interface SuratEditorProps {
     templateVersion: number;
     fontFamilyCss: string;
     editable?: boolean;
+    showInsertNomor?: boolean;
     onChangeHtml: (html: string) => void;
 }
 
@@ -33,6 +34,7 @@ export function SuratEditor({
     templateVersion,
     fontFamilyCss,
     editable = true,
+    showInsertNomor = false,
     onChangeHtml,
 }: SuratEditorProps) {
     const editor = useEditor({
@@ -91,7 +93,7 @@ export function SuratEditor({
         <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm overflow-hidden">
             {editor ? (
                 <Tiptap instance={editor}>
-                    {editable && <EditorToolbar />}
+                    {editable && <EditorToolbar showInsertNomor={showInsertNomor} />}
                     <div
                         className="surat-editor-content px-5 py-4 sm:px-6 sm:py-5"
                         style={editorStyle}

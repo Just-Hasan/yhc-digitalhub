@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
+
 import {
     AlertCircle,
     CheckCircle2,
@@ -34,8 +35,10 @@ import {
     OPSI_TATA_LETAK,
     formatPratinjauNomor,
     getFontCssById,
+    getTemplateGaleriById,
     rakitHtmlSuratLengkap,
     tanggalHariIniWITA,
+    type SifatMemoKey,
     type TataLetakSurat,
 } from "@/lib/template-surat";
 import { generateSuratAction } from "@/app/surat/baru/actions";
@@ -43,6 +46,8 @@ import { generateSuratAction } from "@/app/surat/baru/actions";
 export interface SuratGeneratorFormProps {
     penerbitList: MasterOpsi[];
     perihalList: MasterOpsi[];
+    unitList: MasterOpsi[];
+    initialTemplateId?: string;
 }
 
 interface HasilGenerate {
@@ -52,19 +57,27 @@ interface HasilGenerate {
     isiHtmlFinal: string;
 }
 
-/**
- * Organism: Orkestrator form generate surat dengan Rich Text Editor ala Filament + Pratinjau Kop Surat A4.
- */
 export function SuratGeneratorForm({
     penerbitList,
     perihalList,
+    unitList,
+    initialTemplateId,
 }: SuratGeneratorFormProps) {
-    const defaultLayout = OPSI_TATA_LETAK[0];
+    const galeriTerpilih = getTemplateGaleriById(initialTemplateId);
+    const defaultLayout =
+        OPSI_TATA_LETAK.find((t) => t.id === galeriTerpilih?.tataLetak) ??
+        OPSI_TATA_LETAK[0];
+
+    const defaultPenerbitKode =
+        galeriTerpilih?.defaultPenerbitKode ?? defaultLayout.defaultPenerbitKode;
+    const defaultPerihalKode =
+        galeriTerpilih?.defaultPerihalKode ?? defaultLayout.defaultPerihalKode;
+
     const defaultPenerbit =
-        penerbitList.find((p) => p.kode === defaultLayout.defaultPenerbitKode)?.id ??
+        penerbitList.find((p) => p.kode === defaultPenerbitKode)?.id ??
         penerbitList[0]?.id;
     const defaultPerihal =
-        perihalList.find((p) => p.kode === defaultLayout.defaultPerihalKode)?.id ??
+        perihalList.find((p) => p.kode === defaultPerihalKode)?.id ??
         perihalList[0]?.id;
 
     const [tataLetak, setTataLetak] = useState<TataLetakSurat>(defaultLayout.id);
@@ -77,25 +90,35 @@ export function SuratGeneratorForm({
     const [tanggalSurat, setTanggalSurat] = useState(() => tanggalHariIniWITA());
     const [isBackdate, setIsBackdate] = useState(false);
     const [visibilitas, setVisibilitas] = useState("SEMUA_KARYAWAN");
-    const [fontId, setFontId] = useState(defaultLayout.defaultFontId || DEFAULT_FONT_ID);
+    const [targetUnitIds, setTargetUnitIds] = useState<number[]>([]);
+    const [fontId, setFontId] = useState(
+        defaultLayout.defaultFontId || DEFAULT_FONT_ID,
+    );
 
-    // Isian kepala surat otomatis
-    const [lampiran, setLampiran] = useState("1 bundel");
+    // Header Surat Resmi & Internal Memo (Ms. Yaya)
+    const [lampiran, setLampiran] = useState(galeriTerpilih?.defaultLampiran ?? "1 bundel");
     const [perihalTeks, setPerihalTeks] = useState(
-        "Permohonan Audiensi [Nama Program / Kerja Sama]",
+        galeriTerpilih?.defaultPerihalTeks ?? "Permohonan Audiensi [Nama Program / Kerja Sama]"
     );
     const [judulMemo, setJudulMemo] = useState("INTERNAL MEMO");
+    const [memoDari, setMemoDari] = useState("Muhammad Rijali Riyadi");
+    const [memoDariJabatan, setMemoDariJabatan] = useState("Human Capital Manager");
+    const [memoCc, setMemoCc] = useState("Nina Richi Tresy Putri");
+    const [memoCcJabatan, setMemoCcJabatan] = useState("Sekretaris Umum");
+    const [memoKepada, setMemoKepada] = useState(
+        "Seluruh Karyawan di bawah naungan Yayasan Hasnur Centre",
+    );
+    const [sifatMemo, setSifatMemo] = useState<SifatMemoKey[]>(["PENTING", "FYI"]);
 
-
-    // Konten Rich Text Editor (khusus isi badan surat)
-    const [editorSeedHtml, setEditorSeedHtml] = useState(defaultLayout.bodyAwalHtml);
+    // Konten Rich Text Editor
+    const [editorSeedHtml, setEditorSeedHtml] = useState(
+        galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml
+    );
     const [templateVersion, setTemplateVersion] = useState(0);
-    const [bodyHtml, setBodyHtml] = useState(defaultLayout.bodyAwalHtml);
+    const [bodyHtml, setBodyHtml] = useState(galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml);
 
-    // Mode tampilan: tulis (Filament RichEditor) atau pratinjau (Kertas A4 Kop Surat)
     const [modeTampilan, setModeTampilan] = useState<"tulis" | "pratinjau">("tulis");
     const [pengaturanTerbuka, setPengaturanTerbuka] = useState(true);
-
     const [error, setError] = useState<string | null>(null);
     const [hasil, setHasil] = useState<HasilGenerate | null>(null);
     const [isPending, startTransition] = useTransition();
@@ -121,7 +144,6 @@ export function SuratGeneratorForm({
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
 
-    // HTML lengkap untuk pratinjau A4 & cetak PDF (identik dengan hasil akhir dari server)
     const htmlPratinjauLengkap = useMemo(() => {
         if (hasil) return hasil.isiHtmlFinal;
         return rakitHtmlSuratLengkap(
@@ -133,7 +155,12 @@ export function SuratGeneratorForm({
                 lampiran,
                 perihalTeks,
                 judulMemo,
-
+                memoDari,
+                memoDariJabatan,
+                memoCc,
+                memoCcJabatan,
+                memoKepada,
+                sifatMemo,
             },
             bodyHtml,
         );
@@ -146,7 +173,12 @@ export function SuratGeneratorForm({
         lampiran,
         perihalTeks,
         judulMemo,
-
+        memoDari,
+        memoDariJabatan,
+        memoCc,
+        memoCcJabatan,
+        memoKepada,
+        sifatMemo,
         bodyHtml,
     ]);
 
@@ -157,24 +189,37 @@ export function SuratGeneratorForm({
         setTataLetak(nextLayout);
         setFontId(chosen.defaultFontId || DEFAULT_FONT_ID);
 
-        const cocokPenerbit = penerbitList.find(
-            (p) => p.kode === chosen.defaultPenerbitKode,
-        );
-        if (cocokPenerbit) setPenerbitId(String(cocokPenerbit.id));
+        if (chosen.defaultPenerbitKode) {
+            const cocokPenerbit = penerbitList.find(
+                (p) => p.kode === chosen.defaultPenerbitKode,
+            );
+            if (cocokPenerbit) setPenerbitId(String(cocokPenerbit.id));
+        }
 
-        const cocokPerihal = perihalList.find(
-            (p) => p.kode === chosen.defaultPerihalKode,
-        );
-        if (cocokPerihal) setPerihalId(String(cocokPerihal.id));
+        if (chosen.defaultPerihalKode) {
+            const cocokPerihal = perihalList.find(
+                (p) => p.kode === chosen.defaultPerihalKode,
+            );
+            if (cocokPerihal) setPerihalId(String(cocokPerihal.id));
+        }
 
         setEditorSeedHtml(chosen.bodyAwalHtml);
         setBodyHtml(chosen.bodyAwalHtml);
         setTemplateVersion((v) => v + 1);
     }
 
+
+
+    function handleToggleSifatMemo(key: SifatMemoKey, checked: boolean) {
+        setSifatMemo((prev) =>
+            checked
+                ? Array.from(new Set([...prev, key]))
+                : prev.filter((k) => k !== key),
+        );
+    }
+
     function handleGenerate() {
         setError(null);
-
         startTransition(async () => {
             const res = await generateSuratAction({
                 tataLetak,
@@ -183,11 +228,17 @@ export function SuratGeneratorForm({
                 tanggalSurat,
                 isBackdate,
                 visibilitas,
+                targetUnitIds: visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
                 fontId,
                 lampiran,
                 perihalTeks,
                 judulMemo,
-
+                memoDari,
+                memoDariJabatan,
+                memoCc,
+                memoCcJabatan,
+                memoKepada,
+                sifatMemo,
                 bodyHtml,
             });
 
@@ -197,7 +248,6 @@ export function SuratGeneratorForm({
             }
 
             setHasil(res.surat);
-            // Langsung arahkan ke tab Pratinjau A4 Kop Surat agar siap dicek & dicetak PDF
             setModeTampilan("pratinjau");
         });
     }
@@ -207,6 +257,8 @@ export function SuratGeneratorForm({
         setError(null);
         setTanggalSurat(tanggalHariIniWITA());
         setIsBackdate(false);
+        setVisibilitas("SEMUA_KARYAWAN");
+        setTargetUnitIds([]);
         setTataLetak(defaultLayout.id);
         setFontId(defaultLayout.defaultFontId || DEFAULT_FONT_ID);
         setEditorSeedHtml(defaultLayout.bodyAwalHtml);
@@ -217,6 +269,7 @@ export function SuratGeneratorForm({
     }
 
     const terkunci = Boolean(hasil);
+    const tanpaKop = tataLetak === "BLANK_CANVAS";
 
     return (
         <div className="space-y-5">
@@ -233,14 +286,13 @@ export function SuratGeneratorForm({
                     <CheckCircle2 className="size-4 text-emerald-700" />
                     <AlertTitle className="flex flex-wrap items-center gap-2">
                         Nomor Surat Berhasil Di-generate
-                        <Badge className="bg-emerald-700 text-white font-mono">
+                        <Badge className="bg-emerald-700 font-mono text-white">
                             {hasil.nomorLengkap}
                         </Badge>
                     </AlertTitle>
                     <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
                         <span>
-                            Surat tersimpan dengan status <strong>{hasil.status}</strong>. Silakan
-                            ekspor ke PDF lewat tombol cetak di samping.
+                            Surat tersimpan dengan status <strong>{hasil.status}</strong>.
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
                             <Button
@@ -269,7 +321,7 @@ export function SuratGeneratorForm({
                                 type="button"
                                 size="sm"
                                 onClick={handleBuatLagi}
-                                className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                                className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             >
                                 <RotateCcw className="size-4" />
                                 Buat Surat Baru
@@ -279,7 +331,7 @@ export function SuratGeneratorForm({
                 </Alert>
             )}
 
-            {/* Panel Pengaturan Surat (Di Atas, Bisa Dilipat) */}
+            {/* Panel Pengaturan */}
             <Card className="print:hidden border-slate-200/90 shadow-sm">
                 <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-3">
@@ -288,7 +340,7 @@ export function SuratGeneratorForm({
                         </CardTitle>
                         <div className="inline-flex items-center gap-2 rounded-lg border border-blue-200/80 bg-blue-50/70 px-3 py-1">
                             <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-900/75">
-                                {hasil ? "Nomor Final:" : "Pratinjau Nomor:"}
+                                {hasil ? "Nomor Final:" : "Pratinjau:"}
                             </span>
                             <span className="font-mono text-xs font-bold text-[#11284b]">
                                 {nomorTampil}
@@ -323,7 +375,7 @@ export function SuratGeneratorForm({
                                 size="sm"
                                 disabled={isPending || !penerbitId || !perihalId}
                                 onClick={handleGenerate}
-                                className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                                className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             >
                                 {isPending ? (
                                     <>
@@ -333,7 +385,7 @@ export function SuratGeneratorForm({
                                 ) : (
                                     <>
                                         <FilePlus2 className="size-4" />
-                                        Generate Nomor &amp; Simpan Surat
+                                        Generate Nomor &amp; Simpan
                                     </>
                                 )}
                             </Button>
@@ -342,7 +394,7 @@ export function SuratGeneratorForm({
                                 type="button"
                                 size="sm"
                                 onClick={() => window.print()}
-                                className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+                                className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                             >
                                 <Printer className="size-4" />
                                 Cetak / Simpan PDF
@@ -360,17 +412,24 @@ export function SuratGeneratorForm({
                             <SuratMetaFields
                                 penerbitList={penerbitList}
                                 perihalList={perihalList}
+                                unitList={unitList}
                                 tataLetak={tataLetak}
                                 penerbitId={penerbitId}
                                 perihalId={perihalId}
                                 tanggalSurat={tanggalSurat}
                                 isBackdate={isBackdate}
                                 visibilitas={visibilitas}
+                                targetUnitIds={targetUnitIds}
                                 fontId={fontId}
                                 lampiran={lampiran}
                                 perihalTeks={perihalTeks}
                                 judulMemo={judulMemo}
-
+                                memoDari={memoDari}
+                                memoDariJabatan={memoDariJabatan}
+                                memoCc={memoCc}
+                                memoCcJabatan={memoCcJabatan}
+                                memoKepada={memoKepada}
+                                sifatMemo={sifatMemo}
                                 disabled={isPending || terkunci}
                                 onTataLetakChange={handleTataLetakChange}
                                 onPenerbitChange={setPenerbitId}
@@ -378,18 +437,24 @@ export function SuratGeneratorForm({
                                 onTanggalChange={setTanggalSurat}
                                 onBackdateChange={setIsBackdate}
                                 onVisibilitasChange={setVisibilitas}
+                                onTargetUnitIdsChange={setTargetUnitIds}
                                 onFontChange={setFontId}
                                 onLampiranChange={setLampiran}
                                 onPerihalTeksChange={setPerihalTeks}
                                 onJudulMemoChange={setJudulMemo}
-
+                                onMemoDariChange={setMemoDari}
+                                onMemoDariJabatanChange={setMemoDariJabatan}
+                                onMemoCcChange={setMemoCc}
+                                onMemoCcJabatanChange={setMemoCcJabatan}
+                                onMemoKepadaChange={setMemoKepada}
+                                onToggleSifatMemo={handleToggleSifatMemo}
                             />
                         </CardContent>
                     </>
                 )}
             </Card>
 
-            {/* Bar Pengalih Mode: Editor Rich Text ↔ Pratinjau Kop Surat A4 */}
+            {/* Bar Pengalih Mode */}
             <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
                 <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-xs">
                     <Button
@@ -410,45 +475,44 @@ export function SuratGeneratorForm({
                     <Button
                         type="button"
                         size="sm"
-                        variant="outline"
-                        onClick={() => window.print()}
-                        className="bg-white"
+                        variant={modeTampilan === "pratinjau" ? "default" : "ghost"}
+                        onClick={() => setModeTampilan("pratinjau")}
+                        className={
+                            modeTampilan === "pratinjau"
+                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                : "text-slate-600"
+                        }
                     >
-                        <Printer className="size-4" />
-                        {hasil ? "Cetak / Export PDF" : "Pratinjau Cetak (PDF)"}
+                        <Eye className="size-4" />
+                        {tanpaKop ? "Pratinjau A4 (Polos)" : "Pratinjau Kop Surat (A4)"}
                     </Button>
                 </div>
 
-                {modeTampilan === "pratinjau" && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => window.print()}
-                        className="bg-white"
-                    >
-                        <Printer className="size-4" />
-                        {hasil ? "Cetak / Export PDF" : "Uji Cetak Pratinjau"}
-                    </Button>
-                )}
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.print()}
+                    className="bg-white"
+                >
+                    <Printer className="size-4" />
+                    {hasil ? "Cetak / Export PDF" : "Pratinjau Cetak (PDF)"}
+                </Button>
             </div>
 
-            {/* Area 1: Rich Text Editor Bersih (Tersembunyi saat Pratinjau & saat Cetak) */}
-            <div
-                className={
-                    modeTampilan === "tulis" ? "print:hidden" : "hidden"
-                }
-            >
+            {/* Area 1: Rich Text Editor */}
+            <div className={modeTampilan === "tulis" ? "print:hidden" : "hidden"}>
                 <SuratEditor
                     initialHtml={editorSeedHtml}
                     templateVersion={templateVersion}
                     fontFamilyCss={fontFamilyCss}
                     editable={!terkunci && !isPending}
+                    showInsertNomor={tanpaKop}
                     onChangeHtml={setBodyHtml}
                 />
             </div>
 
-            {/* Area 2: Pratinjau A4 Berlatar Kop Surat Hasnur Centre (Selalu Aktif Saat Cetak PDF) */}
+            {/* Area 2: Pratinjau A4 Terpaginasi + Lapisan Cetak */}
             <div
                 className={
                     modeTampilan === "pratinjau" ? "block" : "hidden print:block"
@@ -458,6 +522,7 @@ export function SuratGeneratorForm({
                     nomorLengkap={nomorTampil}
                     tanggalIso={tanggalSurat}
                     isiHtmlBersih={htmlPratinjauLengkap}
+                    tanpaKop={tanpaKop}
                 />
             </div>
         </div>

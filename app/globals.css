@@ -472,3 +472,49 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* Tabel Kepala & Bingkai Isi Internal Memo (Versi Standar YHC) */
+.surat-viewer-content table[data-layout="memo"] {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0.4rem 0 0;
+}
+
+.surat-viewer-content table[data-layout="memo"] td {
+  width: 50%;
+  border: 1px solid #1e293b;
+  padding: 6px 10px;
+  vertical-align: top;
+}
+
+.surat-viewer-content table[data-layout="memo"] tr[data-layout="memo-title"] td {
+  width: 100%;
+  text-align: center;
+  padding: 3px 10px;
+}
+
+.surat-viewer-content table[data-layout="memo"] p {
+  margin-bottom: 0.2rem;
+  line-height: 1.4;
+}
+
+.surat-viewer-content table[data-layout="memo"] p:last-child {
+  margin-bottom: 0;
+}
+
+.surat-viewer-content div[data-layout="memo-body"] {
+  border: 1px solid #1e293b;
+  border-top: none;
+  padding: 10px 14px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.surat-viewer-content div[data-layout="memo-body"][data-memo-continued="true"] {
+  border-top: 1px solid #1e293b;
+}
+
+.surat-viewer-content div[data-layout="memo-body"]>*:last-child {
+  margin-bottom: 0;
+}

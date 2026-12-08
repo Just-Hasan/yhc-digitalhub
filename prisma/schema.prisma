@@ -24,11 +24,16 @@ model Perihal {
 }
 
 model UnitKerja {
-  id    Int     @id @default(autoincrement())
-  kode  String  @unique @db.VarChar(50)
-  nama  String  @db.VarChar(150)
-  users User[]
-  surat Surat[]
+  id            Int     @id @default(autoincrement())
+  kode          String  @unique @db.VarChar(50)
+  nama          String  @db.VarChar(150)
+  driveFolderId String? @db.VarChar(255)
+
+  users         User[]
+  surat         Surat[]
+  suratTarget   SuratTargetUnit[]
+  dokumenTarget DokumenTargetUnit[]
+  kerjaSama     KerjaSama[]
 }
 
 // ---------- Autentikasi & Organisasi (Better Auth) ----------
@@ -40,29 +45,36 @@ enum JenjangJabatan {
 }
 
 model User {
-  id             String         @id
-  name           String         @db.Text
-  email          String         @unique
-  emailVerified  Boolean        @default(false)
-  image          String?        @db.Text
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id            String   @id
+  name          String   @db.Text
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   // Kolom plugin admin Better Auth ("user" | "admin")
-  role           String?        @default("user") @db.VarChar(50)
-  banned         Boolean?       @default(false)
-  banReason      String?        @db.Text
-  banExpires     DateTime?
+  role              String?             @default("user") @db.VarChar(50)
+  banned            Boolean?            @default(false)
+  banReason         String?             @db.Text
+  banExpires        DateTime?
+  lampiranKerjaSama KerjaSamaLampiran[]
 
-  // Kolom struktur organisasi YHC
+  // Kolom struktur organisasi YHC & Google Drive
+  nrp            String?        @unique @db.VarChar(50)
   unitKerjaId    Int?
   jenjangJabatan JenjangJabatan @default(STAF)
   namaJabatan    String?        @db.VarChar(150)
+  driveFolderId  String?        @db.VarChar(255)
 
-  unitKerja      UnitKerja?     @relation(fields: [unitKerjaId], references: [id])
-  sessions       Session[]
-  accounts       Account[]
-  suratDibuat    Surat[]
+  unitKerja         UnitKerja?               @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
+  sessions          Session[]
+  accounts          Account[]
+  suratDibuat       Surat[]
+  dokumenDimiliki   Dokumen[]                @relation("DokumenPemilik")
+  dokumenDiunggah   Dokumen[]                @relation("DokumenPengunggah")
+  kerjaSamaDibuat   KerjaSama[]
+  driveIntegrations GoogleDriveIntegration[]
 
   @@index([unitKerjaId])
   @@map("user")
@@ -79,7 +91,7 @@ model Session {
   userId         String
   impersonatedBy String?  @db.Text
 
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("session")
@@ -100,7 +112,7 @@ model Account {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("account")
@@ -157,30 +169,201 @@ enum VisibilitasSurat {
   EKSEKUTIF
 }
 
-model Surat {
-  id           Int              @id @default(autoincrement())
-  nomorUrut    Int
-  suffix       String           @default("") @db.VarChar(5)
-  isBackdate   Boolean          @default(false)
-  nomorLengkap String           @unique @db.VarChar(100)
-  periodeScope String           @db.VarChar(100)
-  tanggalSurat DateTime         @db.Date
-  penerbitId   Int
-  perihalId    Int
-  isiHtml      String           @db.LongText
-  status       StatusSurat      @default(DRAFT)
-  visibilitas  VisibilitasSurat @default(SEMUA_KARYAWAN)
-  unitKerjaId  Int?
-  pembuatId    String?
-  driveFileId  String?
-  createdAt    DateTime         @default(now())
+enum TataLetakSurat {
+  SURAT_RESMI
+  INTERNAL_MEMO
+  BLANK_CANVAS
+}
 
-  penerbit  Penerbit   @relation(fields: [penerbitId], references: [id])
-  perihal   Perihal    @relation(fields: [perihalId], references: [id])
-  unitKerja UnitKerja? @relation(fields: [unitKerjaId], references: [id])
-  pembuat   User?      @relation(fields: [pembuatId], references: [id])
+model Surat {
+  id            Int              @id @default(autoincrement())
+  nomorUrut     Int
+  suffix        String           @default("") @db.VarChar(5)
+  isBackdate    Boolean          @default(false)
+  nomorLengkap  String           @unique @db.VarChar(100)
+  periodeScope  String           @db.VarChar(100)
+  tanggalSurat  DateTime         @db.Date
+  penerbitId    Int
+  perihalId     Int
+  tataLetak     TataLetakSurat   @default(SURAT_RESMI)
+  perihalTeks   String?          @db.VarChar(255)
+  isiHtml       String           @db.LongText
+  status        StatusSurat      @default(DRAFT)
+  visibilitas   VisibilitasSurat @default(SEMUA_KARYAWAN)
+  unitKerjaId   Int?
+  pembuatId     String?
+  driveFileId   String?          @db.VarChar(255)
+  driveSyncedAt DateTime?
+  createdAt     DateTime         @default(now())
+
+  penerbit    Penerbit          @relation(fields: [penerbitId], references: [id])
+  perihal     Perihal           @relation(fields: [perihalId], references: [id])
+  unitKerja   UnitKerja?        @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
+  pembuat     User?             @relation(fields: [pembuatId], references: [id], onDelete: SetNull)
+  targetUnits SuratTargetUnit[]
 
   @@unique([periodeScope, nomorUrut, suffix])
   @@index([unitKerjaId])
   @@index([pembuatId])
+  @@index([perihalId])
+}
+
+model SuratTargetUnit {
+  suratId         Int
+  unitKerjaId     Int
+  driveShortcutId String? @db.VarChar(255)
+
+  surat     Surat     @relation(fields: [suratId], references: [id], onDelete: Cascade)
+  unitKerja UnitKerja @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+
+  @@id([suratId, unitKerjaId])
+  @@index([unitKerjaId])
+  @@map("surat_target_unit")
+}
+
+// ---------- Dokumen Karyawan & Unit (Google Drive Wrapper) ----------
+
+enum KategoriDokumen {
+  SPK
+  SK_KEPEGAWAIAN
+  KONTRAK
+  SOP
+  MEMO_EKSTERNAL
+  LAINNYA
+}
+
+enum VisibilitasDokumen {
+  PERSONAL_KARYAWAN
+  SEMUA_KARYAWAN
+  UNIT_KERJA
+  KEPALA_UNIT
+  EKSEKUTIF
+}
+
+model Dokumen {
+  id             Int                @id @default(autoincrement())
+  judul          String             @db.VarChar(255)
+  kategori       KategoriDokumen    @default(LAINNYA)
+  deskripsi      String?            @db.Text
+  namaFileAsli   String             @db.VarChar(255)
+  mimeType       String             @db.VarChar(150)
+  ukuranByte     Int
+  driveFileId    String             @unique @db.VarChar(255)
+  visibilitas    VisibilitasDokumen @default(PERSONAL_KARYAWAN)
+  pemilikUserId  String?
+  diunggahOlehId String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  pemilik      User?               @relation("DokumenPemilik", fields: [pemilikUserId], references: [id], onDelete: SetNull)
+  diunggahOleh User?               @relation("DokumenPengunggah", fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+  targetUnits  DokumenTargetUnit[]
+
+  @@index([pemilikUserId])
+  @@index([diunggahOlehId])
+  @@index([kategori])
+  @@index([visibilitas])
+  @@map("dokumen")
+}
+
+model DokumenTargetUnit {
+  dokumenId       Int
+  unitKerjaId     Int
+  driveShortcutId String? @db.VarChar(255)
+
+  dokumen   Dokumen   @relation(fields: [dokumenId], references: [id], onDelete: Cascade)
+  unitKerja UnitKerja @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+
+  @@id([dokumenId, unitKerjaId])
+  @@index([unitKerjaId])
+  @@map("dokumen_target_unit")
+}
+
+// ---------- Direktori Kerja Sama Lintas Unit (Anti-Overlapping) ----------
+
+enum JenisMitra {
+  PERUSAHAAN
+  PEMERINTAH
+  PENDIDIKAN
+  KOMUNITAS
+  LAINNYA
+}
+
+enum StatusKerjaSama {
+  PENJAJAKAN
+  KUNJUNGAN
+  PROSES_MOU
+  AKTIF
+  SELESAI
+  BATAL
+}
+
+model KerjaSama {
+  id                    Int             @id @default(autoincrement())
+  namaMitra             String          @db.VarChar(200)
+  jenisMitra            JenisMitra      @default(PERUSAHAAN)
+  bidangKerjaSama       String          @db.VarChar(255)
+  status                StatusKerjaSama @default(PENJAJAKAN)
+  tanggalKontakTerakhir DateTime        @db.Date
+  tanggalMulai          DateTime?       @db.Date
+  tanggalBerakhir       DateTime?       @db.Date
+  namaPicUnit           String          @db.VarChar(150)
+  kontakPicUnit         String?         @db.VarChar(100)
+  kontakMitra           String?         @db.VarChar(200)
+  catatan               String?         @db.Text
+  driveFolderId         String?         @db.VarChar(255)
+  driveFileId           String?         @db.VarChar(255)
+  namaFileLampiran      String?         @db.VarChar(255)
+  unitKerjaId           Int
+  dibuatOlehId          String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  unitKerja  UnitKerja           @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+  dibuatOleh User?               @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  lampiran   KerjaSamaLampiran[]
+
+  @@index([namaMitra])
+  @@index([unitKerjaId])
+  @@index([status])
+  @@index([dibuatOlehId])
+  @@map("kerja_sama")
+}
+
+model KerjaSamaLampiran {
+  id             Int             @id @default(autoincrement())
+  kerjaSamaId    Int
+  tahap          StatusKerjaSama
+  judul          String          @db.VarChar(255)
+  namaFileAsli   String          @db.VarChar(255)
+  mimeType       String          @db.VarChar(150)
+  ukuranByte     Int
+  driveFileId    String          @unique @db.VarChar(255)
+  diunggahOlehId String?
+  createdAt      DateTime        @default(now())
+
+  kerjaSama    KerjaSama @relation(fields: [kerjaSamaId], references: [id], onDelete: Cascade)
+  diunggahOleh User?     @relation(fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+
+  @@index([kerjaSamaId, tahap])
+  @@index([diunggahOlehId])
+  @@map("kerja_sama_lampiran")
+}
+
+// ---------- Integrasi OAuth2 Google Drive ----------
+
+model GoogleDriveIntegration {
+  id             Int       @id @default(1)
+  googleEmail    String    @db.VarChar(255)
+  accessToken    String    @db.Text
+  refreshToken   String    @db.Text
+  tokenExpiresAt DateTime?
+  rootFolderId   String?   @db.VarChar(255)
+  connectedById  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  connectedBy User? @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+
+  @@map("google_drive_integration")
 }

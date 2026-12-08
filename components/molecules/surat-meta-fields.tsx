@@ -1,5 +1,6 @@
 "use client";
 
+import { Calendar, LayoutTemplate, Type } from "lucide-react";
 import {
     Checkbox,
     Label,
@@ -9,13 +10,15 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/atoms";
+import { FormField } from "./form-field";
 import {
     OPSI_FONT_SURAT,
+    OPSI_SIFAT_MEMO,
     OPSI_TATA_LETAK,
+    type SifatMemoKey,
     type TataLetakSurat,
 } from "@/lib/template-surat";
-import { Calendar, LayoutTemplate, Type } from "lucide-react";
-import { FormField } from "./form-field";
+import { UnitMultiSelect } from "./unit-multi-select";
 
 export interface MasterOpsi {
     id: number;
@@ -26,19 +29,25 @@ export interface MasterOpsi {
 export interface SuratMetaFieldsProps {
     penerbitList: MasterOpsi[];
     perihalList: MasterOpsi[];
+    unitList: MasterOpsi[];
     tataLetak: TataLetakSurat;
     penerbitId: string;
     perihalId: string;
     tanggalSurat: string;
     isBackdate: boolean;
     visibilitas: string;
+    targetUnitIds: number[];
     fontId: string;
-    // Field header otomatis
+    // Header Surat Resmi / Internal Memo
     lampiran: string;
     perihalTeks: string;
     judulMemo: string;
     memoDari: string;
+    memoDariJabatan: string;
+    memoCc: string;
+    memoCcJabatan: string;
     memoKepada: string;
+    sifatMemo: SifatMemoKey[];
     disabled?: boolean;
     onTataLetakChange: (val: TataLetakSurat) => void;
     onPenerbitChange: (val: string) => void;
@@ -46,37 +55,47 @@ export interface SuratMetaFieldsProps {
     onTanggalChange: (val: string) => void;
     onBackdateChange: (val: boolean) => void;
     onVisibilitasChange: (val: string) => void;
+    onTargetUnitIdsChange: (ids: number[]) => void;
     onFontChange: (fontId: string) => void;
     onLampiranChange: (val: string) => void;
     onPerihalTeksChange: (val: string) => void;
     onJudulMemoChange: (val: string) => void;
     onMemoDariChange: (val: string) => void;
+    onMemoDariJabatanChange: (val: string) => void;
+    onMemoCcChange: (val: string) => void;
+    onMemoCcJabatanChange: (val: string) => void;
     onMemoKepadaChange: (val: string) => void;
+    onToggleSifatMemo: (key: SifatMemoKey, checked: boolean) => void;
 }
 
 const OPSI_VISIBILITAS = [
     { value: "SEMUA_KARYAWAN", label: "Semua Karyawan" },
-    { value: "UNIT_KERJA", label: "Unit Kerja Pembuat" },
-    { value: "KEPALA_UNIT", label: "Sesama Kepala Unit & Eksekutif" },
+    { value: "UNIT_KERJA", label: "Unit Kerja Tertentu (Multi-Unit)" },
+    { value: "KEPALA_UNIT", label: "Sesama Ketua Unit & Eksekutif" },
     { value: "EKSEKUTIF", label: "Khusus Eksekutif" },
 ];
 
-/**
- * Molecule: Pengaturan metadata surat & isian header otomatis sesuai jenis tata letak.
- */
 export function SuratMetaFields({
     penerbitList,
     perihalList,
+    unitList,
     tataLetak,
     penerbitId,
     perihalId,
     tanggalSurat,
     isBackdate,
     visibilitas,
+    targetUnitIds,
     fontId,
     lampiran,
     perihalTeks,
     judulMemo,
+    memoDari,
+    memoDariJabatan,
+    memoCc,
+    memoCcJabatan,
+    memoKepada,
+    sifatMemo,
     disabled = false,
     onTataLetakChange,
     onPenerbitChange,
@@ -88,13 +107,20 @@ export function SuratMetaFields({
     onLampiranChange,
     onPerihalTeksChange,
     onJudulMemoChange,
+    onMemoDariChange,
+    onMemoDariJabatanChange,
+    onMemoCcChange,
+    onMemoCcJabatanChange,
+    onMemoKepadaChange,
+    onToggleSifatMemo,
+    onTargetUnitIdsChange,
 }: SuratMetaFieldsProps) {
     return (
         <div className="space-y-4">
-            {/* Baris 1 & 2: Metadata Penomoran & Arsip */}
+            {/* Baris 1 & 2: Metadata Utama */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-1.5">
-                    <Label htmlFor="tata-letak-select" className="text-slate-700 font-medium">
+                    <Label htmlFor="tata-letak-select" className="font-medium text-slate-700">
                         Bentuk / Template Surat
                     </Label>
                     <Select
@@ -119,7 +145,7 @@ export function SuratMetaFields({
                 </div>
 
                 <div className="space-y-1.5">
-                    <Label htmlFor="penerbit-select" className="text-slate-700 font-medium">
+                    <Label htmlFor="penerbit-select" className="font-medium text-slate-700">
                         Penerbit Surat
                     </Label>
                     <Select
@@ -144,8 +170,8 @@ export function SuratMetaFields({
                 </div>
 
                 <div className="space-y-1.5">
-                    <Label htmlFor="perihal-select" className="text-slate-700 font-medium">
-                        Kode Perihal
+                    <Label htmlFor="perihal-select" className="font-medium text-slate-700">
+                        Kode Perihal / Kategori
                     </Label>
                     <Select
                         value={perihalId}
@@ -181,7 +207,7 @@ export function SuratMetaFields({
                 />
 
                 <div className="space-y-1.5">
-                    <Label htmlFor="font-dasar-select" className="text-slate-700 font-medium">
+                    <Label htmlFor="font-dasar-select" className="font-medium text-slate-700">
                         Font Dasar Surat
                     </Label>
                     <Select
@@ -206,7 +232,7 @@ export function SuratMetaFields({
                 </div>
 
                 <div className="space-y-1.5">
-                    <Label htmlFor="visibilitas-select" className="text-slate-700 font-medium">
+                    <Label htmlFor="visibilitas-select" className="font-medium text-slate-700">
                         Tingkat Visibilitas Arsip
                     </Label>
                     <Select
@@ -228,52 +254,185 @@ export function SuratMetaFields({
                 </div>
             </div>
 
-            {/* Baris 3: Field Kepala Surat Otomatis (Berubah mengikuti Template) */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                    {tataLetak === "INTERNAL_MEMO"
-                        ? "Isian Kepala Internal Memo (Otomatis Rata Tengah & Tabel Memo)"
-                        : "Isian Kepala Surat Resmi (Otomatis Sejajar dengan Nomor)"}
-                </p>
-
-                {tataLetak === "INTERNAL_MEMO" ? (
-                    <div className="max-w-sm">
-                        <FormField
-                            id="judul-memo"
-                            name="judulMemo"
-                            label="Judul di Atas Nomor"
-                            placeholder="INTERNAL MEMO"
-                            value={judulMemo}
-                            disabled={disabled}
-                            onChange={(e) => onJudulMemoChange(e.target.value)}
-                            className="h-9 bg-white"
-                        />
+            {/* Pemilih Target Multi-Unit Kerja (muncul khusus saat visibilitas UNIT_KERJA) */}
+            {visibilitas === "UNIT_KERJA" && (
+                <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label className="font-medium text-slate-700">
+                            Unit Kerja Tujuan
+                        </Label>
+                        <span className="text-xs text-slate-500">
+                            Hanya karyawan di unit terpilih yang dapat melihat surat ini.
+                        </span>
                     </div>
-                ) : (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <UnitMultiSelect
+                        unitList={unitList}
+                        selectedIds={targetUnitIds}
+                        disabled={disabled}
+                        onChange={onTargetUnitIdsChange}
+                    />
+                </div>
+            )}
+            {/* Baris 3: Isian Kepala Surat Sesuai Template */}
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                {tataLetak === "INTERNAL_MEMO" && (
+                    <>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Kepala Internal Memo (Tabel Standar YHC)
+                        </p>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                            <FormField
+                                id="judul-memo"
+                                name="judulMemo"
+                                label="Judul Atas Nomor"
+                                placeholder="INTERNAL MEMO"
+                                value={judulMemo}
+                                disabled={disabled}
+                                onChange={(e) => onJudulMemoChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                            <FormField
+                                id="memo-dari"
+                                name="memoDari"
+                                label="Dari (Nama Pengirim)"
+                                placeholder="Muhammad Rijali Riyadi"
+                                value={memoDari}
+                                disabled={disabled}
+                                onChange={(e) => onMemoDariChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                            <FormField
+                                id="memo-dari-jabatan"
+                                name="memoDariJabatan"
+                                label="Jabatan Pengirim"
+                                placeholder="Human Capital Manager"
+                                value={memoDariJabatan}
+                                disabled={disabled}
+                                onChange={(e) => onMemoDariJabatanChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                            <FormField
+                                id="memo-cc"
+                                name="memoCc"
+                                label="Cc — Nama (Opsional)"
+                                placeholder="Nina Richi Tresy Putri"
+                                value={memoCc}
+                                disabled={disabled}
+                                onChange={(e) => onMemoCcChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                            <FormField
+                                id="memo-cc-jabatan"
+                                name="memoCcJabatan"
+                                label="Cc — Jabatan (Opsional)"
+                                placeholder="Sekretaris Umum"
+                                value={memoCcJabatan}
+                                disabled={disabled}
+                                onChange={(e) => onMemoCcJabatanChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                            <FormField
+                                id="memo-kepada"
+                                name="memoKepada"
+                                label="Kepada"
+                                placeholder="Seluruh Karyawan di bawah naungan YHC"
+                                value={memoKepada}
+                                disabled={disabled}
+                                onChange={(e) => onMemoKepadaChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                        </div>
+
                         <FormField
-                            id="lampiran-surat"
-                            name="lampiran"
-                            label="Lampiran"
-                            placeholder="- atau 1 bundel"
-                            value={lampiran}
+                            id="perihal-memo"
+                            name="perihalTeks"
+                            label="Perihal"
+                            placeholder="Pembaruan Informasi Ketentuan dan Aturan Kerja..."
+                            value={perihalTeks}
                             disabled={disabled}
-                            onChange={(e) => onLampiranChange(e.target.value)}
+                            onChange={(e) => onPerihalTeksChange(e.target.value)}
                             className="h-9 bg-white"
                         />
-                        <div className="md:col-span-2">
+
+                        <div className="space-y-1.5">
+                            <p className="text-xs font-medium text-slate-700">
+                                Sifat / Tindak Lanjut Memo
+                            </p>
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                {OPSI_SIFAT_MEMO.map((item) => (
+                                    <label
+                                        key={item.key}
+                                        className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                                    >
+                                        <Checkbox
+                                            checked={sifatMemo.includes(item.key)}
+                                            disabled={disabled}
+                                            onCheckedChange={(v) =>
+                                                onToggleSifatMemo(item.key, v === true)
+                                            }
+                                        />
+                                        <span>{item.label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </div>
+                    </>
+                )}
+
+                {tataLetak === "SURAT_RESMI" && (
+                    <>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Kepala Surat Resmi (Otomatis Sejajar dengan Nomor)
+                        </p>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                             <FormField
-                                id="perihal-surat"
+                                id="lampiran-surat"
+                                name="lampiran"
+                                label="Lampiran"
+                                placeholder="- atau 1 bundel"
+                                value={lampiran}
+                                disabled={disabled}
+                                onChange={(e) => onLampiranChange(e.target.value)}
+                                className="h-9 bg-white"
+                            />
+                            <div className="md:col-span-2">
+                                <FormField
+                                    id="perihal-surat"
+                                    name="perihalTeks"
+                                    label="Perihal"
+                                    placeholder="Permohonan Audiensi Penandatanganan Nota Kesepahaman..."
+                                    value={perihalTeks}
+                                    disabled={disabled}
+                                    onChange={(e) => onPerihalTeksChange(e.target.value)}
+                                    className="h-9 bg-white"
+                                />
+                            </div>
+                        </div>
+                    </>
+                )}
+
+                {tataLetak === "BLANK_CANVAS" && (
+                    <>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            Blank Canvas (Kertas Putih Polos untuk Kop Fisik)
+                        </p>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <FormField
+                                id="perihal-blank"
                                 name="perihalTeks"
-                                label="Perihal"
-                                placeholder="Permohonan Audiensi Penandatanganan Nota Kesepahaman..."
+                                label="Judul / Perihal Singkat (untuk Arsip)"
+                                placeholder="Contoh: SK Kepanitiaan Kegiatan..."
                                 value={perihalTeks}
                                 disabled={disabled}
                                 onChange={(e) => onPerihalTeksChange(e.target.value)}
                                 className="h-9 bg-white"
                             />
+                            <p className="self-end text-xs text-slate-500">
+                                Kop surat digital tidak akan dicetak. Gunakan tombol{" "}
+                                <strong className="text-slate-700">Sisip Nomor</strong> di toolbar bila ingin menaruh nomor otomatis di posisi kursor.
+                            </p>
                         </div>
-                    </div>
+                    </>
                 )}
 
                 <div className="flex items-start gap-2.5 pt-1">
@@ -281,17 +440,17 @@ export function SuratMetaFields({
                         id="is-backdate"
                         checked={isBackdate}
                         disabled={disabled}
-                        onCheckedChange={(checked) => onBackdateChange(checked === true)}
+                        onCheckedChange={(checked) =>
+                            onBackdateChange(checked === true)
+                        }
                         className="mt-0.5"
                     />
-                    <div className="leading-tight">
-                        <Label
-                            htmlFor="is-backdate"
-                            className="cursor-pointer text-xs font-medium text-slate-700"
-                        >
-                            Surat Backdate (Tahun Sebelumnya — memakai huruf akhiran, misal 101A)
-                        </Label>
-                    </div>
+                    <Label
+                        htmlFor="is-backdate"
+                        className="cursor-pointer text-xs font-medium text-slate-700"
+                    >
+                        Surat Backdate (Tahun Sebelumnya — memakai huruf akhiran, misal 101A)
+                    </Label>
                 </div>
             </div>
         </div>
