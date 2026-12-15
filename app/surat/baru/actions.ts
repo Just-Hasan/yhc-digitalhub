@@ -58,6 +58,7 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
 
 const TATA_LETAK_VALID: TataLetakSurat[] = [
     "SURAT_RESMI",
+    "SURAT_TUGAS",
     "INTERNAL_MEMO",
     "BLANK_CANVAS",
 ];

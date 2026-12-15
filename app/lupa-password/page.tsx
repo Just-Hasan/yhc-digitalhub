@@ -1,5 +1,5 @@
-import { LoginHeroPanel, LupaPasswordForm } from "@/components/organisms";
-import { AuthSplitTemplate } from "@/components/templates";
+import { LoginHeroPanel, LupaPasswordForm } from "@/features/auth";
+import { AuthSplitTemplate } from "@/features/auth";
 
 export default function LupaPasswordPage() {
   return (

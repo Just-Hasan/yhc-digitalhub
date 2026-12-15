@@ -5,20 +5,21 @@ import { ArrowLeft } from "lucide-react";
 import {
   bolehBuatSurat,
   bolehHapusSurat,
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   filterAksesSurat,
   getCurrentUser,
   isAdmin,
 } from "@/lib/akses";
+import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Button } from "@/components/atoms";
-import {
-  TemplateGalleryStrip,
-  type SuratListItemData,
-} from "@/components/molecules";
-import { SuratListCard } from "@/components/organisms";
-import { DashboardTemplate } from "@/components/templates";
+import { Button, Skeleton } from "@/components/shared/atoms";
+import { TemplateGalleryStrip, type SuratListItemData } from "@/features/persuratan";
+import { SuratListCard } from "@/features/persuratan";
+import { DashboardTemplate } from "@/components/shared/templates";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
+import { UploadSuratEksistingDialog } from "@/features/persuratan";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -39,34 +40,40 @@ async function DaftarSuratContent({
   const resolvedParams = await searchParams;
   const perihalKode = resolvedParams.perihal?.trim().toUpperCase() || "";
 
-  const [unitKerja, suratRows, perihalList, penerbitList] = await Promise.all([
-    user.unitKerjaId
-      ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
-      : Promise.resolve(null),
-    prisma.surat.findMany({
-      where: filterAksesSurat(user),
-      include: {
-        penerbit: { select: { kode: true, nama: true } },
-        perihal: { select: { kode: true, nama: true } },
-        unitKerja: { select: { id: true, nama: true } },
-        pembuat: { select: { name: true } },
-        targetUnits: {
-          select: {
-            unitKerja: { select: { id: true, kode: true, nama: true } },
+  const [unitKerja, suratRows, perihalList, penerbitList, unitKerjaList, driveConnected] =
+    await Promise.all([
+      user.unitKerjaId
+        ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
+        : Promise.resolve(null),
+      prisma.surat.findMany({
+        where: filterAksesSurat(user),
+        include: {
+          penerbit: { select: { kode: true, nama: true } },
+          perihal: { select: { kode: true, nama: true } },
+          unitKerja: { select: { id: true, nama: true } },
+          pembuat: { select: { name: true } },
+          targetUnits: {
+            select: {
+              unitKerja: { select: { id: true, kode: true, nama: true } },
+            },
+            orderBy: { unitKerja: { nama: "asc" } },
           },
-          orderBy: { unitKerja: { nama: "asc" } },
         },
-      },
-    }),
-    prisma.perihal.findMany({
-      orderBy: { kode: "asc" },
-      select: { kode: true, nama: true },
-    }),
-    prisma.penerbit.findMany({
-      orderBy: { kode: "asc" },
-      select: { kode: true, nama: true },
-    }),
-  ]);
+      }),
+      prisma.perihal.findMany({
+        orderBy: { kode: "asc" },
+        select: { id: true, kode: true, nama: true },
+      }),
+      prisma.penerbit.findMany({
+        orderBy: { kode: "asc" },
+        select: { id: true, kode: true, nama: true },
+      }),
+      prisma.unitKerja.findMany({
+        orderBy: { nama: "asc" },
+        select: { id: true, kode: true, nama: true },
+      }),
+      isGoogleDriveConnected(),
+    ]);
 
   const items: SuratListItemData[] = suratRows.map((row) => ({
     id: row.id,
@@ -102,23 +109,35 @@ async function DaftarSuratContent({
       unitKerjaNama={unitKerja?.nama}
       isAdmin={isAdmin(user)}
       bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Persuratan &amp; Arsip
+            Surat Keluar &amp; Arsip
           </h1>
           <p className="text-sm text-slate-500">
-            Kelola, cari, dan cetak surat resmi sesuai hak akses Anda.
+            Kelola, buat, unggah arsip, dan cetak surat keluar sesuai hak akses Anda.
           </p>
         </div>
 
-        <Button variant="outline" asChild>
-          <Link href="/">
-            <ArrowLeft className="size-4" />
-            Beranda
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {bisaBuatSurat && (
+            <UploadSuratEksistingDialog
+              penerbitList={penerbitList}
+              perihalList={perihalList}
+              unitKerjaList={unitKerjaList}
+              driveConnected={driveConnected}
+            />
+          )}
+          <Button variant="outline" asChild>
+            <Link href="/">
+              <ArrowLeft className="size-4" />
+              Beranda
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {bisaBuatSurat && <TemplateGalleryStrip />}
@@ -145,8 +164,10 @@ export default function DaftarSuratPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat daftar surat...
+        <div className="mx-auto max-w-6xl space-y-4 p-8">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-44 w-full rounded-xl" />
+          <Skeleton className="h-72 w-full rounded-xl" />
         </div>
       }
     >

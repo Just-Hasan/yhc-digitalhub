@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import {
   bolehBuatSurat,
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   filterAksesDokumen,
   filterAksesSurat,
@@ -19,14 +21,14 @@ import {
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
-import { Button } from "@/components/atoms";
+import { Button } from "@/components/shared/atoms";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@/components/molecules";
-import { DashboardTemplate } from "@/components/templates";
+} from "@/components/shared/molecules";
+import { DashboardTemplate } from "@/components/shared/templates";
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf",
   KEPALA_UNIT: "Ketua Unit",
@@ -81,6 +83,8 @@ async function HomeContent() {
       unitKerjaNama={unitKerja?.nama}
       isAdmin={admin}
       bisaLihatKerjaSama={lihatKerjaSama}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       {/* Header Minimalis: Salam + 1 Aksi Utama */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

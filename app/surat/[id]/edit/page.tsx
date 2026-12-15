@@ -5,6 +5,8 @@ import { AlertCircle, ArrowLeft, Eye } from "lucide-react";
 import {
   PESAN_DOKUMEN_TIDAK_TERSEDIA,
   bolehBuatSurat,
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   getCurrentUser,
   isAdmin,
@@ -12,10 +14,10 @@ import {
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import { ekstrakDataEditSurat } from "@/lib/template-surat";
-import { Button } from "@/components/atoms";
-import { Alert, AlertDescription, AlertTitle } from "@/components/molecules";
-import { SuratEditForm } from "@/components/organisms";
-import { DashboardTemplate } from "@/components/templates";
+import { Button } from "@/components/shared/atoms";
+import { Alert, AlertDescription, AlertTitle } from "@/components/shared/molecules";
+import { SuratEditForm } from "@/features/persuratan";
+import { DashboardTemplate } from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -70,6 +72,8 @@ async function EditSuratContent({
         unitKerjaNama={unitKerja?.nama}
         isAdmin={isAdmin(user)}
         bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+        bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+        bisaKelolaInventaris={bolehKelolaInventaris(user)}
       >
         <div className="space-y-4">
           <Button variant="outline" asChild>
@@ -110,6 +114,9 @@ async function EditSuratContent({
       jabatanLabel={user.namaJabatan || jenjangLabel}
       unitKerjaNama={unitKerja?.nama}
       isAdmin={isAdmin(user)}
+      bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
         <div>

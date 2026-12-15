@@ -58,6 +58,14 @@ export const KATEGORI_DOKUMEN_META: Record<
     label: "Memo / Edaran",
     className: "border-sky-200 bg-sky-50 text-sky-800",
   },
+  PERENCANAAN_PELAPORAN: {
+    label: "Perencanaan & Pelaporan",
+    className: "border-teal-200 bg-teal-50 text-teal-800",
+  },
+  NOTULENSI_RAPAT: {
+    label: "Notulensi & Rapat",
+    className: "border-violet-200 bg-violet-50 text-violet-800",
+  },
   LAINNYA: {
     label: "Lainnya",
     className: "border-slate-200 bg-slate-100 text-slate-700",
@@ -70,7 +78,8 @@ export const VISIBILITAS_DOKUMEN_META: Record<
 > = {
   PERSONAL_KARYAWAN: {
     label: "Personal Karyawan",
-    deskripsi: "Hanya dapat dibuka oleh karyawan terkait dan Admin.",
+    deskripsi:
+      "Dapat dibuka oleh karyawan terkait, Kepala Unit tempatnya bernaung, Eksekutif, dan Admin.",
     className: "border-rose-200 bg-rose-50 text-rose-800",
   },
   UNIT_KERJA: {

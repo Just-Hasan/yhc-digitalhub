@@ -11,18 +11,26 @@ import {
   FileText,
   FolderLock,
 } from "lucide-react";
-import { bolehLihatKerjaSama, getCurrentUser, isAdmin } from "@/lib/akses";
+import {
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
+  bolehLihatKerjaSama,
+  getCurrentUser,
+  isAdmin,
+} from "@/lib/akses";
+import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Badge, Button } from "@/components/atoms";
+import { FotoProfilUploader } from "@/features/karyawan";
+import { Badge, Button } from "@/components/shared/atoms";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/molecules";
-import { GantiPasswordCard } from "@/components/organisms/ganti-password-card";
-import { DashboardTemplate } from "@/components/templates";
+} from "@/components/shared/molecules";
+import { GantiPasswordCard } from "@/features/auth";
+import { DashboardTemplate } from "@/components/shared/templates";
 import { KATEGORI_DOKUMEN_META } from "@/lib/dokumen-utils";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 
@@ -38,29 +46,40 @@ async function AkunContent() {
     redirect("/login");
   }
 
-  const [unitKerja, linkedAccounts, dokumenPersonal] = await Promise.all([
-    user.unitKerjaId
-      ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
-      : Promise.resolve(null),
-    prisma.account.findMany({
-      where: { userId: user.id },
-      select: { providerId: true },
-    }),
-    prisma.dokumen.findMany({
-      where: {
-        visibilitas: "PERSONAL_KARYAWAN",
-        pemilikUserId: user.id,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-      select: {
-        id: true,
-        judul: true,
-        kategori: true,
-        createdAt: true,
-      },
-    }),
-  ]);
+  const [unitKerja, linkedAccounts, dokumenPersonal, userDetail, driveConnected] =
+    await Promise.all([
+      user.unitKerjaId
+        ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
+        : Promise.resolve(null),
+      prisma.account.findMany({
+        where: { userId: user.id },
+        select: { providerId: true },
+      }),
+      prisma.dokumen.findMany({
+        where: {
+          visibilitas: "PERSONAL_KARYAWAN",
+          pemilikUserId: user.id,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          judul: true,
+          kategori: true,
+          createdAt: true,
+        },
+      }),
+      prisma.user.findUnique({
+        where: { id: user.id },
+        select: {
+          fotoProfilDriveId: true,
+          statusAktif: true,
+          tanggalMulaiKontrak: true,
+          tanggalBerakhirKontrak: true,
+        },
+      }),
+      isGoogleDriveConnected(),
+    ]);
 
   const providers = new Set(linkedAccounts.map((a) => a.providerId));
   const terhubungGoogle = providers.has("google");
@@ -73,6 +92,8 @@ async function AkunContent() {
       unitKerjaNama={unitKerja?.nama}
       isAdmin={isAdmin(user)}
       bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -108,11 +129,13 @@ async function AkunContent() {
           </CardHeader>
 
           <CardContent className="space-y-3.5 pt-5 text-sm">
-            <div>
-              <p className="text-xs text-slate-500">Nama Lengkap</p>
-              <p className="font-semibold text-slate-900">{user.name}</p>
-            </div>
-            <div>
+            <FotoProfilUploader
+              userId={user.id}
+              userName={user.name}
+              hasFotoProfil={Boolean(userDetail?.fotoProfilDriveId)}
+              driveConnected={driveConnected}
+            />
+            <div className="border-t border-slate-100 pt-3">
               <p className="text-xs text-slate-500">Email</p>
               <p className="inline-flex items-center gap-1.5 text-slate-800">
                 <Mail className="size-3.5 text-slate-400" />

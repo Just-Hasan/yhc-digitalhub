@@ -42,6 +42,7 @@ export async function GET(
     where: { id: dokumenId },
     include: {
       targetUnits: { select: { unitKerjaId: true } },
+      pemilik: { select: { unitKerjaId: true } },
     },
   });
 
@@ -52,7 +53,12 @@ export async function GET(
     );
   }
 
-  if (!bolehLihatDokumen(user, dokumen)) {
+  if (
+    !bolehLihatDokumen(user, {
+      ...dokumen,
+      pemilikUnitKerjaId: dokumen.pemilik?.unitKerjaId ?? null,
+    })
+  ) {
     return NextResponse.json(
       { error: "Anda tidak memiliki izin untuk mengakses dokumen ini." },
       { status: 403 },
