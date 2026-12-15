@@ -2,15 +2,17 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { bolehLihatKerjaSama, getCurrentUser, isAdmin } from "@/lib/akses";
-import { prisma } from "@/lib/prisma";
-import { Button } from "@/components/atoms";
 import {
-  AdminKaryawanManager,
-  type KaryawanRow,
-  type UnitKerjaRow,
-} from "@/components/organisms";
-import { DashboardTemplate } from "@/components/templates";
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
+  bolehLihatKerjaSama,
+  getCurrentUser,
+  isAdmin,
+} from "@/lib/akses";
+import { prisma } from "@/lib/prisma";
+import { Button } from "@/components/shared/atoms";
+import { AdminKaryawanManager, type KaryawanRow, type UnitKerjaRow } from "@/features/karyawan";
+import { DashboardTemplate } from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -85,6 +87,16 @@ async function AdminKaryawanContent({
     unitKerjaNama: u.unitKerja?.nama ?? null,
     jenjangJabatan: u.jenjangJabatan,
     namaJabatan: u.namaJabatan,
+    statusAktif: u.statusAktif,
+    tanggalMulaiKontrak: u.tanggalMulaiKontrak
+      ? u.tanggalMulaiKontrak.toISOString().slice(0, 10)
+      : null,
+    tanggalBerakhirKontrak: u.tanggalBerakhirKontrak
+      ? u.tanggalBerakhirKontrak.toISOString().slice(0, 10)
+      : null,
+    isTimPartnership: u.isTimPartnership,
+    isHumanCapital: u.isHumanCapital,
+    hasFotoProfil: Boolean(u.fotoProfilDriveId),
   }));
 
   const driveIntegration = driveRow
@@ -105,6 +117,8 @@ async function AdminKaryawanContent({
       unitKerjaNama={unitUser?.nama}
       isAdmin={isAdmin(user)}
       bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

@@ -1,22 +1,20 @@
-import {
-  Badge,
-  Button,
-  SuratStatusBadge,
-  SuratVisibilitasBadge,
-} from "@/components/atoms";
+import { Badge, Button } from "@/components/shared/atoms";
+import { SuratStatusBadge, SuratVisibilitasBadge } from "@/features/persuratan";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Card,
   CardContent,
-  SuratPrintButton,
-} from "@/components/molecules";
-import { SuratViewer } from "@/components/organisms";
-import { DashboardTemplate } from "@/components/templates";
+} from "@/components/shared/molecules";
+import { SuratPrintButton } from "@/features/persuratan";
+import { SuratViewer } from "@/features/persuratan";
+import { DashboardTemplate } from "@/components/shared/templates";
 import {
   PESAN_DOKUMEN_TIDAK_TERSEDIA,
   bolehBuatSurat,
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   bolehLihatSurat,
   getCurrentUser,
@@ -82,7 +80,10 @@ async function DetailSuratContent({
         userName={user.name}
         jabatanLabel={user.namaJabatan || jenjangLabel}
         unitKerjaNama={unitKerja?.nama}
+        isAdmin={isAdmin(user)}
         bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+        bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+        bisaKelolaInventaris={bolehKelolaInventaris(user)}
       >
         <div className="space-y-4">
           <Button variant="outline" asChild>
@@ -111,6 +112,9 @@ async function DetailSuratContent({
       jabatanLabel={user.namaJabatan || jenjangLabel}
       unitKerjaNama={unitKerja?.nama}
       isAdmin={isAdmin(user)}
+      bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       {/* Header & tombol aksi (disembunyikan saat cetak) */}
       <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
@@ -197,13 +201,47 @@ async function DetailSuratContent({
         </CardContent>
       </Card>
 
-      {/* Kanvas dokumen A4 read-only lebar penuh */}
-      <SuratViewer
-        nomorLengkap={surat.nomorLengkap}
-        tanggalIso={tanggalIso}
-        tanpaKop={surat.tataLetak === "BLANK_CANVAS"}
-        isiHtmlBersih={isiHtmlBersih}
-      />
+      {/* Kanvas dokumen A4 atau file lampiran unggahan eksisting */}
+      {surat.sumberArsip === "UPLOAD_EKSISTING" && surat.driveFileId ? (
+        <Card className="border-slate-200/80">
+          <CardContent className="flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-900">
+                File Arsip Surat Keluar (Hasil Unggahan)
+              </p>
+              <p className="text-xs text-slate-500">
+                {surat.namaFileAsli || `${surat.nomorLengkap}.pdf`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" asChild>
+                <a
+                  href={`/api/surat/${surat.id}/file`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Pratinjau File
+                </a>
+              </Button>
+              <Button
+                asChild
+                className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+              >
+                <a href={`/api/surat/${surat.id}/file?download=1`}>
+                  Unduh File Asli
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <SuratViewer
+          nomorLengkap={surat.nomorLengkap}
+          tanggalIso={tanggalIso}
+          tanpaKop={surat.tataLetak === "BLANK_CANVAS"}
+          isiHtmlBersih={isiHtmlBersih}
+        />
+      )}
     </DashboardTemplate>
   );
 }

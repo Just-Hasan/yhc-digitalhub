@@ -4,14 +4,16 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import {
   bolehBuatSurat,
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   getCurrentUser,
   isAdmin,
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
-import { Button } from "@/components/atoms";
-import { SuratGeneratorForm } from "@/components/organisms";
-import { DashboardTemplate } from "@/components/templates";
+import { Button } from "@/components/shared/atoms";
+import { SuratGeneratorForm } from "@/features/persuratan";
+import { DashboardTemplate } from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -61,6 +63,8 @@ async function BuatSuratContent({
       unitKerjaNama={unitKerja?.nama}
       isAdmin={isAdmin(user)}
       bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
         <div>

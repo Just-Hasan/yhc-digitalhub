@@ -4,20 +4,22 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import {
   bolehKelolaDokumen,
+  bolehKelolaInventaris,
+  bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   filterAksesDokumen,
   getCurrentUser,
   isAdmin,
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
-import { Button } from "@/components/atoms";
-import { DokumenManager } from "@/components/organisms";
+import { Button } from "@/components/shared/atoms";
+import { DokumenManager } from "@/features/dokumen";
 import type {
   DokumenItem,
   DokumenKaryawanOption,
   DokumenUnitOption,
 } from "@/lib/dokumen-utils";
-import { DashboardTemplate } from "@/components/templates";
+import { DashboardTemplate } from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -132,6 +134,8 @@ async function DokumenContent({
       unitKerjaNama={unitUser?.nama}
       isAdmin={admin}
       bisaLihatKerjaSama={bolehLihatKerjaSama(user)}
+      bisaLihatKaryawan={bolehLihatDirektoriKaryawan(user)}
+      bisaKelolaInventaris={bolehKelolaInventaris(user)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

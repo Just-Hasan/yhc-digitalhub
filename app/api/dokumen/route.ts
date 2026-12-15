@@ -21,6 +21,8 @@ const KATEGORI_VALID: KategoriDokumen[] = [
   "KONTRAK",
   "SOP",
   "MEMO_EKSTERNAL",
+  "PERENCANAAN_PELAPORAN",
+  "NOTULENSI_RAPAT",
   "LAINNYA",
 ];
 

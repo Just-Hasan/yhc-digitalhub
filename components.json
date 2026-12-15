@@ -11,9 +11,9 @@
     "prefix": ""
   },
   "aliases": {
-    "components": "@/components",
+    "components": "@/components/shared",
     "utils": "@/lib/utils",
-    "ui": "@/components/atoms",
+    "ui": "@/components/shared/atoms",
     "lib": "@/lib",
     "hooks": "@/hooks"
   },

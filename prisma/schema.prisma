@@ -34,6 +34,9 @@ model UnitKerja {
   suratTarget   SuratTargetUnit[]
   dokumenTarget DokumenTargetUnit[]
   kerjaSama     KerjaSama[]
+  profilUnit    ProfilUnitKerja?
+  knowledgeBase KnowledgeBaseDokumen[]
+  kbFolders     KnowledgeBaseFolder[]
 }
 
 // ---------- Autentikasi & Organisasi (Better Auth) ----------
@@ -60,21 +63,36 @@ model User {
   banExpires        DateTime?
   lampiranKerjaSama KerjaSamaLampiran[]
 
-  // Kolom struktur organisasi YHC & Google Drive
-  nrp            String?        @unique @db.VarChar(50)
-  unitKerjaId    Int?
-  jenjangJabatan JenjangJabatan @default(STAF)
-  namaJabatan    String?        @db.VarChar(150)
-  driveFolderId  String?        @db.VarChar(255)
+  // Kolom struktur organisasi YHC, kepegawaian, akses khusus & Google Drive
+  nrp                    String?        @unique @db.VarChar(50)
+  unitKerjaId            Int?
+  jenjangJabatan         JenjangJabatan @default(STAF)
+  namaJabatan            String?        @db.VarChar(150)
+  statusAktif            Boolean        @default(true)
+  tanggalMulaiKontrak    DateTime?      @db.Date
+  tanggalBerakhirKontrak DateTime?      @db.Date
+  fotoProfilDriveId      String?        @db.VarChar(255)
+  fotoProfilMimeType     String?        @db.VarChar(150)
+  isTimPartnership       Boolean        @default(false)
+  isHumanCapital         Boolean        @default(false)
+  driveFolderId          String?        @db.VarChar(255)
 
-  unitKerja         UnitKerja?               @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
-  sessions          Session[]
-  accounts          Account[]
-  suratDibuat       Surat[]
-  dokumenDimiliki   Dokumen[]                @relation("DokumenPemilik")
-  dokumenDiunggah   Dokumen[]                @relation("DokumenPengunggah")
-  kerjaSamaDibuat   KerjaSama[]
-  driveIntegrations GoogleDriveIntegration[]
+  unitKerja              UnitKerja?               @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
+  sessions               Session[]
+  accounts               Account[]
+  suratDibuat            Surat[]
+  suratMasukDiunggah     SuratMasuk[]
+  dokumenDimiliki        Dokumen[]                @relation("DokumenPemilik")
+  dokumenDiunggah        Dokumen[]                @relation("DokumenPengunggah")
+  kerjaSamaDibuat        KerjaSama[]
+  riwayatTahapKerjaSama  KerjaSamaRiwayatTahap[]
+  kegiatanKerjaSama      KerjaSamaKegiatan[]
+  kategoriKegiatanDibuat KategoriKegiatanKerjaSama[]
+  inventarisDibuat       InventarisAset[]
+  profilUnitDiperbarui   ProfilUnitKerja[]
+  knowledgeBaseDiunggah  KnowledgeBaseDokumen[]
+  kbFoldersDibuat        KnowledgeBaseFolder[]
+  driveIntegrations      GoogleDriveIntegration[]
 
   @@index([unitKerjaId])
   @@map("user")
@@ -171,8 +189,14 @@ enum VisibilitasSurat {
 
 enum TataLetakSurat {
   SURAT_RESMI
+  SURAT_TUGAS
   INTERNAL_MEMO
   BLANK_CANVAS
+}
+
+enum SumberArsipSurat {
+  DIGITAL
+  UPLOAD_EKSISTING
 }
 
 model Surat {
@@ -186,6 +210,7 @@ model Surat {
   penerbitId    Int
   perihalId     Int
   tataLetak     TataLetakSurat   @default(SURAT_RESMI)
+  sumberArsip   SumberArsipSurat @default(DIGITAL)
   perihalTeks   String?          @db.VarChar(255)
   isiHtml       String           @db.LongText
   status        StatusSurat      @default(DRAFT)
@@ -193,6 +218,9 @@ model Surat {
   unitKerjaId   Int?
   pembuatId     String?
   driveFileId   String?          @db.VarChar(255)
+  namaFileAsli  String?          @db.VarChar(255)
+  mimeType      String?          @db.VarChar(150)
+  ukuranByte    Int?
   driveSyncedAt DateTime?
   createdAt     DateTime         @default(now())
 
@@ -221,6 +249,33 @@ model SuratTargetUnit {
   @@map("surat_target_unit")
 }
 
+// ---------- Surat Masuk (Khusus Admin) ----------
+
+model SuratMasuk {
+  id              Int       @id @default(autoincrement())
+  judul           String    @db.VarChar(255)
+  nomorSuratAsal  String?   @db.VarChar(150)
+  pengirim        String?   @db.VarChar(200)
+  tanggalSurat    DateTime? @db.Date
+  tanggalDiterima DateTime  @db.Date
+  kategori        String?   @db.VarChar(100)
+  catatan         String?   @db.Text
+  namaFileAsli    String    @db.VarChar(255)
+  mimeType        String    @db.VarChar(150)
+  ukuranByte      Int
+  driveFileId     String    @unique @db.VarChar(255)
+  diunggahOlehId  String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  diunggahOleh User? @relation(fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+
+  @@index([tanggalDiterima])
+  @@index([kategori])
+  @@index([diunggahOlehId])
+  @@map("surat_masuk")
+}
+
 // ---------- Dokumen Karyawan & Unit (Google Drive Wrapper) ----------
 
 enum KategoriDokumen {
@@ -229,6 +284,8 @@ enum KategoriDokumen {
   KONTRAK
   SOP
   MEMO_EKSTERNAL
+  PERENCANAAN_PELAPORAN
+  NOTULENSI_RAPAT
   LAINNYA
 }
 
@@ -298,15 +355,27 @@ enum StatusKerjaSama {
   BATAL
 }
 
+enum JenisPerjanjian {
+  MOU
+  PKS
+  MOU_PKS
+  LAINNYA
+}
+
 model KerjaSama {
-  id                    Int             @id @default(autoincrement())
-  namaMitra             String          @db.VarChar(200)
-  jenisMitra            JenisMitra      @default(PERUSAHAAN)
-  bidangKerjaSama       String          @db.VarChar(255)
-  status                StatusKerjaSama @default(PENJAJAKAN)
+  id                    Int              @id @default(autoincrement())
+  namaMitra             String           @db.VarChar(200)
+  jenisMitra            JenisMitra       @default(PERUSAHAAN)
+  jenisPerjanjian       JenisPerjanjian?
+  bidangKerjaSama       String           @db.VarChar(255)
+  status                StatusKerjaSama  @default(PENJAJAKAN)
+  alasanBatal           String?          @db.Text
+  tahunKerjaSama        Int?
   tanggalKontakTerakhir DateTime        @db.Date
   tanggalMulai          DateTime?       @db.Date
   tanggalBerakhir       DateTime?       @db.Date
+  tanggalMasukTahap     DateTime        @default(now())
+  checklistTahap        Json?
   namaPicUnit           String          @db.VarChar(150)
   kontakPicUnit         String?         @db.VarChar(100)
   kontakMitra           String?         @db.VarChar(200)
@@ -319,15 +388,74 @@ model KerjaSama {
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
 
-  unitKerja  UnitKerja           @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
-  dibuatOleh User?               @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
-  lampiran   KerjaSamaLampiran[]
+  unitKerja    UnitKerja               @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+  dibuatOleh   User?                   @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  lampiran     KerjaSamaLampiran[]
+  riwayatTahap KerjaSamaRiwayatTahap[]
+  kegiatan     KerjaSamaKegiatan[]
 
   @@index([namaMitra])
   @@index([unitKerjaId])
   @@index([status])
+  @@index([tahunKerjaSama])
   @@index([dibuatOlehId])
   @@map("kerja_sama")
+}
+
+model KerjaSamaRiwayatTahap {
+  id                  Int              @id @default(autoincrement())
+  kerjaSamaId         Int
+  dariTahap           StatusKerjaSama?
+  keTahap             StatusKerjaSama
+  tanggalMulaiTahap   DateTime
+  tanggalSelesaiTahap DateTime?
+  durasiHari          Int?
+  catatan             String?          @db.Text
+  diubahOlehId        String?
+  createdAt           DateTime         @default(now())
+
+  kerjaSama  KerjaSama @relation(fields: [kerjaSamaId], references: [id], onDelete: Cascade)
+  diubahOleh User?     @relation(fields: [diubahOlehId], references: [id], onDelete: SetNull)
+
+  @@index([kerjaSamaId, createdAt])
+  @@index([diubahOlehId])
+  @@map("kerja_sama_riwayat_tahap")
+}
+
+model KategoriKegiatanKerjaSama {
+  id           Int             @id @default(autoincrement())
+  tahap        StatusKerjaSama
+  nama         String          @db.VarChar(150)
+  isStandar    Boolean         @default(false)
+  dibuatOlehId String?
+  createdAt    DateTime        @default(now())
+
+  dibuatOleh User? @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+
+  @@unique([tahap, nama])
+  @@index([tahap])
+  @@index([dibuatOlehId])
+  @@map("kategori_kegiatan_kerja_sama")
+}
+
+model KerjaSamaKegiatan {
+  id               Int             @id @default(autoincrement())
+  kerjaSamaId      Int
+  tahap            StatusKerjaSama
+  kategoriNama     String          @db.VarChar(150)
+  isKategoriKustom Boolean         @default(false)
+  judul            String          @db.VarChar(200)
+  tanggalKegiatan  DateTime        @db.Date
+  catatan          String?         @db.Text
+  dibuatOlehId     String?
+  createdAt        DateTime        @default(now())
+
+  kerjaSama  KerjaSama @relation(fields: [kerjaSamaId], references: [id], onDelete: Cascade)
+  dibuatOleh User?     @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+
+  @@index([kerjaSamaId, tahap])
+  @@index([dibuatOlehId])
+  @@map("kerja_sama_kegiatan")
 }
 
 model KerjaSamaLampiran {
@@ -339,6 +467,7 @@ model KerjaSamaLampiran {
   mimeType       String          @db.VarChar(150)
   ukuranByte     Int
   driveFileId    String          @unique @db.VarChar(255)
+  kontenTeks     String?         @db.LongText
   diunggahOlehId String?
   createdAt      DateTime        @default(now())
 
@@ -348,6 +477,156 @@ model KerjaSamaLampiran {
   @@index([kerjaSamaId, tahap])
   @@index([diunggahOlehId])
   @@map("kerja_sama_lampiran")
+}
+
+// ---------- Inventaris & Aset Sekretariat (Khusus Human Capital) ----------
+
+enum KategoriInventaris {
+  KENDARAAN
+  ELEKTRONIK_IT
+  FURNITUR
+  OPERASIONAL_ACARA
+  PROPERTI_FASILITAS
+  LAINNYA
+}
+
+enum KondisiInventaris {
+  BAIK
+  RUSAK_RINGAN
+  RUSAK_BERAT
+  DALAM_PERBAIKAN
+  DIHAPUSBUKUKAN
+}
+
+model InventarisAset {
+  id               Int                @id @default(autoincrement())
+  kodeAset         String             @unique @db.VarChar(50)
+  nama             String             @db.VarChar(200)
+  kategori         KategoriInventaris @default(LAINNYA)
+  merkSpesifikasi  String?            @db.VarChar(255)
+  jumlah           Int                @default(1)
+  satuan           String             @default("Unit") @db.VarChar(50)
+  tahunPerolehan   Int?
+  nilaiPerolehan   Decimal?           @db.Decimal(15, 2)
+  kondisi          KondisiInventaris  @default(BAIK)
+  lokasi           String?            @db.VarChar(150)
+  nomorPolisi      String?            @db.VarChar(30)
+  tanggalPajakStnk DateTime?          @db.Date
+  picNama          String?            @db.VarChar(150)
+  catatan          String?            @db.Text
+  fotoDriveId      String?            @db.VarChar(255)
+  fotoMimeType     String?            @db.VarChar(150)
+  dibuatOlehId     String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  dibuatOleh User? @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+
+  @@index([kategori])
+  @@index([kondisi])
+  @@index([dibuatOlehId])
+  @@map("inventaris_aset")
+}
+
+// ---------- Company Profile per Unit Kerja ----------
+
+model ProfilUnitKerja {
+  id                 Int      @id @default(autoincrement())
+  unitKerjaId        Int      @unique
+  deskripsiRingkas   String   @db.Text
+  visi               String?  @db.Text
+  misi               String?  @db.Text
+  logoDriveId        String?  @db.VarChar(255)
+  logoMimeType       String?  @db.VarChar(150)
+  emailKontak        String?  @db.VarChar(150)
+  teleponKontak      String?  @db.VarChar(100)
+  whatsappKontak     String?  @db.VarChar(100)
+  alamatKontak       String?  @db.Text
+  websiteKontak      String?  @db.VarChar(255)
+  mediaSosial        String?  @db.VarChar(255)
+  strukturOrgDriveId String?  @db.VarChar(255)
+  strukturOrgMime    String?  @db.VarChar(150)
+  strukturOrgNama    String?  @db.VarChar(255)
+  dokumenPdfDriveId  String?  @db.VarChar(255)
+  dokumenPdfNama     String?  @db.VarChar(255)
+  diperbaruiOlehId   String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  unitKerja      UnitKerja         @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+  diperbaruiOleh User?             @relation(fields: [diperbaruiOlehId], references: [id], onDelete: SetNull)
+  galeri         GaleriUnitKerja[]
+
+  @@index([diperbaruiOlehId])
+  @@map("profil_unit_kerja")
+}
+
+model GaleriUnitKerja {
+  id           Int      @id @default(autoincrement())
+  profilUnitId Int
+  judul        String?  @db.VarChar(200)
+  keterangan   String?  @db.Text
+  driveFileId  String   @unique @db.VarChar(255)
+  mimeType     String   @db.VarChar(150)
+  urutan       Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  profilUnit ProfilUnitKerja @relation(fields: [profilUnitId], references: [id], onDelete: Cascade)
+
+  @@index([profilUnitId, urutan])
+  @@map("galeri_unit_kerja")
+}
+
+// ---------- Knowledge Base Lintas Unit (Terbuka untuk Seluruh Karyawan) ----------
+
+model KnowledgeBaseFolder {
+  id            Int      @id @default(autoincrement())
+  nama          String   @db.VarChar(150)
+  unitKerjaId   Int
+  parentId      Int?
+  driveFolderId String   @unique @db.VarChar(255)
+  dibuatOlehId  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  unitKerja  UnitKerja              @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+  parent     KnowledgeBaseFolder?   @relation("KnowledgeBaseSubFolder", fields: [parentId], references: [id], onDelete: Cascade)
+  children   KnowledgeBaseFolder[]  @relation("KnowledgeBaseSubFolder")
+  dibuatOleh User?                  @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  dokumen    KnowledgeBaseDokumen[]
+
+  @@index([unitKerjaId, parentId])
+  @@index([parentId])
+  @@index([dibuatOlehId])
+  @@map("knowledge_base_folder")
+}
+
+model KnowledgeBaseDokumen {
+  id                   Int      @id @default(autoincrement())
+  judul                String   @db.VarChar(255)
+  deskripsi            String?  @db.Text
+  kategori             String?  @db.VarChar(100)
+  namaFileAsli         String   @db.VarChar(255)
+  mimeType             String   @db.VarChar(150)
+  ukuranByte           Int
+  driveFileId          String   @unique @db.VarChar(255)
+  kontenTeks           String?  @db.LongText
+  pratinjauHalamanSatu String?  @db.Text
+  unitKerjaId          Int
+  folderId             Int?
+  diunggahOlehId       String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  unitKerja    UnitKerja            @relation(fields: [unitKerjaId], references: [id], onDelete: Cascade)
+  folder       KnowledgeBaseFolder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  diunggahOleh User?                @relation(fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+
+  @@index([unitKerjaId])
+  @@index([folderId])
+  @@index([diunggahOlehId])
+  @@index([createdAt])
+  @@map("knowledge_base_dokumen")
 }
 
 // ---------- Integrasi OAuth2 Google Drive ----------

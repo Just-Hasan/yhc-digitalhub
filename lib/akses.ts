@@ -200,13 +200,15 @@ type DokumenUntukAkses = Pick<Dokumen, "visibilitas" | "pemilikUserId"> & {
 
 /**
  * Pemeriksa akses baca/unduh dokumen.
- * Khusus PERSONAL_KARYAWAN (misal SPK/Kontrak): hanya bisa dilihat pemiliknya sendiri dan Admin.
+ * Khusus PERSONAL_KARYAWAN (misal SPK/Kontrak): dapat dilihat pemiliknya sendiri,
+ * Admin, Eksekutif, dan Kepala Unit tempat karyawan tersebut bernaung.
  */
 export function bolehLihatDokumen(
   user: AuthUser,
   dokumen: {
     visibilitas: VisibilitasDokumen;
     pemilikUserId: string | null;
+    pemilikUnitKerjaId?: number | null;
     diunggahOlehId: string | null;
     targetUnits: Array<{ unitKerjaId: number }>;
   },
@@ -218,7 +220,17 @@ export function bolehLihatDokumen(
     case "SEMUA_KARYAWAN":
       return true;
     case "PERSONAL_KARYAWAN":
-      return dokumen.pemilikUserId === user.id;
+      if (dokumen.pemilikUserId === user.id) return true;
+      if (user.jenjangJabatan === "EKSEKUTIF") return true;
+      if (
+        user.jenjangJabatan === "KEPALA_UNIT" &&
+        user.unitKerjaId != null &&
+        dokumen.pemilikUnitKerjaId != null &&
+        user.unitKerjaId === dokumen.pemilikUnitKerjaId
+      ) {
+        return true;
+      }
+      return false;
     case "UNIT_KERJA":
       return (
         user.unitKerjaId != null &&
@@ -255,6 +267,16 @@ export function filterAksesDokumen(user: AuthUser): Prisma.DokumenWhereInput {
   }
 
   if (
+    user.jenjangJabatan === "KEPALA_UNIT" &&
+    user.unitKerjaId != null
+  ) {
+    kondisi.push({
+      visibilitas: "PERSONAL_KARYAWAN",
+      pemilik: { unitKerjaId: user.unitKerjaId },
+    });
+  }
+
+  if (
     user.jenjangJabatan === "KEPALA_UNIT" ||
     user.jenjangJabatan === "EKSEKUTIF"
   ) {
@@ -263,47 +285,176 @@ export function filterAksesDokumen(user: AuthUser): Prisma.DokumenWhereInput {
 
   if (user.jenjangJabatan === "EKSEKUTIF") {
     kondisi.push({ visibilitas: "EKSEKUTIF" });
+    kondisi.push({ visibilitas: "PERSONAL_KARYAWAN" });
   }
 
   return { OR: kondisi };
 }
+
 // ============================================================================
-// OTORISASI KERJA SAMA (ANTI-OVERLAPPING)
+// OTORISASI SURAT MASUK
 // ============================================================================
 
 /**
- * Hanya Ketua Unit, Eksekutif, dan Admin yang boleh melihat direktori kerja sama lintas unit.
+ * Untuk saat ini halaman Surat Masuk (lihat & upload) khusus Admin.
+ */
+export function bolehKelolaSuratMasuk(
+  user: Pick<AuthUser, "role"> | null | undefined,
+): boolean {
+  return isAdmin(user);
+}
+
+// ============================================================================
+// OTORISASI KERJA SAMA (ANTI-OVERLAPPING & TIM PARTNERSHIP)
+// ============================================================================
+
+/**
+ * Ketua Unit, Tim Partnership, Eksekutif, dan Admin boleh melihat direktori kerja sama lintas unit.
  */
 export function bolehLihatKerjaSama(
-  user: Pick<AuthUser, "jenjangJabatan" | "role"> | null | undefined,
+  user:
+    | Pick<AuthUser, "jenjangJabatan" | "role" | "isTimPartnership">
+    | null
+    | undefined,
 ): boolean {
   if (!user) return false;
   if (isAdmin(user)) return true;
+  if (user.isTimPartnership) return true;
   const jenjang = user.jenjangJabatan as JenjangJabatan;
   return jenjang === "KEPALA_UNIT" || jenjang === "EKSEKUTIF";
 }
 
 /**
- * Hanya Ketua Unit (yang terhubung ke sebuah Unit Kerja) yang boleh menambah data kerja sama.
+ * Ketua Unit atau Tim Partnership yang terhubung ke sebuah Unit Kerja boleh menambah data kerja sama unitnya.
  */
 export function bolehBuatKerjaSama(
-  user: Pick<AuthUser, "jenjangJabatan" | "unitKerjaId"> | null | undefined,
+  user:
+    | Pick<AuthUser, "jenjangJabatan" | "unitKerjaId" | "isTimPartnership">
+    | null
+    | undefined,
 ): boolean {
-  if (!user) return false;
-  return (
-    (user.jenjangJabatan as JenjangJabatan) === "KEPALA_UNIT" &&
-    user.unitKerjaId != null
-  );
+  if (!user || user.unitKerjaId == null) return false;
+  if (user.isTimPartnership) return true;
+  return (user.jenjangJabatan as JenjangJabatan) === "KEPALA_UNIT";
 }
 
 /**
- * Hanya Ketua Unit dari unit kerja yang bersangkutan (mendukung lebih dari 1 Ketua Unit per unit)
- * yang boleh mengubah atau menghapus entri kerja sama milik unitnya.
+ * Ketua Unit atau Tim Partnership dari unit kerja yang bersangkutan boleh mengubah / menghapus
+ * entri kerja sama dan lampiran milik unit kerjanya.
  */
 export function bolehUbahKerjaSama(
-  user: Pick<AuthUser, "jenjangJabatan" | "unitKerjaId"> | null | undefined,
+  user:
+    | Pick<AuthUser, "jenjangJabatan" | "unitKerjaId" | "isTimPartnership">
+    | null
+    | undefined,
   kerjaSama: Pick<KerjaSama, "unitKerjaId">,
 ): boolean {
   if (!bolehBuatKerjaSama(user)) return false;
   return user!.unitKerjaId === kerjaSama.unitKerjaId;
+}
+
+// ============================================================================
+// OTORISASI DIREKTORI PERSONEL KARYAWAN
+// ============================================================================
+
+export function isHumanCapital(
+  user: Pick<AuthUser, "isHumanCapital"> | null | undefined,
+): boolean {
+  return Boolean(user?.isHumanCapital);
+}
+
+/**
+ * Direktori personel karyawan secara default dapat diakses oleh Eksekutif,
+ * Kepala Unit (untuk unitnya sendiri), Human Capital, dan Admin.
+ */
+export function bolehLihatDirektoriKaryawan(
+  user:
+    | Pick<
+        AuthUser,
+        "role" | "jenjangJabatan" | "unitKerjaId" | "isHumanCapital"
+      >
+    | null
+    | undefined,
+): boolean {
+  if (!user) return false;
+  if (isAdmin(user) || isHumanCapital(user)) return true;
+  const jenjang = user.jenjangJabatan as JenjangJabatan;
+  if (jenjang === "EKSEKUTIF") return true;
+  return jenjang === "KEPALA_UNIT" && user.unitKerjaId != null;
+}
+
+export function filterAksesKaryawan(
+  user: Pick<
+    AuthUser,
+    "id" | "role" | "jenjangJabatan" | "unitKerjaId" | "isHumanCapital"
+  >,
+): Prisma.UserWhereInput {
+  if (
+    isAdmin(user) ||
+    isHumanCapital(user) ||
+    (user.jenjangJabatan as JenjangJabatan) === "EKSEKUTIF"
+  ) {
+    return {};
+  }
+  if (
+    (user.jenjangJabatan as JenjangJabatan) === "KEPALA_UNIT" &&
+    user.unitKerjaId != null
+  ) {
+    return { unitKerjaId: user.unitKerjaId };
+  }
+  return { id: user.id };
+}
+
+export function bolehLihatPersonelKaryawan(
+  user:
+    | Pick<
+        AuthUser,
+        "id" | "role" | "jenjangJabatan" | "unitKerjaId" | "isHumanCapital"
+      >
+    | null
+    | undefined,
+  target: { id: string; unitKerjaId: number | null },
+): boolean {
+  if (!user) return false;
+  if (user.id === target.id) return true;
+  if (isAdmin(user) || isHumanCapital(user)) return true;
+  const jenjang = user.jenjangJabatan as JenjangJabatan;
+  if (jenjang === "EKSEKUTIF") return true;
+  return (
+    jenjang === "KEPALA_UNIT" &&
+    user.unitKerjaId != null &&
+    target.unitKerjaId != null &&
+    user.unitKerjaId === target.unitKerjaId
+  );
+}
+
+// ============================================================================
+// OTORISASI INVENTARIS & ASET SEKRETARIAT (KHUSUS HUMAN CAPITAL + ADMIN)
+// ============================================================================
+
+export function bolehKelolaInventaris(
+  user: Pick<AuthUser, "role" | "isHumanCapital"> | null | undefined,
+): boolean {
+  if (!user) return false;
+  return isAdmin(user) || isHumanCapital(user);
+}
+
+// ============================================================================
+// OTORISASI COMPANY PROFILE UNIT KERJA
+// ============================================================================
+
+export function bolehUbahProfilUnit(
+  user:
+    | Pick<AuthUser, "role" | "jenjangJabatan" | "unitKerjaId">
+    | null
+    | undefined,
+  unitKerjaId: number,
+): boolean {
+  if (!user) return false;
+  if (isAdmin(user)) return true;
+  return (
+    (user.jenjangJabatan as JenjangJabatan) === "KEPALA_UNIT" &&
+    user.unitKerjaId != null &&
+    user.unitKerjaId === unitKerjaId
+  );
 }

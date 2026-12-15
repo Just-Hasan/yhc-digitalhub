@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { LoginFormCard, LoginHeroPanel } from "@/components/organisms";
-import { AuthSplitTemplate } from "@/components/templates";
+import { LoginFormCard, LoginHeroPanel } from "@/features/auth";
+import { AuthSplitTemplate } from "@/features/auth";
 
 export default function LoginPage() {
   return (

@@ -121,20 +121,19 @@ Contoh: `102/HC/SKUM-PMH/XI/2026`, dan untuk backdate: `101A/HC/SKUM-PMH/III/202
 - Bulan romawi dan tahun diambil otomatis dari **tanggal surat**, bukan dipilih pengguna.
 - Pengguna hanya memilih penerbit dan perihal.
 
-### Kebijakan reset (sementara)
+### Kebijakan reset (terkonfirmasi)
 
-Nomor urut **direset setiap bulan dan satu urutan untuk semua surat** (tidak dipisah per penerbit atau perihal). Ini bisa berubah, jadi:
+Nomor urut **direset setiap tahun (mulai `001` tiap pergantian tahun) dan satu urutan untuk semua surat** (tidak dipisah per penerbit atau perihal), dengan padding minimal 3 digit (`001`, `015`, `412`, `1000`).
 
-- Kebijakan ditentukan **hanya** oleh fungsi `buatScope` di `lib/nomor-surat.ts`, yang menghasilkan teks `scope` (contoh `2026-11`).
-- Mengganti kebijakan cukup mengubah `buatScope`. Contoh scope lain: `2026` (per tahun), `2026-11:SKUM` (per bulan per penerbit).
-- Jangan menyebar logika scope ke tempat lain.
+- Kebijakan ditentukan oleh fungsi `buatScope` di `lib/nomor-surat.ts`, yang menghasilkan teks `scope` berformat `YYYY` (contoh `2026`).
+- Format validasi counter awal di `lib/atur-counter.ts` mengikuti `YYYY`.
 
 ### Cara kerja `ambilNomor` (`lib/nomor-surat.ts`)
 
 - Wajib dipanggil **di dalam `prisma.$transaction` yang sama** dengan pembuatan record `Surat`, supaya nomor tidak terpakai sia-sia jika pembuatan gagal.
 - Mengunci baris counter dengan `SELECT ... FOR UPDATE`, sehingga dua pengguna yang generate bersamaan tidak mendapat nomor yang sama. Baris periode baru dibuat dengan `INSERT IGNORE`.
-- Surat biasa: tanggal surat harus di **bulan berjalan**. `lastNumber` naik 1.
-- Surat **backdate**: tanggal surat harus di **bulan yang sudah lewat**. Nomor memakai `lastNumber` terakhir periode itu, ditambah **huruf** (`A`, `B`, ..., `Z`, `AA`, `AB`, ...) dari `lastSuffix`. Contoh: Maret berakhir di 101, backdate pertama menjadi `101A`, kedua `101B`.
+- Surat biasa: tanggal surat harus di **tahun berjalan**. `lastNumber` naik 1.
+- Surat **backdate**: tanggal surat harus di **tahun yang sudah lewat**. Nomor memakai `lastNumber` terakhir tahun itu, ditambah **huruf** (`A`, `B`, ..., `Z`, `AA`, `AB`, ...) dari `lastSuffix`. Contoh: tahun 2025 berakhir di `412`, backdate pertama menjadi `412A`, kedua `412B`.
 - Backdate ke periode yang counter-nya belum ada atau bernilai 0 **ditolak** dengan pesan jelas. Jangan menebak angka.
 - Pengurutan daftar surat: berdasarkan `nomorUrut`, lalu panjang `suffix`, lalu `suffix` (supaya `Z` muncul sebelum `AA`).
 - Tanggal pembuatan sebenarnya tetap tersimpan di `createdAt`.
