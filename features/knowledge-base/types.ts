@@ -1,6 +1,7 @@
 export interface KnowledgeBaseFolderItem {
   id: number;
   nama: string;
+  warna: string | null;
   unitKerjaId: number;
   unitKerjaKode: string;
   unitKerjaNama: string;
@@ -8,6 +9,24 @@ export interface KnowledgeBaseFolderItem {
   dibuatOlehId: string | null;
   dibuatOlehNama: string | null;
   createdAtIso: string;
+}
+
+export const DEFAULT_WARNA_FOLDER = "#d97706";
+
+export const WARNA_FOLDER_PRESET: Array<{ nama: string; hex: string }> = [
+  { nama: "Kuning Klasik", hex: "#d97706" },
+  { nama: "Biru Hasnur", hex: "#1d4ed8" },
+  { nama: "Hijau Emerald", hex: "#059669" },
+  { nama: "Ungu Violet", hex: "#7c3aed" },
+  { nama: "Merah Rose", hex: "#e11d48" },
+  { nama: "Teal", hex: "#0891b2" },
+  { nama: "Oranye", hex: "#ea580c" },
+  { nama: "Abu-abu Slate", hex: "#475569" },
+];
+
+export function getWarnaFolder(warna?: string | null): string {
+  if (warna && /^#[0-9a-fA-F]{6}$/.test(warna)) return warna;
+  return DEFAULT_WARNA_FOLDER;
 }
 
 export interface KnowledgeBaseItem {

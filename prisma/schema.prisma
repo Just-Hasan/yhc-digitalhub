@@ -582,6 +582,7 @@ model GaleriUnitKerja {
 model KnowledgeBaseFolder {
   id            Int      @id @default(autoincrement())
   nama          String   @db.VarChar(150)
+  warna         String?  @db.VarChar(20)
   unitKerjaId   Int
   parentId      Int?
   driveFolderId String   @unique @db.VarChar(255)

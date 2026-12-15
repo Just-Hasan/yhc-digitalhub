@@ -55,6 +55,7 @@ async function KnowledgeBaseContent() {
   const folders: KnowledgeBaseFolderItem[] = folderRows.map((f) => ({
     id: f.id,
     nama: f.nama,
+    warna: f.warna,
     unitKerjaId: f.unitKerjaId,
     unitKerjaKode: f.unitKerja.kode,
     unitKerjaNama: f.unitKerja.nama,

@@ -3,13 +3,18 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, isAdmin } from "@/lib/akses";
 import {
   deleteDriveFile,
+  ensureKnowledgeBaseUnitFolder,
   getValidDriveAccess,
   klasifikasiErrorUploadDrive,
+  moveDriveFile,
   renameDriveFile,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
 
-function bolehKelolaFolder(
+const MAX_DEPTH = 5;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function bolehHapusFolder(
   user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
   folder: { unitKerjaId: number; dibuatOlehId: string | null },
 ): boolean {
@@ -20,6 +25,47 @@ function bolehKelolaFolder(
     user.unitKerjaId != null &&
     user.unitKerjaId === folder.unitKerjaId
   );
+}
+
+function bolehOrganisirFolder(
+  user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
+  folder: { unitKerjaId: number; dibuatOlehId: string | null },
+): boolean {
+  if (bolehHapusFolder(user, folder)) return true;
+  return user.unitKerjaId != null && user.unitKerjaId === folder.unitKerjaId;
+}
+
+function hitungKedalamanDariMap(
+  folderId: number | null,
+  parentMap: Map<number, number | null>,
+): number {
+  let depth = 0;
+  let cursor = folderId;
+  const visited = new Set<number>();
+  while (cursor != null && depth <= MAX_DEPTH + 2) {
+    if (visited.has(cursor)) break;
+    visited.add(cursor);
+    depth++;
+    cursor = parentMap.get(cursor) ?? null;
+  }
+  return depth;
+}
+
+function hitungTinggiSubtree(
+  rootId: number,
+  childrenMap: Map<number, number[]>,
+  visited = new Set<number>(),
+): number {
+  if (visited.has(rootId)) return 0;
+  visited.add(rootId);
+  const children = childrenMap.get(rootId) ?? [];
+  if (children.length === 0) return 0;
+  let maxH = 0;
+  for (const childId of children) {
+    const h = 1 + hitungTinggiSubtree(childId, childrenMap, visited);
+    if (h > maxH) maxH = h;
+  }
+  return maxH;
 }
 
 export async function PATCH(
@@ -39,11 +85,38 @@ export async function PATCH(
 
   const folder = await prisma.knowledgeBaseFolder.findUnique({
     where: { id: folderId },
+    include: {
+      unitKerja: { select: { id: true, kode: true, nama: true } },
+      parent: { select: { id: true, driveFolderId: true } },
+    },
   });
   if (!folder) {
     return NextResponse.json({ error: "Folder tidak ditemukan." }, { status: 404 });
   }
-  if (!bolehKelolaFolder(user, folder)) {
+
+  let body: {
+    nama?: string;
+    warna?: string | null;
+    parentId?: number | null;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: "Format permintaan tidak valid." }, { status: 400 });
+  }
+
+  const inginUbahNama = body.nama !== undefined;
+  const inginUbahWarna = body.warna !== undefined;
+  const inginPindah = body.parentId !== undefined;
+
+  if (!inginUbahNama && !inginUbahWarna && !inginPindah) {
+    return NextResponse.json(
+      { error: "Tidak ada perubahan yang dikirim." },
+      { status: 400 },
+    );
+  }
+
+  if (inginUbahNama && !bolehHapusFolder(user, folder)) {
     return NextResponse.json(
       {
         error:
@@ -53,53 +126,183 @@ export async function PATCH(
     );
   }
 
-  let body: { nama?: string };
-  try {
-    body = (await request.json()) as { nama?: string };
-  } catch {
-    return NextResponse.json({ error: "Format permintaan tidak valid." }, { status: 400 });
-  }
-
-  const namaBaru = String(body.nama ?? "")
-    .replace(/[/\\:*?"<>|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 150);
-
-  if (!namaBaru) {
-    return NextResponse.json({ error: "Nama folder wajib diisi." }, { status: 400 });
-  }
-
-  const siblings = await prisma.knowledgeBaseFolder.findMany({
-    where: {
-      unitKerjaId: folder.unitKerjaId,
-      parentId: folder.parentId,
-      NOT: { id: folder.id },
-    },
-    select: { nama: true },
-  });
-  if (siblings.some((s) => s.nama.toLowerCase() === namaBaru.toLowerCase())) {
+  if ((inginUbahWarna || inginPindah) && !bolehOrganisirFolder(user, folder)) {
     return NextResponse.json(
-      { error: `Folder "${namaBaru}" sudah ada di lokasi ini.` },
-      { status: 409 },
+      {
+        error:
+          "Hanya anggota unit kerja terkait atau Admin yang dapat mengubah warna atau memindahkan folder ini.",
+      },
+      { status: 403 },
     );
   }
 
-  try {
-    const drive = await getValidDriveAccess();
-    await renameDriveFile({
-      accessToken: drive.accessToken,
-      driveFileId: folder.driveFolderId,
-      newName: namaBaru,
+  let nextNama = folder.nama;
+  if (inginUbahNama) {
+    const cleaned = String(body.nama ?? "")
+      .replace(/[/\\:*?"<>|]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 150);
+    if (!cleaned) {
+      return NextResponse.json({ error: "Nama folder wajib diisi." }, { status: 400 });
+    }
+    nextNama = cleaned;
+  }
+
+  let nextWarna = folder.warna;
+  if (inginUbahWarna) {
+    if (body.warna === null || body.warna === "") {
+      nextWarna = null;
+    } else if (typeof body.warna === "string" && HEX_COLOR_RE.test(body.warna.trim())) {
+      nextWarna = body.warna.trim();
+    } else {
+      return NextResponse.json(
+        { error: "Format warna folder tidak valid (harus hex #rrggbb)." },
+        { status: 400 },
+      );
+    }
+  }
+
+  let nextParentId = folder.parentId;
+  let targetParentDriveId: string | null = null;
+  if (inginPindah) {
+    nextParentId =
+      body.parentId != null &&
+      Number.isInteger(Number(body.parentId)) &&
+      Number(body.parentId) > 0
+        ? Number(body.parentId)
+        : null;
+
+    if (nextParentId === folder.id) {
+      return NextResponse.json(
+        { error: "Folder tidak dapat dipindahkan ke dalam dirinya sendiri." },
+        { status: 400 },
+      );
+    }
+
+    const unitFolders = await prisma.knowledgeBaseFolder.findMany({
+      where: { unitKerjaId: folder.unitKerjaId },
+      select: { id: true, parentId: true, driveFolderId: true },
     });
+
+    const parentMap = new Map<number, number | null>();
+    const childrenMap = new Map<number, number[]>();
+    const driveMap = new Map<number, string>();
+    for (const f of unitFolders) {
+      parentMap.set(f.id, f.parentId);
+      driveMap.set(f.id, f.driveFolderId);
+      if (f.parentId != null) {
+        const list = childrenMap.get(f.parentId) ?? [];
+        list.push(f.id);
+        childrenMap.set(f.parentId, list);
+      }
+    }
+
+    if (nextParentId != null) {
+      if (!driveMap.has(nextParentId)) {
+        return NextResponse.json(
+          { error: "Folder tujuan tidak ditemukan pada unit kerja yang sama." },
+          { status: 404 },
+        );
+      }
+      // Cegah referensi melingkar (memindahkan folder ke dalam turunannya sendiri)
+      let cursor: number | null = nextParentId;
+      const visited = new Set<number>();
+      while (cursor != null) {
+        if (cursor === folder.id) {
+          return NextResponse.json(
+            { error: "Folder tidak dapat dipindahkan ke dalam subfoldernya sendiri." },
+            { status: 400 },
+          );
+        }
+        if (visited.has(cursor)) break;
+        visited.add(cursor);
+        cursor = parentMap.get(cursor) ?? null;
+      }
+
+      const depthTarget = hitungKedalamanDariMap(nextParentId, parentMap);
+      const subtreeH = hitungTinggiSubtree(folder.id, childrenMap);
+      if (depthTarget + 1 + subtreeH > MAX_DEPTH) {
+        return NextResponse.json(
+          {
+            error: `Pemindahan melebihi batas kedalaman subfolder maksimal ${MAX_DEPTH} tingkat.`,
+          },
+          { status: 400 },
+        );
+      }
+      targetParentDriveId = driveMap.get(nextParentId) ?? null;
+    }
+  }
+
+  // Cek duplikasi nama di folder tujuan jika nama atau induk berubah
+  if (inginUbahNama || (inginPindah && nextParentId !== folder.parentId)) {
+    const siblings = await prisma.knowledgeBaseFolder.findMany({
+      where: {
+        unitKerjaId: folder.unitKerjaId,
+        parentId: nextParentId,
+        NOT: { id: folder.id },
+      },
+      select: { nama: true },
+    });
+    if (siblings.some((s) => s.nama.toLowerCase() === nextNama.toLowerCase())) {
+      return NextResponse.json(
+        { error: `Folder "${nextNama}" sudah ada di lokasi tujuan.` },
+        { status: 409 },
+      );
+    }
+  }
+
+  try {
+    const perluSyncDrive =
+      (inginUbahNama && nextNama !== folder.nama) ||
+      (inginPindah && nextParentId !== folder.parentId);
+
+    if (perluSyncDrive) {
+      const drive = await getValidDriveAccess();
+
+      if (inginUbahNama && nextNama !== folder.nama) {
+        await renameDriveFile({
+          accessToken: drive.accessToken,
+          driveFileId: folder.driveFolderId,
+          newName: nextNama,
+        });
+      }
+
+      if (inginPindah && nextParentId !== folder.parentId) {
+        const unitRootDriveId = await ensureKnowledgeBaseUnitFolder({
+          accessToken: drive.accessToken,
+          cachedRootFolderId: drive.rootFolderId,
+          unitKode: folder.unitKerja.kode,
+          unitNama: folder.unitKerja.nama,
+        });
+        const prevDriveParentId = folder.parent?.driveFolderId ?? unitRootDriveId;
+        const newDriveParentId = targetParentDriveId ?? unitRootDriveId;
+        if (prevDriveParentId !== newDriveParentId) {
+          await moveDriveFile({
+            accessToken: drive.accessToken,
+            driveFileId: folder.driveFolderId,
+            newParentFolderId: newDriveParentId,
+          });
+        }
+      }
+    }
 
     await prisma.knowledgeBaseFolder.update({
       where: { id: folder.id },
-      data: { nama: namaBaru },
+      data: {
+        nama: nextNama,
+        warna: nextWarna,
+        parentId: nextParentId,
+      },
     });
 
     revalidatePath("/knowledge-base");
-    return NextResponse.json({ ok: true, nama: namaBaru });
+    return NextResponse.json({
+      ok: true,
+      nama: nextNama,
+      warna: nextWarna,
+      parentId: nextParentId,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: klasifikasiErrorUploadDrive(err) },
@@ -129,7 +332,7 @@ export async function DELETE(
   if (!folder) {
     return NextResponse.json({ error: "Folder tidak ditemukan." }, { status: 404 });
   }
-  if (!bolehKelolaFolder(user, folder)) {
+  if (!bolehHapusFolder(user, folder)) {
     return NextResponse.json(
       {
         error:
@@ -140,11 +343,9 @@ export async function DELETE(
   }
 
   try {
-    // 1. Hapus folder di Google Drive (otomatis menghapus seluruh subfolder & file di dalamnya)
     const drive = await getValidDriveAccess();
     await deleteDriveFile(drive.accessToken, folder.driveFolderId);
 
-    // 2. Hapus folder di DB (onDelete: Cascade otomatis menghapus seluruh subfolder & dokumen di dalamnya)
     await prisma.knowledgeBaseFolder.delete({ where: { id: folder.id } });
 
     revalidatePath("/knowledge-base");

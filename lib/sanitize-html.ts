@@ -40,8 +40,11 @@ const ALLOWED_ATTR = [
     "rel",
     "colspan",
     "rowspan",
+    "colwidth",
+    "width",
     "data-borderless",
     "data-layout",
+    "data-bg",
 ];
 
 /**

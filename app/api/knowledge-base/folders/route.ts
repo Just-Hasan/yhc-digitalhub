@@ -10,6 +10,7 @@ import {
 import { prisma } from "@/lib/prisma";
 
 const MAX_DEPTH = 5;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 async function hitungKedalamanFolder(parentId: number): Promise<number> {
   let depth = 1;
@@ -42,8 +43,10 @@ export async function POST(request: Request) {
 
   let body: {
     nama?: string;
+    warna?: string | null;
     unitKerjaId?: number | null;
     parentId?: number | null;
+    findOrCreate?: boolean;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -66,6 +69,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  const rawWarna = typeof body.warna === "string" ? body.warna.trim() : null;
+  const warna = rawWarna && HEX_COLOR_RE.test(rawWarna) ? rawWarna : null;
 
   const requestedUnitId = Number(body.unitKerjaId);
   const targetUnitId =
@@ -125,12 +131,36 @@ export async function POST(request: Request) {
     parentDriveFolderId = parentFolder.driveFolderId;
   }
 
-  // Cegah nama folder ganda dalam induk & unit yang sama
+  // Cek apakah folder dengan nama sama sudah ada pada induk & unit yang sama
   const siblings = await prisma.knowledgeBaseFolder.findMany({
     where: { unitKerjaId: unit.id, parentId },
-    select: { nama: true },
+    include: {
+      unitKerja: { select: { kode: true, nama: true } },
+      dibuatOleh: { select: { name: true } },
+    },
   });
-  if (siblings.some((s) => s.nama.toLowerCase() === nama.toLowerCase())) {
+  const existing = siblings.find(
+    (s) => s.nama.toLowerCase() === nama.toLowerCase(),
+  );
+  if (existing) {
+    if (body.findOrCreate) {
+      return NextResponse.json({
+        ok: true,
+        existed: true,
+        folder: {
+          id: existing.id,
+          nama: existing.nama,
+          warna: existing.warna,
+          unitKerjaId: existing.unitKerjaId,
+          unitKerjaKode: existing.unitKerja.kode,
+          unitKerjaNama: existing.unitKerja.nama,
+          parentId: existing.parentId,
+          dibuatOlehId: existing.dibuatOlehId,
+          dibuatOlehNama: existing.dibuatOleh?.name ?? null,
+          createdAtIso: existing.createdAt.toISOString(),
+        },
+      });
+    }
     return NextResponse.json(
       { error: `Folder "${nama}" sudah ada di lokasi ini.` },
       { status: 409 },
@@ -157,6 +187,7 @@ export async function POST(request: Request) {
     const created = await prisma.knowledgeBaseFolder.create({
       data: {
         nama,
+        warna,
         unitKerjaId: unit.id,
         parentId,
         driveFolderId,
@@ -175,6 +206,7 @@ export async function POST(request: Request) {
       folder: {
         id: created.id,
         nama: created.nama,
+        warna: created.warna,
         unitKerjaId: created.unitKerjaId,
         unitKerjaKode: created.unitKerja.kode,
         unitKerjaNama: created.unitKerja.nama,

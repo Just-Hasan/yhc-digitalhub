@@ -173,6 +173,7 @@ export async function POST(
     revalidatePath("/admin/karyawan");
     revalidatePath("/karyawan");
     revalidatePath("/akun");
+    revalidatePath("/", "layout");
     return NextResponse.json({ ok: true, fotoDriveId: uploaded.id });
   } catch (err) {
     return NextResponse.json(
