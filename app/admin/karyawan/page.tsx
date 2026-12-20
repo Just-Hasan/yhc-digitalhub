@@ -39,9 +39,15 @@ async function AdminKaryawanContent({
     redirect("/");
   }
 
-  const [resolvedParams, unitUser, unitRows, userRows, driveRow] =
-    await Promise.all([
-      searchParams,
+  const resolvedParams = await searchParams;
+  if (resolvedParams.tab === "drive") {
+    const qs = new URLSearchParams({ tab: "drive" });
+    if (resolvedParams.drive) qs.set("drive", resolvedParams.drive);
+    if (resolvedParams.msg) qs.set("msg", resolvedParams.msg);
+    redirect(`/admin/pengaturan?${qs.toString()}`);
+  }
+
+  const [unitUser, unitRows, userRows] = await Promise.all([
       user.unitKerjaId
         ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
         : Promise.resolve(null),
@@ -61,10 +67,6 @@ async function AdminKaryawanContent({
         include: {
           unitKerja: { select: { kode: true, nama: true } },
         },
-      }),
-      prisma.googleDriveIntegration.findUnique({
-        where: { id: 1 },
-        include: { connectedBy: { select: { name: true } } },
       }),
     ]);
 
@@ -98,17 +100,9 @@ async function AdminKaryawanContent({
       : null,
     isTimPartnership: u.isTimPartnership,
     isHumanCapital: u.isHumanCapital,
+    isAdminUnit: u.isAdminUnit,
     hasFotoProfil: Boolean(u.fotoProfilDriveId),
   }));
-
-  const driveIntegration = driveRow
-    ? {
-        googleEmail: driveRow.googleEmail,
-        rootFolderId: driveRow.rootFolderId,
-        connectedByName: driveRow.connectedBy?.name ?? null,
-        updatedAtIso: driveRow.updatedAt.toISOString(),
-      }
-    : null;
 
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
@@ -144,14 +138,6 @@ async function AdminKaryawanContent({
         currentUserId={user.id}
         karyawanList={karyawanList}
         unitList={unitList}
-        driveIntegration={driveIntegration}
-        initialTab={resolvedParams.tab === "drive" ? "drive" : "karyawan"}
-        driveNotice={
-          resolvedParams.drive === "connected" ||
-          resolvedParams.drive === "error"
-            ? { status: resolvedParams.drive, msg: resolvedParams.msg }
-            : undefined
-        }
       />
     </DashboardTemplate>
   );

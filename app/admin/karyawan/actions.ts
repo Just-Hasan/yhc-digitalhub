@@ -133,6 +133,7 @@ export async function simpanKaryawanAction(input: {
   tanggalBerakhirKontrak?: string | null;
   isTimPartnership?: boolean;
   isHumanCapital?: boolean;
+  isAdminUnit?: boolean;
   passwordAwal?: string;
 }): Promise<ActionResult> {
   const authCheck = await pastikanAdmin();
@@ -153,6 +154,7 @@ export async function simpanKaryawanAction(input: {
   const statusAktif = input.statusAktif ?? true;
   const isTimPartnership = Boolean(input.isTimPartnership);
   const isHumanCapital = Boolean(input.isHumanCapital);
+  const isAdminUnit = Boolean(input.isAdminUnit);
   const tglMulai =
     input.tanggalMulaiKontrak &&
     /^\d{4}-\d{2}-\d{2}$/.test(input.tanggalMulaiKontrak)
@@ -229,6 +231,7 @@ export async function simpanKaryawanAction(input: {
           tanggalBerakhirKontrak: tglBerakhir,
           isTimPartnership,
           isHumanCapital,
+          isAdminUnit,
         },
       });
 
@@ -263,6 +266,7 @@ export async function simpanKaryawanAction(input: {
             tanggalBerakhirKontrak: tglBerakhir,
             isTimPartnership,
             isHumanCapital,
+            isAdminUnit,
           },
         }),
         prisma.account.create({

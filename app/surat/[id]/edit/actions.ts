@@ -1,8 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { StatusSurat, VisibilitasSurat } from "@/generated/prisma/client";
+import type {
+    StatusPengembalianPks,
+    StatusSurat,
+    VisibilitasSurat,
+} from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
+import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
@@ -17,6 +22,9 @@ export interface UpdateSuratInput {
     status: StatusSurat;
     visibilitas: VisibilitasSurat;
     targetUnitIds?: number[];
+    subKategoriSk?: string | null;
+    statusPengembalianPks?: StatusPengembalianPks;
+    catatanPks?: string | null;
     fontId?: string;
     lampiran?: string;
     perihalTeks?: string;
@@ -40,7 +48,15 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
     "UNIT_KERJA",
     "KEPALA_UNIT",
     "EKSEKUTIF",
+    "ADMIN_ONLY",
 ];
+
+const SUB_KATEGORI_SK_VALID = new Set(SUB_KATEGORI_SK_LIST.map((s) => s.kode));
+const STATUS_PKS_VALID = new Set<StatusPengembalianPks>([
+    "TIDAK_PERLU",
+    "BELUM_KEMBALI",
+    "SUDAH_KEMBALI",
+]);
 
 const STATUS_VALID: StatusSurat[] = ["DRAFT", "FINAL", "BATAL"];
 
@@ -144,6 +160,28 @@ export async function updateSuratAction(
                     visibilitas: input.visibilitas,
                     perihalTeks: perihalTeksBersih,
                     isiHtml: isiTersimpan,
+                    ...(input.subKategoriSk !== undefined
+                        ? {
+                              subKategoriSk:
+                                  input.subKategoriSk &&
+                                  SUB_KATEGORI_SK_VALID.has(input.subKategoriSk)
+                                      ? input.subKategoriSk
+                                      : null,
+                          }
+                        : {}),
+                    ...(input.statusPengembalianPks &&
+                    STATUS_PKS_VALID.has(input.statusPengembalianPks)
+                        ? {
+                              statusPengembalianPks: input.statusPengembalianPks,
+                              tanggalKembaliPks:
+                                  input.statusPengembalianPks === "SUDAH_KEMBALI"
+                                      ? new Date()
+                                      : null,
+                          }
+                        : {}),
+                    ...(input.catatanPks !== undefined
+                        ? { catatanPks: input.catatanPks?.trim() || null }
+                        : {}),
                     unitKerjaId:
                         input.visibilitas === "UNIT_KERJA"
                             ? (targetUnitIds[0] ?? null)

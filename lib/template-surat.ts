@@ -341,7 +341,7 @@ export function formatPratinjauNomor(params: {
     bulanRomawi = ROMAWI[Number(bl) - 1] ?? "I";
   }
 
-  const prefixUrut = params.isBackdate ? ".....A" : ".....";
+  const prefixUrut = params.isBackdate ? "___.A" : "___";
   return `${prefixUrut}/HC/${penerbit}-${perihal}/${bulanRomawi}/${tahun}`;
 }
 
@@ -387,7 +387,12 @@ export function rakitHtmlSuratLengkap(
   );
 
   if (header.tataLetak === "BLANK_CANVAS") {
-    const isiTerisi = bodyHtml.replaceAll(TOKEN_NOMOR_SURAT, nomorAman);
+    const isiTerisi = bodyHtml
+      .replaceAll(TOKEN_NOMOR_SURAT, nomorAman)
+      .replaceAll(
+        TOKEN_TANGGAL_SURAT,
+        `${KOTA_SURAT_DEFAULT}, ${escapeHtml(tanggalLabel)}`,
+      );
     return `<div style="font-family: ${fontCss};">${isiTerisi}</div>`;
   }
 

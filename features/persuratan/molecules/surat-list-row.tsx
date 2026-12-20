@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { ArrowUpRight, Building2, Calendar, History } from "lucide-react";
 import type {
+    StatusPengembalianPks,
     StatusSurat,
     TataLetakSurat,
     VisibilitasSurat,
 } from "@/generated/prisma/client";
 import { Badge } from "@/components/shared/atoms";
-import { SuratStatusBadge, SuratVisibilitasBadge } from "@/features/persuratan";
+import {
+    PksStatusBadge,
+    SuratStatusBadge,
+    SuratVisibilitasBadge,
+} from "@/features/persuratan";
+import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 
 export interface TargetUnitRingkas {
@@ -31,6 +37,8 @@ export interface SuratListItemData {
     perihalKode: string;
     perihalNama: string;
     perihalTeks: string | null;
+    subKategoriSk: string | null;
+    statusPengembalianPks: StatusPengembalianPks;
     unitKerjaId: number | null;
     unitKerjaNama: string | null;
     pembuatId: string | null;
@@ -97,6 +105,17 @@ export function SuratListRow({
                         {item.nomorLengkap}
                     </span>
                     <SuratStatusBadge status={item.status} />
+                    <PksStatusBadge status={item.statusPengembalianPks} />
+                    {item.subKategoriSk && (
+                        <Badge
+                            variant="outline"
+                            className="border-indigo-200 bg-indigo-50 text-[11px] text-indigo-800"
+                        >
+                            {SUB_KATEGORI_SK_LIST.find(
+                                (s) => s.kode === item.subKategoriSk,
+                            )?.judul ?? item.subKategoriSk}
+                        </Badge>
+                    )}
                     {item.isBackdate && (
                         <Badge
                             variant="outline"
