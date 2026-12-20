@@ -238,7 +238,7 @@ async function DetailSuratContent({
         <SuratViewer
           nomorLengkap={surat.nomorLengkap}
           tanggalIso={tanggalIso}
-          tanpaKop={surat.tataLetak === "BLANK_CANVAS"}
+          tanpaKop={!surat.pakaiKopDigital}
           isiHtmlBersih={isiHtmlBersih}
         />
       )}

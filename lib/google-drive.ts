@@ -23,6 +23,7 @@ const FOTO_PROFIL_FOLDER_NAME = "06 - Foto Profil Karyawan";
 const INVENTARIS_FOLDER_NAME = "07 - Inventaris & Aset Sekretariat";
 const COMPANY_PROFILE_FOLDER_NAME = "08 - Company Profile Unit";
 const KNOWLEDGE_BASE_FOLDER_NAME = "09 - Knowledge Base";
+const MEDIA_SURAT_FOLDER_NAME = "10 - Media Surat";
 const SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
 
 export const KATEGORI_DOKUMEN_FOLDER_MAP: Record<KategoriDokumen, string> = {
@@ -998,6 +999,24 @@ export async function createDriveSubFolder(params: {
     params.accessToken,
     cleanName,
     params.parentFolderId,
+  );
+}
+
+/**
+ * Memastikan folder khusus "10 - Media Surat" tersedia di bawah folder root YHC Digitalhub.
+ */
+export async function ensureMediaSuratFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  return findOrCreateFolder(
+    params.accessToken,
+    MEDIA_SURAT_FOLDER_NAME,
+    rootId,
   );
 }
 

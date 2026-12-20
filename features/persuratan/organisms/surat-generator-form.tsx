@@ -32,6 +32,7 @@ import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
 import {
     DEFAULT_FONT_ID,
+    KOTA_SURAT_DEFAULT,
     OPSI_TATA_LETAK,
     formatPratinjauNomor,
     getFontCssById,
@@ -91,12 +92,21 @@ export function SuratGeneratorForm({
     const [isBackdate, setIsBackdate] = useState(false);
     const [visibilitas, setVisibilitas] = useState("SEMUA_KARYAWAN");
     const [targetUnitIds, setTargetUnitIds] = useState<number[]>([]);
-    const [subKategoriSk, setSubKategoriSk] = useState("KEPEGAWAIAN");
+    const [subKategoriSk, setSubKategoriSk] = useState(
+        galeriTerpilih?.defaultSubKategoriSk ?? "KEPEGAWAIAN",
+    );
     const [statusPengembalianPks, setStatusPengembalianPks] =
         useState<StatusPengembalianPks>("BELUM_KEMBALI");
     const [catatanPks, setCatatanPks] = useState("");
+    const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
+        galeriTerpilih?.defaultPakaiKopDigital ??
+            defaultLayout.id !== "BLANK_CANVAS",
+    );
+    const [kotaSurat, setKotaSurat] = useState(KOTA_SURAT_DEFAULT);
     const [fontId, setFontId] = useState(
-        defaultLayout.defaultFontId || DEFAULT_FONT_ID,
+        galeriTerpilih?.defaultFontId ||
+            defaultLayout.defaultFontId ||
+            DEFAULT_FONT_ID,
     );
 
     // Header Surat Resmi & Internal Memo (Ms. Yaya)
@@ -155,6 +165,7 @@ export function SuratGeneratorForm({
                 tataLetak,
                 nomorTampil,
                 tanggalIso: tanggalSurat,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -173,6 +184,7 @@ export function SuratGeneratorForm({
         tataLetak,
         nomorTampil,
         tanggalSurat,
+        kotaSurat,
         fontId,
         lampiran,
         perihalTeks,
@@ -191,6 +203,7 @@ export function SuratGeneratorForm({
         if (!chosen) return;
 
         setTataLetak(nextLayout);
+        setPakaiKopDigital(nextLayout !== "BLANK_CANVAS");
         setFontId(chosen.defaultFontId || DEFAULT_FONT_ID);
 
         if (chosen.defaultPenerbitKode) {
@@ -236,6 +249,8 @@ export function SuratGeneratorForm({
                 subKategoriSk,
                 statusPengembalianPks,
                 catatanPks,
+                pakaiKopDigital,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -269,6 +284,8 @@ export function SuratGeneratorForm({
         setSubKategoriSk("KEPEGAWAIAN");
         setStatusPengembalianPks("BELUM_KEMBALI");
         setCatatanPks("");
+        setPakaiKopDigital(defaultLayout.id !== "BLANK_CANVAS");
+        setKotaSurat(KOTA_SURAT_DEFAULT);
         setTataLetak(defaultLayout.id);
         setFontId(defaultLayout.defaultFontId || DEFAULT_FONT_ID);
         setEditorSeedHtml(defaultLayout.bodyAwalHtml);
@@ -279,7 +296,7 @@ export function SuratGeneratorForm({
     }
 
     const terkunci = Boolean(hasil);
-    const tanpaKop = tataLetak === "BLANK_CANVAS";
+    const tanpaKop = !pakaiKopDigital;
 
     return (
         <div className="space-y-5">
@@ -433,6 +450,8 @@ export function SuratGeneratorForm({
                                 subKategoriSk={subKategoriSk}
                                 statusPengembalianPks={statusPengembalianPks}
                                 catatanPks={catatanPks}
+                                pakaiKopDigital={pakaiKopDigital}
+                                kotaSurat={kotaSurat}
                                 fontId={fontId}
                                 lampiran={lampiran}
                                 perihalTeks={perihalTeks}
@@ -454,6 +473,8 @@ export function SuratGeneratorForm({
                                 onSubKategoriSkChange={setSubKategoriSk}
                                 onStatusPengembalianPksChange={setStatusPengembalianPks}
                                 onCatatanPksChange={setCatatanPks}
+                                onPakaiKopDigitalChange={setPakaiKopDigital}
+                                onKotaSuratChange={setKotaSurat}
                                 onFontChange={setFontId}
                                 onLampiranChange={setLampiran}
                                 onPerihalTeksChange={setPerihalTeks}

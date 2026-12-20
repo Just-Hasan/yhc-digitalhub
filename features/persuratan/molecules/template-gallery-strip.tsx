@@ -125,14 +125,14 @@ export function TemplateGalleryStrip() {
         <section className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-100/70 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-800">
-                    Mulai Surat Baru
+                    Mulai Surat Baru ({GALERI_TEMPLATE_SURAT.length} Template Standar YHC)
                 </h2>
                 <span className="text-xs text-slate-500">
-                    Pilih template untuk langsung membuat surat
+                    Geser atau pilih template untuk langsung membuat surat
                 </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7">
                 {GALERI_TEMPLATE_SURAT.map((tpl) => (
                     <Link
                         key={tpl.id}
