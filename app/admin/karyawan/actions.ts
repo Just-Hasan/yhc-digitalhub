@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { hashPassword } from "better-auth/crypto";
-import type { JenjangJabatan } from "@/generated/prisma/client";
+import type { JenjangJabatan, TipeKepegawaian } from "@/generated/prisma/client";
 import { getCurrentUser, isAdmin } from "@/lib/akses";
 import {
   PASSWORD_DEFAULT_KARYAWAN,
@@ -19,6 +19,16 @@ export type ActionResult<T = undefined> =
   | { ok: false; error: string };
 import type { AuthUser } from "@/lib/auth";
 const JENJANG_VALID: JenjangJabatan[] = ["STAF", "KEPALA_UNIT", "EKSEKUTIF"];
+const TIPE_KEPEGAWAIAN_VALID: TipeKepegawaian[] = [
+  "PKWTT",
+  "PKWT",
+  "PROBATION",
+  "MAGANG",
+  "OUTSOURCE",
+  "PART_TIME",
+  "SPK",
+  "HARIAN_LEPAS",
+];
 
 async function pastikanAdmin(): Promise<
   { error: string } | { user: AuthUser }
@@ -111,11 +121,19 @@ export async function simpanKaryawanAction(input: {
   id?: string;
   nama: string;
   nrp?: string;
+  noTelepon?: string | null;
   email: string;
   unitKerjaId: number | null;
   jenjangJabatan: JenjangJabatan;
   namaJabatan?: string;
+  tipeKepegawaian?: TipeKepegawaian | null;
   isAdmin: boolean;
+  statusAktif?: boolean;
+  tanggalMulaiKontrak?: string | null;
+  tanggalBerakhirKontrak?: string | null;
+  isTimPartnership?: boolean;
+  isHumanCapital?: boolean;
+  isAdminUnit?: boolean;
   passwordAwal?: string;
 }): Promise<ActionResult> {
   const authCheck = await pastikanAdmin();
@@ -124,7 +142,32 @@ export async function simpanKaryawanAction(input: {
   const nama = input.nama.trim();
   const email = input.email.trim().toLowerCase();
   const nrp = input.nrp?.trim() ? input.nrp.trim().toUpperCase() : null;
+  const noTelepon = input.noTelepon?.trim()
+    ? input.noTelepon.trim().slice(0, 30)
+    : null;
   const namaJabatan = input.namaJabatan?.trim() || null;
+  const tipeKepegawaian =
+    input.tipeKepegawaian &&
+    TIPE_KEPEGAWAIAN_VALID.includes(input.tipeKepegawaian)
+      ? input.tipeKepegawaian
+      : null;
+  const statusAktif = input.statusAktif ?? true;
+  const isTimPartnership = Boolean(input.isTimPartnership);
+  const isHumanCapital = Boolean(input.isHumanCapital);
+  const isAdminUnit = Boolean(input.isAdminUnit);
+  const tglMulai =
+    input.tanggalMulaiKontrak &&
+    /^\d{4}-\d{2}-\d{2}$/.test(input.tanggalMulaiKontrak)
+      ? new Date(`${input.tanggalMulaiKontrak}T00:00:00.000Z`)
+      : null;
+  // Karyawan tetap (PKWTT) tidak memiliki tanggal berakhir kontrak
+  const tglBerakhir =
+    tipeKepegawaian === "PKWTT"
+      ? null
+      : input.tanggalBerakhirKontrak &&
+          /^\d{4}-\d{2}-\d{2}$/.test(input.tanggalBerakhirKontrak)
+        ? new Date(`${input.tanggalBerakhirKontrak}T00:00:00.000Z`)
+        : null;
 
   if (!nama || !email) {
     return { ok: false, error: "Nama dan email karyawan wajib diisi." };
@@ -176,15 +219,24 @@ export async function simpanKaryawanAction(input: {
         data: {
           name: nama,
           nrp,
+          noTelepon,
           email,
           unitKerjaId: input.unitKerjaId,
           jenjangJabatan: input.jenjangJabatan,
           namaJabatan,
+          tipeKepegawaian,
           role: input.isAdmin ? "admin" : "user",
+          statusAktif,
+          tanggalMulaiKontrak: tglMulai,
+          tanggalBerakhirKontrak: tglBerakhir,
+          isTimPartnership,
+          isHumanCapital,
+          isAdminUnit,
         },
       });
 
       revalidatePath("/admin/karyawan");
+      revalidatePath("/karyawan");
       return {
         ok: true,
         message: `Data karyawan ${nama} berhasil diperbarui.`,
@@ -201,12 +253,20 @@ export async function simpanKaryawanAction(input: {
             id: userId,
             name: nama,
             nrp,
+            noTelepon,
             email,
             emailVerified: true,
             role: input.isAdmin ? "admin" : "user",
             unitKerjaId: input.unitKerjaId,
             jenjangJabatan: input.jenjangJabatan,
             namaJabatan,
+            tipeKepegawaian,
+            statusAktif,
+            tanggalMulaiKontrak: tglMulai,
+            tanggalBerakhirKontrak: tglBerakhir,
+            isTimPartnership,
+            isHumanCapital,
+            isAdminUnit,
           },
         }),
         prisma.account.create({
@@ -221,6 +281,7 @@ export async function simpanKaryawanAction(input: {
       ]);
 
       revalidatePath("/admin/karyawan");
+      revalidatePath("/karyawan");
       return {
         ok: true,
         message: `Karyawan ${nama} berhasil ditambahkan (password awal siap dipakai login).`,
@@ -268,6 +329,7 @@ export async function toggleKetuaUnitAction(
     });
 
     revalidatePath("/admin/karyawan");
+    revalidatePath("/karyawan");
     return {
       ok: true,
       message: jadikanKetuaUnit
@@ -276,6 +338,124 @@ export async function toggleKetuaUnitAction(
     };
   } catch {
     return { ok: false, error: "Gagal mengubah status Ketua Unit." };
+  }
+}
+
+export async function toggleTimPartnershipAction(
+  userId: string,
+  jadikanPartnership: boolean,
+): Promise<ActionResult> {
+  const authCheck = await pastikanAdmin();
+  if ("error" in authCheck) return { ok: false, error: authCheck.error };
+
+  try {
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true, unitKerjaId: true },
+    });
+    if (!target) {
+      return { ok: false, error: "Karyawan tidak ditemukan." };
+    }
+    if (jadikanPartnership && target.unitKerjaId == null) {
+      return {
+        ok: false,
+        error:
+          "Tentukan unit kerja karyawan terlebih dahulu sebelum menandai sebagai Tim Partnership.",
+      };
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { isTimPartnership: jadikanPartnership },
+    });
+
+    revalidatePath("/admin/karyawan");
+    revalidatePath("/karyawan");
+    revalidatePath("/kerja-sama");
+    return {
+      ok: true,
+      message: jadikanPartnership
+        ? `${target.name} diberi akses Tim Partnership unit kerjanya.`
+        : `Akses Tim Partnership pada ${target.name} dicabut.`,
+    };
+  } catch {
+    return { ok: false, error: "Gagal mengubah akses Tim Partnership." };
+  }
+}
+
+export async function toggleHumanCapitalAction(
+  userId: string,
+  jadikanHC: boolean,
+): Promise<ActionResult> {
+  const authCheck = await pastikanAdmin();
+  if ("error" in authCheck) return { ok: false, error: authCheck.error };
+
+  try {
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true },
+    });
+    if (!target) {
+      return { ok: false, error: "Karyawan tidak ditemukan." };
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { isHumanCapital: jadikanHC },
+    });
+
+    revalidatePath("/admin/karyawan");
+    revalidatePath("/karyawan");
+    revalidatePath("/inventaris");
+    return {
+      ok: true,
+      message: jadikanHC
+        ? `${target.name} diberi akses Human Capital (Inventaris Sekretariat).`
+        : `Akses Human Capital pada ${target.name} dicabut.`,
+    };
+  } catch {
+    return { ok: false, error: "Gagal mengubah akses Human Capital." };
+  }
+}
+
+export async function toggleStatusAktifKaryawanAction(
+  userId: string,
+  statusAktif: boolean,
+): Promise<ActionResult> {
+  const authCheck = await pastikanAdmin();
+  if ("error" in authCheck) return { ok: false, error: authCheck.error };
+
+  if (userId === authCheck.user.id && !statusAktif) {
+    return {
+      ok: false,
+      error: "Anda tidak dapat menonaktifkan akun Anda sendiri.",
+    };
+  }
+
+  try {
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, name: true },
+    });
+    if (!target) {
+      return { ok: false, error: "Karyawan tidak ditemukan." };
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { statusAktif },
+    });
+
+    revalidatePath("/admin/karyawan");
+    revalidatePath("/karyawan");
+    return {
+      ok: true,
+      message: statusAktif
+        ? `Status ${target.name} diaktifkan kembali.`
+        : `Status ${target.name} ditandai Tidak Aktif.`,
+    };
+  } catch {
+    return { ok: false, error: "Gagal mengubah status aktif karyawan." };
   }
 }
 

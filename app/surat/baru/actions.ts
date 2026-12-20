@@ -1,13 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { VisibilitasSurat } from "@/generated/prisma/client";
+import type {
+    StatusPengembalianPks,
+    VisibilitasSurat,
+} from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
-import { ambilNomor } from "@/lib/nomor-surat";
+import {
+    ambilNomor,
+    isPerihalPks,
+    SUB_KATEGORI_SK_LIST,
+} from "@/lib/nomor-surat";
+import { sinkronkanMediaSurat } from "@/lib/media-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
     DEFAULT_FONT_ID,
+    KOTA_SURAT_DEFAULT,
     rakitHtmlSuratLengkap,
     type SifatMemoKey,
     type TataLetakSurat,
@@ -21,6 +30,11 @@ export interface GenerateSuratInput {
     isBackdate: boolean;
     visibilitas: string;
     targetUnitIds?: number[];
+    subKategoriSk?: string | null;
+    statusPengembalianPks?: StatusPengembalianPks;
+    catatanPks?: string | null;
+    pakaiKopDigital?: boolean;
+    kotaSurat?: string;
     fontId?: string;
     lampiran?: string;
     perihalTeks?: string;
@@ -54,10 +68,14 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
     "UNIT_KERJA",
     "KEPALA_UNIT",
     "EKSEKUTIF",
+    "ADMIN_ONLY",
 ];
+
+const SUB_KATEGORI_SK_VALID = new Set(SUB_KATEGORI_SK_LIST.map((s) => s.kode));
 
 const TATA_LETAK_VALID: TataLetakSurat[] = [
     "SURAT_RESMI",
+    "SURAT_TUGAS",
     "INTERNAL_MEMO",
     "BLANK_CANVAS",
 ];
@@ -120,6 +138,29 @@ export async function generateSuratAction(
 
     const tanggalDate = new Date(`${input.tanggalSurat}T12:00:00+08:00`);
     const perihalTeksBersih = input.perihalTeks?.trim() || null;
+    const kotaSuratBersih =
+        input.kotaSurat?.trim().slice(0, 100) || KOTA_SURAT_DEFAULT;
+    const pakaiKopDigital =
+        input.pakaiKopDigital !== undefined
+            ? Boolean(input.pakaiKopDigital)
+            : input.tataLetak !== "BLANK_CANVAS";
+
+    const perihalAdalahSk = perihal.kode.trim().toUpperCase() === "SK";
+    const subKategoriSkBersih =
+        perihalAdalahSk &&
+        input.subKategoriSk &&
+        SUB_KATEGORI_SK_VALID.has(input.subKategoriSk)
+            ? input.subKategoriSk
+            : perihalAdalahSk
+              ? "LAINNYA"
+              : null;
+
+    const perihalAdalahPks = isPerihalPks(perihal.kode);
+    const statusPksFinal: StatusPengembalianPks = perihalAdalahPks
+        ? input.statusPengembalianPks === "SUDAH_KEMBALI"
+            ? "SUDAH_KEMBALI"
+            : "BELUM_KEMBALI"
+        : "TIDAK_PERLU";
 
     try {
         const hasilSimpan = await prisma.$transaction(async (tx) => {
@@ -135,6 +176,7 @@ export async function generateSuratAction(
                     tataLetak: input.tataLetak,
                     nomorTampil: hasilNomor.nomorLengkap,
                     tanggalIso: input.tanggalSurat,
+                    kotaSurat: kotaSuratBersih,
                     fontId: input.fontId ?? DEFAULT_FONT_ID,
                     lampiran: input.lampiran,
                     perihalTeks: input.perihalTeks,
@@ -158,10 +200,20 @@ export async function generateSuratAction(
                     isBackdate: Boolean(input.isBackdate),
                     nomorLengkap: hasilNomor.nomorLengkap,
                     periodeScope: hasilNomor.scope,
+                    kategoriPenomoran: hasilNomor.kategori,
+                    subKategoriSk: subKategoriSkBersih,
+                    statusPengembalianPks: statusPksFinal,
+                    tanggalKembaliPks:
+                        statusPksFinal === "SUDAH_KEMBALI" ? new Date() : null,
+                    catatanPks: perihalAdalahPks
+                        ? input.catatanPks?.trim() || null
+                        : null,
                     tanggalSurat: tanggalDate,
                     penerbitId: penerbit.id,
                     perihalId: perihal.id,
                     tataLetak: input.tataLetak,
+                    pakaiKopDigital,
+                    kotaSurat: kotaSuratBersih,
                     perihalTeks: perihalTeksBersih,
                     isiHtml: isiTersimpan,
                     status: "DRAFT",
@@ -193,6 +245,11 @@ export async function generateSuratAction(
                 isiHtmlFinal: isiTersimpan,
             };
         });
+
+        // Sinkronkan media gambar yang dipakai di surat (ubah TEMP -> ATTACHED & bersihkan yang tidak dipakai)
+        await sinkronkanMediaSurat(hasilSimpan.id, hasilSimpan.isiHtmlFinal).catch(
+            () => {},
+        );
 
         revalidatePath("/");
         revalidatePath("/surat");

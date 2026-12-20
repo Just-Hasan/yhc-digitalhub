@@ -36,6 +36,30 @@ export const auth = betterAuth({
         required: false,
         input: true,
       },
+      statusAktif: {
+        type: "boolean",
+        required: false,
+        defaultValue: true,
+        input: false,
+      },
+      isTimPartnership: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+      isHumanCapital: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+      isAdminUnit: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
     },
   },
   socialProviders: {

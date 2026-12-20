@@ -17,6 +17,13 @@ const KERJA_SAMA_FOLDER_NAME = "03 - Kerja Sama";
 
 const DOKUMEN_KARYAWAN_FOLDER_NAME = "01 - Dokumen Karyawan";
 const DOKUMEN_ORGANISASI_FOLDER_NAME = "02 - Dokumen Organisasi & Unit";
+const SURAT_MASUK_FOLDER_NAME = "04 - Surat Masuk";
+const SURAT_KELUAR_ARSIP_FOLDER_NAME = "05 - Arsip Surat Keluar";
+const FOTO_PROFIL_FOLDER_NAME = "06 - Foto Profil Karyawan";
+const INVENTARIS_FOLDER_NAME = "07 - Inventaris & Aset Sekretariat";
+const COMPANY_PROFILE_FOLDER_NAME = "08 - Company Profile Unit";
+const KNOWLEDGE_BASE_FOLDER_NAME = "09 - Knowledge Base";
+const MEDIA_SURAT_FOLDER_NAME = "10 - Media Surat";
 const SHORTCUT_MIME = "application/vnd.google-apps.shortcut";
 
 export const KATEGORI_DOKUMEN_FOLDER_MAP: Record<KategoriDokumen, string> = {
@@ -25,6 +32,9 @@ export const KATEGORI_DOKUMEN_FOLDER_MAP: Record<KategoriDokumen, string> = {
   KONTRAK: "Kontrak",
   SOP: "SOP",
   MEMO_EKSTERNAL: "Memo Eksternal",
+  PERENCANAAN_PELAPORAN: "Perencanaan & Pelaporan",
+  NOTULENSI_RAPAT: "Notulensi & Rapat",
+  MEDIA: "Media & Dokumentasi",
   LAINNYA: "Lainnya",
 };
 
@@ -607,11 +617,15 @@ export async function ensureDokumenTargetFolders(params: {
   }
 
   const namaSubFolder =
-    params.visibilitas === "KEPALA_UNIT"
-      ? "Khusus Ketua Unit"
-      : params.visibilitas === "EKSEKUTIF"
-        ? "Khusus Eksekutif"
-        : "Semua Karyawan";
+    params.visibilitas === "ADMIN_ONLY"
+      ? "Khusus Admin Utama"
+      : params.kategori === "MEDIA"
+        ? "Media Lintas Unit"
+        : params.visibilitas === "KEPALA_UNIT"
+          ? "Khusus Ketua Unit"
+          : params.visibilitas === "EKSEKUTIF"
+            ? "Khusus Eksekutif"
+            : "Semua Karyawan";
 
   const targetFolderId = await findOrCreateFolder(
     params.accessToken,
@@ -648,4 +662,760 @@ export async function createDriveShortcut(params: {
   if (!res.ok) return null;
   const data = (await res.json()) as { id?: string };
   return data.id ?? null;
+}
+
+// ============================================================================
+// URL GOOGLE DRIVE & KLASIFIKASI ERROR JARINGAN
+// ============================================================================
+
+export async function isGoogleDriveConnected(): Promise<boolean> {
+  const row = await prisma.googleDriveIntegration.findUnique({
+    where: { id: 1 },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+export function getDriveFileViewUrl(driveFileId: string): string {
+  return `https://drive.google.com/file/d/${encodeURIComponent(driveFileId)}/view`;
+}
+
+export function getDriveFolderUrl(driveFolderId: string): string {
+  return `https://drive.google.com/drive/folders/${encodeURIComponent(driveFolderId)}`;
+}
+
+/**
+ * Mengubah error mentah ("fetch failed", ETIMEDOUT, 401/403/429/503, dll.)
+ * menjadi pesan bahasa Indonesia yang informatif dan dapat ditindaklanjuti pengguna.
+ */
+export function klasifikasiErrorUploadDrive(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  const causeCode =
+    err instanceof Error &&
+    typeof (err as { cause?: { code?: string } }).cause?.code === "string"
+      ? (err as { cause?: { code?: string } }).cause!.code!
+      : "";
+  const combined = `${raw} ${causeCode}`.toLowerCase();
+
+  if (
+    combined.includes("enotfound") ||
+    combined.includes("eai_again") ||
+    combined.includes("dns")
+  ) {
+    return "Tidak dapat menjangkau server Google Drive (DNS gagal). Periksa koneksi internet server dan coba unggah ulang.";
+  }
+  if (
+    combined.includes("etimedout") ||
+    combined.includes("und_err_connect_timeout") ||
+    combined.includes("timeout") ||
+    combined.includes("aborted") ||
+    combined.includes("abort")
+  ) {
+    return "Koneksi ke Google Drive melebihi batas waktu (timeout) karena jaringan tidak stabil. Silakan coba unggah ulang.";
+  }
+  if (
+    combined.includes("econnreset") ||
+    combined.includes("econnrefused") ||
+    combined.includes("socket") ||
+    combined.includes("fetch failed") ||
+    combined.includes("network")
+  ) {
+    return "Koneksi jaringan ke Google Drive terputus di tengah proses unggah (jaringan tidak stabil). Data aman; silakan klik Coba Lagi.";
+  }
+  if (combined.includes("401") || combined.includes("invalid_grant")) {
+    return "Sesi otorisasi Google Drive telah kedaluwarsa. Minta Admin menghubungkan ulang Google Drive di menu Admin.";
+  }
+  if (
+    combined.includes("403") &&
+    (combined.includes("storagequotaexceeded") || combined.includes("quota"))
+  ) {
+    return "Kapasitas penyimpanan Google Drive yayasan sudah penuh. Hubungi Admin untuk memeriksa kuota Drive.";
+  }
+  if (combined.includes("429") || combined.includes("ratelimit")) {
+    return "Terlalu banyak permintaan unggah ke Google Drive dalam waktu singkat. Tunggu beberapa detik lalu coba lagi.";
+  }
+  if (
+    combined.includes("500") ||
+    combined.includes("502") ||
+    combined.includes("503") ||
+    combined.includes("504")
+  ) {
+    return "Layanan Google Drive sedang mengalami gangguan sementara (5xx). Silakan coba unggah ulang beberapa saat lagi.";
+  }
+  if (raw.trim().length > 0 && raw.length < 240 && !raw.includes("{")) {
+    return raw;
+  }
+  return "Gagal mengunggah file ke Google Drive karena kendala koneksi. Periksa stabilitas jaringan dan coba lagi.";
+}
+
+/**
+ * Unggah file ke Google Drive menggunakan Resumable Upload Protocol (chunk 512 KiB)
+ * agar progres transfer ke Google Drive terpantau secara realistis dan tahan jaringan lambat.
+ */
+export async function uploadFileToDriveResumable(params: {
+  accessToken: string;
+  parentFolderId: string;
+  fileName: string;
+  mimeType: string;
+  fileBuffer: Buffer;
+  onProgress?: (uploadedBytes: number, totalBytes: number) => void;
+}): Promise<{ id: string; name: string }> {
+  const totalBytes = params.fileBuffer.length;
+  const cleanMime =
+    (params.mimeType || "application/octet-stream").replace(/[\r\n]/g, "");
+  const cleanName = sanitizeDriveName(params.fileName) || "dokumen";
+
+  // File kosong / sangat kecil: gunakan multipart langsung
+  if (totalBytes === 0) {
+    return uploadFileToDrive(params);
+  }
+
+  // 1. Inisiasi sesi resumable upload
+  const initRes = await fetch(
+    `${DRIVE_UPLOAD_BASE}/files?uploadType=resumable&fields=id,name`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": cleanMime,
+        "X-Upload-Content-Length": String(totalBytes),
+      },
+      body: JSON.stringify({
+        name: cleanName,
+        parents: [params.parentFolderId],
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    },
+  );
+
+  if (!initRes.ok) {
+    const errText = await initRes.text().catch(() => "");
+    throw new Error(
+      `Gagal memulai sesi unggah Google Drive (HTTP ${initRes.status}): ${errText}`,
+    );
+  }
+
+  const uploadUrl = initRes.headers.get("location");
+  if (!uploadUrl) {
+    throw new Error(
+      "Server Google Drive tidak mengembalikan URL sesi unggah (Location header kosong).",
+    );
+  }
+
+  // 2. Kirim per chunk 512 KiB (kelipatan 256 KiB sesuai spesifikasi Google Drive)
+  const CHUNK_SIZE = 512 * 1024;
+  let offset = 0;
+
+  while (offset < totalBytes) {
+    const end = Math.min(offset + CHUNK_SIZE, totalBytes);
+    const chunk = params.fileBuffer.subarray(offset, end);
+
+    const chunkRes = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": cleanMime,
+        "Content-Length": String(chunk.length),
+        "Content-Range": `bytes ${offset}-${end - 1}/${totalBytes}`,
+      },
+      body: new Uint8Array(chunk),
+      cache: "no-store",
+      signal: AbortSignal.timeout(45_000),
+    });
+
+    if (chunkRes.status === 308) {
+      // Resume Incomplete — lanjut chunk berikutnya
+      const rangeHeader = chunkRes.headers.get("range");
+      if (rangeHeader) {
+        const match = /bytes=0-(\d+)/.exec(rangeHeader);
+        if (match) {
+          offset = Number(match[1]) + 1;
+        } else {
+          offset = end;
+        }
+      } else {
+        offset = end;
+      }
+      params.onProgress?.(Math.min(offset, totalBytes), totalBytes);
+      continue;
+    }
+
+    if (chunkRes.ok) {
+      params.onProgress?.(totalBytes, totalBytes);
+      return (await chunkRes.json()) as { id: string; name: string };
+    }
+
+    const errText = await chunkRes.text().catch(() => "");
+    throw new Error(
+      `Unggahan terhenti di ${Math.round((offset / totalBytes) * 100)}% (HTTP ${chunkRes.status}): ${errText}`,
+    );
+  }
+
+  throw new Error("Proses unggah ke Google Drive selesai tanpa respons file.");
+}
+
+// ============================================================================
+// FOLDER KHUSUS MODUL BARU (SURAT MASUK, ARSIP SURAT, PROFIL, INVENTARIS, COMPANY PROFILE)
+// ============================================================================
+
+export async function ensureSuratMasukFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+  tahun: number;
+  kategori?: string | null;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  const suratMasukRootId = await findOrCreateFolder(
+    params.accessToken,
+    SURAT_MASUK_FOLDER_NAME,
+    rootId,
+  );
+  const tahunFolderId = await findOrCreateFolder(
+    params.accessToken,
+    String(params.tahun),
+    suratMasukRootId,
+  );
+  const labelKategori = params.kategori?.trim() || "Umum";
+  return findOrCreateFolder(params.accessToken, labelKategori, tahunFolderId);
+}
+
+export async function ensureSuratKeluarArsipFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+  tahun: number;
+  penerbitKode: string;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  const arsipRootId = await findOrCreateFolder(
+    params.accessToken,
+    SURAT_KELUAR_ARSIP_FOLDER_NAME,
+    rootId,
+  );
+  const tahunFolderId = await findOrCreateFolder(
+    params.accessToken,
+    String(params.tahun),
+    arsipRootId,
+  );
+  return findOrCreateFolder(
+    params.accessToken,
+    params.penerbitKode || "UMUM",
+    tahunFolderId,
+  );
+}
+
+export async function ensureFotoProfilFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  return findOrCreateFolder(params.accessToken, FOTO_PROFIL_FOLDER_NAME, rootId);
+}
+
+export async function ensureInventarisFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+  kategoriLabel: string;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  const invRootId = await findOrCreateFolder(
+    params.accessToken,
+    INVENTARIS_FOLDER_NAME,
+    rootId,
+  );
+  return findOrCreateFolder(
+    params.accessToken,
+    params.kategoriLabel || "Lainnya",
+    invRootId,
+  );
+}
+
+export async function ensureCompanyProfileFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+  unitKode: string;
+  unitNama: string;
+  subFolder?: "Logo" | "Struktur Organisasi" | "Galeri" | "Dokumen PDF";
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  const cpRootId = await findOrCreateFolder(
+    params.accessToken,
+    COMPANY_PROFILE_FOLDER_NAME,
+    rootId,
+  );
+  const unitFolderId = await findOrCreateFolder(
+    params.accessToken,
+    `${params.unitKode} - ${params.unitNama}`,
+    cpRootId,
+  );
+  if (!params.subFolder) return unitFolderId;
+  return findOrCreateFolder(params.accessToken, params.subFolder, unitFolderId);
+}
+
+export async function ensureKnowledgeBaseUnitFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+  unitKode: string;
+  unitNama: string;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  const kbRootId = await findOrCreateFolder(
+    params.accessToken,
+    KNOWLEDGE_BASE_FOLDER_NAME,
+    rootId,
+  );
+  return findOrCreateFolder(
+    params.accessToken,
+    `${params.unitKode} - ${params.unitNama}`,
+    kbRootId,
+  );
+}
+
+/**
+ * Membuat folder baru di Google Drive di bawah parentFolderId.
+ */
+export async function createDriveSubFolder(params: {
+  accessToken: string;
+  parentFolderId: string;
+  folderName: string;
+}): Promise<string> {
+  const cleanName = sanitizeDriveName(params.folderName) || "Folder Baru";
+  return findOrCreateFolder(
+    params.accessToken,
+    cleanName,
+    params.parentFolderId,
+  );
+}
+
+/**
+ * Memastikan folder khusus "10 - Media Surat" tersedia di bawah folder root YHC Digitalhub.
+ */
+export async function ensureMediaSuratFolder(params: {
+  accessToken: string;
+  cachedRootFolderId?: string | null;
+}): Promise<string> {
+  const rootId = await ensureRootFolder(
+    params.accessToken,
+    params.cachedRootFolderId,
+  );
+  return findOrCreateFolder(
+    params.accessToken,
+    MEDIA_SURAT_FOLDER_NAME,
+    rootId,
+  );
+}
+
+/**
+ * Mengubah nama file atau folder di Google Drive.
+ */
+export async function renameDriveFile(params: {
+  accessToken: string;
+  driveFileId: string;
+  newName: string;
+}): Promise<void> {
+  const cleanName = sanitizeDriveName(params.newName) || "Folder";
+  const res = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.driveFileId)}?fields=id,name`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: cleanName }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Gagal mengubah nama di Google Drive (HTTP ${res.status}): ${errText}`);
+  }
+}
+
+/**
+ * Memindahkan file di Google Drive dari parent lama ke parentFolderId baru.
+ */
+export async function moveDriveFile(params: {
+  accessToken: string;
+  driveFileId: string;
+  newParentFolderId: string;
+}): Promise<void> {
+  const metaRes = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.driveFileId)}?fields=parents`,
+    {
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  let oldParents = "";
+  if (metaRes.ok) {
+    const meta = (await metaRes.json()) as { parents?: string[] };
+    if (Array.isArray(meta.parents) && meta.parents.length > 0) {
+      oldParents = meta.parents.join(",");
+    }
+  }
+
+  const query = new URLSearchParams({
+    addParents: params.newParentFolderId,
+    fields: "id,parents",
+  });
+  if (oldParents) {
+    query.set("removeParents", oldParents);
+  }
+
+  const moveRes = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.driveFileId)}?${query.toString()}`,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
+  if (!moveRes.ok) {
+    const errText = await moveRes.text().catch(() => "");
+    throw new Error(
+      `Gagal memindahkan file di Google Drive (HTTP ${moveRes.status}): ${errText}`,
+    );
+  }
+}
+
+// ============================================================================
+// MIGRASI FOLDER YHC DIGITALHUB KE AKUN GOOGLE BARU
+// ============================================================================
+
+export interface ShareRootResult {
+  sharedAsEditor: boolean;
+  ownershipTransferred: boolean;
+  warning?: string;
+}
+
+/**
+ * Membagikan folder induk "YHC Digitalhub" ke email Google tujuan sebagai Editor.
+ * Jika `cobaTransferOwnership` aktif, sistem mencoba transfer ownership terlebih dahulu
+ * dan secara aman jatuh ke fallback berbagi Editor apabila Google Drive API menolak
+ * (misal lintas akun @gmail.com pribadi atau beda domain Workspace).
+ */
+export async function shareRootFolderUntukMigrasi(params: {
+  accessToken: string;
+  folderId: string;
+  targetEmail: string;
+  cobaTransferOwnership?: boolean;
+}): Promise<ShareRootResult> {
+  const email = params.targetEmail.trim().toLowerCase();
+
+  // 1. Bagikan folder sebagai writer (Editor) terlebih dahulu agar akun tujuan punya akses penuh membaca & menyalin
+  const shareRes = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.folderId)}/permissions?sendNotificationEmail=true`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "user",
+        role: "writer",
+        emailAddress: email,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
+
+  if (!shareRes.ok) {
+    const errText = await shareRes.text().catch(() => "");
+    throw new Error(
+      `Gagal membagikan folder YHC Digitalhub ke ${email} (HTTP ${shareRes.status}). Pastikan alamat email adalah akun Google aktif. Detail: ${errText.slice(0, 220)}`,
+    );
+  }
+
+  let ownershipTransferred = false;
+  let warning: string | undefined;
+
+  if (params.cobaTransferOwnership) {
+    const ownRes = await fetch(
+      `${DRIVE_API_BASE}/files/${encodeURIComponent(params.folderId)}/permissions?transferOwnership=true`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${params.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          type: "user",
+          role: "owner",
+          emailAddress: email,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+
+    if (ownRes.ok) {
+      ownershipTransferred = true;
+    } else {
+      warning =
+        "Transfer ownership langsung ditolak oleh Google Drive API (kebijakan Google membatasi transfer ownership hanya dalam satu domain Workspace yang sama). Folder sudah dibagikan sebagai Editor — lanjutkan Tahap 2 (Hubungkan Akun Baru) dan Tahap 3 (Salin Terstruktur).";
+    }
+  }
+
+  return {
+    sharedAsEditor: true,
+    ownershipTransferred,
+    warning,
+  };
+}
+
+interface DriveChildItem {
+  id: string;
+  name: string;
+  mimeType: string;
+}
+
+async function listDriveFolderChildren(
+  accessToken: string,
+  folderId: string,
+): Promise<DriveChildItem[]> {
+  const results: DriveChildItem[] = [];
+  let pageToken: string | undefined;
+
+  do {
+    const query = new URLSearchParams({
+      q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed=false`,
+      fields: "nextPageToken,files(id,name,mimeType)",
+      pageSize: "100",
+      includeItemsFromAllDrives: "true",
+      supportsAllDrives: "true",
+    });
+    if (pageToken) query.set("pageToken", pageToken);
+
+    const res = await fetch(`${DRIVE_API_BASE}/files?${query.toString()}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(
+        `Tidak dapat membaca isi folder sumber (${folderId}): HTTP ${res.status} ${errText.slice(0, 180)}`,
+      );
+    }
+
+    const data = (await res.json()) as {
+      nextPageToken?: string;
+      files?: DriveChildItem[];
+    };
+    if (data.files) results.push(...data.files);
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+
+  return results;
+}
+
+async function copyDriveFileServerSide(params: {
+  accessToken: string;
+  sourceFileId: string;
+  targetParentId: string;
+  fileName: string;
+  mimeType: string;
+}): Promise<string> {
+  // Coba copy server-to-server di Google Drive (paling cepat & tanpa beban bandwidth)
+  const copyRes = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.sourceFileId)}/copy?fields=id&supportsAllDrives=true`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: params.fileName,
+        parents: [params.targetParentId],
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+
+  if (copyRes.ok) {
+    const data = (await copyRes.json()) as { id?: string };
+    if (data.id) return data.id;
+  }
+
+  // Fallback: unduh byte file lalu unggah ulang ke folder tujuan
+  const dlRes = await fetch(
+    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.sourceFileId)}?alt=media&supportsAllDrives=true`,
+    {
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(45_000),
+    },
+  );
+  if (!dlRes.ok) {
+    throw new Error(
+      `Gagal menyalin maupun mengunduh file sumber (HTTP ${dlRes.status}).`,
+    );
+  }
+  const buffer = Buffer.from(await dlRes.arrayBuffer());
+  const uploaded = await uploadFileToDrive({
+    accessToken: params.accessToken,
+    parentFolderId: params.targetParentId,
+    fileName: params.fileName,
+    mimeType: params.mimeType || "application/octet-stream",
+    fileBuffer: buffer,
+  });
+  return uploaded.id;
+}
+
+export interface DriveMigrationReport {
+  newRootFolderId: string;
+  copiedFolders: number;
+  copiedFiles: number;
+  updatedDbRecords: number;
+  failedItems: Array<{ id: string; name: string; reason: string }>;
+}
+
+/**
+ * Menyalin seluruh struktur folder & file dari `sourceRootFolderId` (yang sudah dibagikan
+ * dari akun lama) ke folder induk `YHC Digitalhub` milik akun Google yang sedang terhubung,
+ * lalu memperbarui seluruh referensi ID Drive di database secara otomatis.
+ */
+export async function migrateDriveTreeToCurrentAccount(params: {
+  accessToken: string;
+  sourceRootFolderId: string;
+  currentRootFolderId?: string | null;
+}): Promise<DriveMigrationReport> {
+  const sourceId = params.sourceRootFolderId.trim();
+  if (!sourceId) {
+    throw new Error("Folder ID sumber lama wajib diisi.");
+  }
+
+  // Pastikan akun aktif punya folder root sendiri (jangan reuse ID lama jika sama)
+  const targetRootId = await ensureRootFolder(
+    params.accessToken,
+    params.currentRootFolderId && params.currentRootFolderId !== sourceId
+      ? params.currentRootFolderId
+      : null,
+  );
+
+  if (targetRootId === sourceId) {
+    throw new Error(
+      "Folder sumber dan folder tujuan identik. Pastikan Anda sudah menghubungkan akun Google baru di Tahap 2.",
+    );
+  }
+
+  const idMap = new Map<string, string>();
+  idMap.set(sourceId, targetRootId);
+
+  let copiedFolders = 0;
+  let copiedFiles = 0;
+  const failedItems: Array<{ id: string; name: string; reason: string }> = [];
+
+  async function walkAndClone(srcFolderId: string, dstFolderId: string, depth: number) {
+    if (depth > 12) return;
+    const children = await listDriveFolderChildren(params.accessToken, srcFolderId);
+
+    for (const item of children) {
+      if (item.mimeType === SHORTCUT_MIME) {
+        // Shortcut tidak disalin sebagai file biner
+        continue;
+      }
+
+      if (item.mimeType === FOLDER_MIME) {
+        try {
+          const newSubFolderId = await findOrCreateFolder(
+            params.accessToken,
+            item.name,
+            dstFolderId,
+          );
+          idMap.set(item.id, newSubFolderId);
+          copiedFolders++;
+          await walkAndClone(item.id, newSubFolderId, depth + 1);
+        } catch (err) {
+          failedItems.push({
+            id: item.id,
+            name: item.name,
+            reason: err instanceof Error ? err.message : "Gagal membuat folder.",
+          });
+        }
+      } else {
+        try {
+          const newFileId = await copyDriveFileServerSide({
+            accessToken: params.accessToken,
+            sourceFileId: item.id,
+            targetParentId: dstFolderId,
+            fileName: item.name,
+            mimeType: item.mimeType,
+          });
+          idMap.set(item.id, newFileId);
+          copiedFiles++;
+        } catch (err) {
+          failedItems.push({
+            id: item.id,
+            name: item.name,
+            reason: err instanceof Error ? err.message : "Gagal menyalin file.",
+          });
+        }
+      }
+    }
+  }
+
+  await walkAndClone(sourceId, targetRootId, 0);
+
+  // Perbarui seluruh referensi driveFileId / driveFolderId di Prisma secara terstruktur
+  let updatedDbRecords = 0;
+  const entries = Array.from(idMap.entries());
+
+  for (const [oldId, newId] of entries) {
+    if (oldId === newId) continue;
+    const counts = await Promise.all([
+      prisma.unitKerja.updateMany({ where: { driveFolderId: oldId }, data: { driveFolderId: newId } }),
+      prisma.user.updateMany({ where: { driveFolderId: oldId }, data: { driveFolderId: newId } }),
+      prisma.user.updateMany({ where: { fotoProfilDriveId: oldId }, data: { fotoProfilDriveId: newId } }),
+      prisma.surat.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+      prisma.suratMasuk.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+      prisma.dokumen.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+      prisma.kerjaSama.updateMany({ where: { driveFolderId: oldId }, data: { driveFolderId: newId } }),
+      prisma.kerjaSama.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+      prisma.kerjaSamaLampiran.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+      prisma.inventarisAset.updateMany({ where: { fotoDriveId: oldId }, data: { fotoDriveId: newId } }),
+      prisma.profilUnitKerja.updateMany({ where: { logoDriveId: oldId }, data: { logoDriveId: newId } }),
+      prisma.profilUnitKerja.updateMany({ where: { strukturOrgDriveId: oldId }, data: { strukturOrgDriveId: newId } }),
+      prisma.profilUnitKerja.updateMany({ where: { dokumenPdfDriveId: oldId }, data: { dokumenPdfDriveId: newId } }),
+      prisma.galeriUnitKerja.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+      prisma.knowledgeBaseFolder.updateMany({ where: { driveFolderId: oldId }, data: { driveFolderId: newId } }),
+      prisma.knowledgeBaseDokumen.updateMany({ where: { driveFileId: oldId }, data: { driveFileId: newId } }),
+    ]);
+    updatedDbRecords += counts.reduce((acc, r) => acc + r.count, 0);
+  }
+
+  return {
+    newRootFolderId: targetRootId,
+    copiedFolders,
+    copiedFiles,
+    updatedDbRecords,
+    failedItems,
+  };
 }

@@ -2,9 +2,21 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import type {
   KategoriDokumen,
+  Prisma,
+  TipeMediaDokumen,
   VisibilitasDokumen,
 } from "@/generated/prisma/client";
-import { bolehKelolaDokumen, getCurrentUser, isAdmin } from "@/lib/akses";
+import {
+  bolehKelolaDokumen,
+  filterAksesDokumen,
+  getCurrentUser,
+  isAdmin,
+} from "@/lib/akses";
+import {
+  MEDIA_MAX_PHOTO_BYTES,
+  MEDIA_MAX_VIDEO_BYTES,
+  type DokumenItem,
+} from "@/lib/dokumen-utils";
 import {
   createDriveShortcut,
   ensureDokumenTargetFolders,
@@ -13,7 +25,7 @@ import {
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
 
-const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_DOC_FILE_BYTES = 15 * 1024 * 1024; // 15 MB untuk dokumen standar
 
 const KATEGORI_VALID: KategoriDokumen[] = [
   "SPK",
@@ -21,6 +33,9 @@ const KATEGORI_VALID: KategoriDokumen[] = [
   "KONTRAK",
   "SOP",
   "MEMO_EKSTERNAL",
+  "PERENCANAAN_PELAPORAN",
+  "NOTULENSI_RAPAT",
+  "MEDIA",
   "LAINNYA",
 ];
 
@@ -30,9 +45,10 @@ const VISIBILITAS_VALID: VisibilitasDokumen[] = [
   "UNIT_KERJA",
   "KEPALA_UNIT",
   "EKSEKUTIF",
+  "ADMIN_ONLY",
 ];
 
-const ALLOWED_MIME_TYPES = new Set([
+const ALLOWED_DOC_MIME = new Set([
   "application/pdf",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -44,6 +60,208 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
+
+const ALLOWED_MEDIA_IMAGE_MIME = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+const ALLOWED_MEDIA_VIDEO_MIME = new Set([
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+]);
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+
+  const admin = isAdmin(user);
+  const { searchParams } = new URL(request.url);
+  const q = (searchParams.get("q") ?? "").trim();
+  const tab = (searchParams.get("tab") ?? "ALL").toUpperCase();
+  const kategori = (searchParams.get("kategori") ?? "ALL").toUpperCase();
+  const unitIdRaw = searchParams.get("unitId");
+  const filterUnitId =
+    admin && unitIdRaw && /^\d+$/.test(unitIdRaw) ? Number(unitIdRaw) : null;
+
+  const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+  const limit = Math.min(
+    36,
+    Math.max(6, Number(searchParams.get("limit") ?? "12") || 12),
+  );
+
+  const aksesWhere = filterAksesDokumen(user);
+  const andConditions: Prisma.DokumenWhereInput[] = [];
+
+  if (tab === "PERSONAL") {
+    andConditions.push({ visibilitas: "PERSONAL_KARYAWAN" });
+  } else if (tab === "MEDIA") {
+    andConditions.push({ kategori: "MEDIA" });
+  } else if (tab === "ORG") {
+    andConditions.push({
+      visibilitas: { not: "PERSONAL_KARYAWAN" },
+      kategori: { not: "MEDIA" },
+    });
+  }
+
+  if (kategori !== "ALL" && KATEGORI_VALID.includes(kategori as KategoriDokumen)) {
+    andConditions.push({ kategori: kategori as KategoriDokumen });
+  }
+
+  if (filterUnitId !== null) {
+    andConditions.push({
+      OR: [
+        { unitKerjaPemilikId: filterUnitId },
+        { targetUnits: { some: { unitKerjaId: filterUnitId } } },
+        { pemilik: { unitKerjaId: filterUnitId } },
+      ],
+    });
+  }
+
+  if (q) {
+    andConditions.push({
+      OR: [
+        { judul: { contains: q } },
+        { deskripsi: { contains: q } },
+        { namaFileAsli: { contains: q } },
+        { platformSosmed: { contains: q } },
+        { pemilik: { name: { contains: q } } },
+        { unitKerjaPemilik: { nama: { contains: q } } },
+        { unitKerjaPemilik: { kode: { contains: q } } },
+      ],
+    });
+  }
+
+  const accessibleWhere: Prisma.DokumenWhereInput = {
+    AND: [aksesWhere, ...andConditions],
+  };
+
+  // Pencarian lintas unit untuk dokumen terkunci (hanya muncul bila q tidak kosong & isShareable=true)
+  const shareableLockedWhere: Prisma.DokumenWhereInput | null =
+    !admin && q.length >= 2
+      ? {
+          AND: [
+            { isShareable: true },
+            { visibilitas: { not: "ADMIN_ONLY" } },
+            { NOT: aksesWhere },
+            ...andConditions,
+          ],
+        }
+      : null;
+
+  const [totalAccessible, accessibleRows, lockedRows] = await Promise.all([
+    prisma.dokumen.count({ where: accessibleWhere }),
+    prisma.dokumen.findMany({
+      where: accessibleWhere,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+      include: {
+        pemilik: { select: { name: true, nrp: true } },
+        diunggahOleh: { select: { name: true } },
+        unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+        targetUnits: {
+          include: {
+            unitKerja: { select: { id: true, kode: true, nama: true } },
+          },
+        },
+      },
+    }),
+    shareableLockedWhere
+      ? prisma.dokumen.findMany({
+          where: shareableLockedWhere,
+          orderBy: { createdAt: "desc" },
+          take: 12,
+          include: {
+            unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+            targetUnits: {
+              include: {
+                unitKerja: { select: { id: true, kode: true, nama: true } },
+              },
+            },
+            aksesRequests: {
+              where: { pemohonId: user.id },
+              select: { status: true },
+              take: 1,
+            },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const items: DokumenItem[] = accessibleRows.map((d) => ({
+    id: d.id,
+    judul: d.judul,
+    kategori: d.kategori,
+    deskripsi: d.deskripsi,
+    namaFileAsli: d.namaFileAsli,
+    mimeType: d.mimeType,
+    ukuranByte: d.ukuranByte,
+    visibilitas: d.visibilitas,
+    isShareable: d.isShareable,
+    unitKerjaPemilikId: d.unitKerjaPemilikId,
+    unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
+    unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    tipeMedia: d.tipeMedia,
+    urlEksternal: d.urlEksternal,
+    thumbnailUrl: d.thumbnailUrl,
+    platformSosmed: d.platformSosmed,
+    pemilikUserId: d.pemilikUserId,
+    pemilikNama: d.pemilik?.name ?? null,
+    pemilikNrp: d.pemilik?.nrp ?? null,
+    diunggahOlehId: d.diunggahOlehId,
+    diunggahOlehNama: d.diunggahOleh?.name ?? null,
+    targetUnits: d.targetUnits.map((t) => t.unitKerja),
+    createdAtIso: d.createdAt.toISOString().slice(0, 10),
+    terkunci: false,
+    requestStatus: null,
+  }));
+
+  const lockedItems: DokumenItem[] = lockedRows.map((d) => ({
+    id: d.id,
+    judul: d.judul,
+    kategori: d.kategori,
+    deskripsi: null,
+    namaFileAsli: "Terkunci — perlu persetujuan akses",
+    mimeType: d.mimeType,
+    ukuranByte: d.ukuranByte,
+    visibilitas: d.visibilitas,
+    isShareable: true,
+    unitKerjaPemilikId: d.unitKerjaPemilikId,
+    unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
+    unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    tipeMedia: d.tipeMedia,
+    urlEksternal: null,
+    thumbnailUrl: null,
+    platformSosmed: d.platformSosmed,
+    pemilikUserId: null,
+    pemilikNama: null,
+    pemilikNrp: null,
+    diunggahOlehId: null,
+    diunggahOlehNama: null,
+    targetUnits: d.targetUnits.map((t) => t.unitKerja),
+    createdAtIso: d.createdAt.toISOString().slice(0, 10),
+    terkunci: true,
+    requestStatus: d.aksesRequests[0]?.status ?? null,
+  }));
+
+  return NextResponse.json({
+    ok: true,
+    items,
+    lockedItems,
+    pagination: {
+      page,
+      limit,
+      total: totalAccessible,
+      totalPages: Math.max(1, Math.ceil(totalAccessible / limit)),
+    },
+  });
+}
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -78,32 +296,13 @@ export async function POST(request: Request) {
   const rawDeskripsi = String(formData.get("deskripsi") ?? "").trim();
   const rawPemilikUserId = String(formData.get("pemilikUserId") ?? "").trim();
   const rawTargetUnitIds = String(formData.get("targetUnitIds") ?? "").trim();
-
-  if (!(file instanceof File) || file.size === 0) {
-    return NextResponse.json(
-      { ok: false, error: "Pilih file dokumen terlebih dahulu." },
-      { status: 400 },
-    );
-  }
-
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return NextResponse.json(
-      { ok: false, error: "Ukuran file maksimal 15 MB." },
-      { status: 400 },
-    );
-  }
-
-  const mimeType = file.type || "application/octet-stream";
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error:
-          "Format file tidak didukung. Gunakan PDF, Word, Excel, PowerPoint, atau gambar (JPG/PNG/WEBP).",
-      },
-      { status: 400 },
-    );
-  }
+  const rawShareable = String(formData.get("isShareable") ?? "false").trim();
+  const rawTipeMedia = String(
+    formData.get("tipeMedia") ?? "FILE",
+  ).trim() as TipeMediaDokumen;
+  const rawUrlEksternal = String(formData.get("urlEksternal") ?? "").trim();
+  const rawThumbnailUrl = String(formData.get("thumbnailUrl") ?? "").trim();
+  const rawPlatformSosmed = String(formData.get("platformSosmed") ?? "").trim();
 
   if (!KATEGORI_VALID.includes(rawKategori)) {
     return NextResponse.json(
@@ -112,8 +311,23 @@ export async function POST(request: Request) {
     );
   }
 
-  // Ketua Unit (non-admin) hanya boleh mengunggah dokumen UNIT_KERJA untuk unitnya sendiri
-  const visibilitas: VisibilitasDokumen = admin ? rawVisibilitas : "UNIT_KERJA";
+  const isMediaKategori = rawKategori === "MEDIA";
+  const tipeMedia: TipeMediaDokumen =
+    isMediaKategori && rawTipeMedia === "TAUTAN_SOSMED"
+      ? "TAUTAN_SOSMED"
+      : "FILE";
+
+  // Kategori MEDIA terbuka lintas unit (kecuali Admin Utama secara eksplisit memilih ADMIN_ONLY)
+  let visibilitas: VisibilitasDokumen;
+  if (isMediaKategori) {
+    visibilitas =
+      admin && rawVisibilitas === "ADMIN_ONLY"
+        ? "ADMIN_ONLY"
+        : "SEMUA_KARYAWAN";
+  } else {
+    visibilitas = admin ? rawVisibilitas : "UNIT_KERJA";
+  }
+
   if (!VISIBILITAS_VALID.includes(visibilitas)) {
     return NextResponse.json(
       { ok: false, error: "Visibilitas dokumen tidak valid." },
@@ -121,10 +335,151 @@ export async function POST(request: Request) {
     );
   }
 
+  // Flag Shareability tidak pernah berlaku pada dokumen ADMIN_ONLY
+  const isShareable =
+    visibilitas === "ADMIN_ONLY" ? false : rawShareable === "true";
+
+  // Validasi khusus mode TAUTAN_SOSMED vs FILE
+  if (tipeMedia === "TAUTAN_SOSMED") {
+    if (!/^https:\/\/[^\s]+$/i.test(rawUrlEksternal)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Masukkan tautan media sosial yang valid (diawali https://).",
+        },
+        { status: 400 },
+      );
+    }
+    const judul = (rawJudul || rawUrlEksternal).slice(0, 255);
+    const record = await prisma.dokumen.create({
+      data: {
+        judul,
+        kategori: "MEDIA",
+        deskripsi: rawDeskripsi || null,
+        namaFileAsli: rawPlatformSosmed || "Tautan Media Sosial",
+        mimeType: "text/uri-list",
+        ukuranByte: 0,
+        driveFileId: null,
+        visibilitas,
+        isShareable: false,
+        unitKerjaPemilikId: user.unitKerjaId ?? null,
+        tipeMedia: "TAUTAN_SOSMED",
+        urlEksternal: rawUrlEksternal.slice(0, 500),
+        thumbnailUrl:
+          /^https:\/\//i.test(rawThumbnailUrl)
+            ? rawThumbnailUrl.slice(0, 500)
+            : null,
+        platformSosmed: rawPlatformSosmed.slice(0, 50) || "Media Sosial",
+        diunggahOlehId: user.id,
+      },
+      include: {
+        pemilik: { select: { name: true, nrp: true } },
+        diunggahOleh: { select: { name: true } },
+        unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+        targetUnits: {
+          include: {
+            unitKerja: { select: { id: true, kode: true, nama: true } },
+          },
+        },
+      },
+    });
+
+    revalidatePath("/dokumen");
+    revalidatePath("/");
+
+    return NextResponse.json({
+      ok: true,
+      dokumen: {
+        id: record.id,
+        judul: record.judul,
+        kategori: record.kategori,
+        deskripsi: record.deskripsi,
+        namaFileAsli: record.namaFileAsli,
+        mimeType: record.mimeType,
+        ukuranByte: record.ukuranByte,
+        visibilitas: record.visibilitas,
+        isShareable: record.isShareable,
+        unitKerjaPemilikId: record.unitKerjaPemilikId,
+        unitKerjaPemilikKode: record.unitKerjaPemilik?.kode ?? null,
+        unitKerjaPemilikNama: record.unitKerjaPemilik?.nama ?? null,
+        tipeMedia: record.tipeMedia,
+        urlEksternal: record.urlEksternal,
+        thumbnailUrl: record.thumbnailUrl,
+        platformSosmed: record.platformSosmed,
+        pemilikUserId: record.pemilikUserId,
+        pemilikNama: record.pemilik?.name ?? null,
+        pemilikNrp: record.pemilik?.nrp ?? null,
+        diunggahOlehId: record.diunggahOlehId,
+        diunggahOlehNama: record.diunggahOleh?.name ?? null,
+        targetUnits: record.targetUnits.map((t) => t.unitKerja),
+        createdAtIso: record.createdAt.toISOString().slice(0, 10),
+      },
+    });
+  }
+
+  // Validasi mode FILE
+  if (!(file instanceof File) || file.size === 0) {
+    return NextResponse.json(
+      { ok: false, error: "Pilih file dokumen terlebih dahulu." },
+      { status: 400 },
+    );
+  }
+
+  const mimeType = file.type || "application/octet-stream";
+
+  if (isMediaKategori) {
+    const isPhoto = ALLOWED_MEDIA_IMAGE_MIME.has(mimeType);
+    const isVideo = ALLOWED_MEDIA_VIDEO_MIME.has(mimeType);
+    if (!isPhoto && !isVideo) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Kategori Media hanya mendukung foto (JPG, PNG, WebP, GIF) atau video (MP4, WebM, MOV).",
+        },
+        { status: 400 },
+      );
+    }
+    if (isPhoto && file.size > MEDIA_MAX_PHOTO_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: "Ukuran foto media maksimal 5 MB." },
+        { status: 400 },
+      );
+    }
+    if (isVideo && file.size > MEDIA_MAX_VIDEO_BYTES) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Ukuran video media maksimal 50 MB. Untuk video lebih besar, gunakan opsi Tautan Media Sosial.",
+        },
+        { status: 400 },
+      );
+    }
+  } else {
+    if (file.size > MAX_DOC_FILE_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: "Ukuran file maksimal 15 MB." },
+        { status: 400 },
+      );
+    }
+    if (!ALLOWED_DOC_MIME.has(mimeType)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Format file tidak didukung. Gunakan PDF, Word, Excel, PowerPoint, atau gambar (JPG/PNG/WEBP).",
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   let pemilikUser: {
     id: string;
     name: string;
     nrp: string | null;
+    unitKerjaId: number | null;
     driveFolderId: string | null;
   } | null = null;
 
@@ -137,7 +492,13 @@ export async function POST(request: Request) {
     }
     pemilikUser = await prisma.user.findUnique({
       where: { id: rawPemilikUserId },
-      select: { id: true, name: true, nrp: true, driveFolderId: true },
+      select: {
+        id: true,
+        name: true,
+        nrp: true,
+        unitKerjaId: true,
+        driveFolderId: true,
+      },
     });
     if (!pemilikUser) {
       return NextResponse.json(
@@ -199,6 +560,8 @@ export async function POST(request: Request) {
   const namaFileAsli = file.name.slice(0, 255);
   const judulDefault = namaFileAsli.replace(/\.[^.]+$/, "");
   const judul = (rawJudul || judulDefault).slice(0, 255);
+  const unitKerjaPemilikId =
+    targetUnits[0]?.id ?? pemilikUser?.unitKerjaId ?? user.unitKerjaId ?? null;
 
   try {
     const drive = await getValidDriveAccess();
@@ -222,7 +585,6 @@ export async function POST(request: Request) {
       fileBuffer: Buffer.from(arrayBuffer),
     });
 
-    // Buat Google Drive Shortcut untuk unit ke-2 dst. bila dokumen multi-unit
     const shortcutMap = new Map<number, string | null>();
     for (const sc of shortcutUnits) {
       const shortcutId = await createDriveShortcut({
@@ -244,6 +606,9 @@ export async function POST(request: Request) {
         ukuranByte: file.size,
         driveFileId: uploaded.id,
         visibilitas,
+        isShareable,
+        unitKerjaPemilikId,
+        tipeMedia: "FILE",
         pemilikUserId: pemilikUser?.id ?? null,
         diunggahOlehId: user.id,
         ...(targetUnits.length > 0
@@ -260,6 +625,7 @@ export async function POST(request: Request) {
       include: {
         pemilik: { select: { name: true, nrp: true } },
         diunggahOleh: { select: { name: true } },
+        unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
         targetUnits: {
           include: {
             unitKerja: { select: { id: true, kode: true, nama: true } },
@@ -283,6 +649,14 @@ export async function POST(request: Request) {
         mimeType: record.mimeType,
         ukuranByte: record.ukuranByte,
         visibilitas: record.visibilitas,
+        isShareable: record.isShareable,
+        unitKerjaPemilikId: record.unitKerjaPemilikId,
+        unitKerjaPemilikKode: record.unitKerjaPemilik?.kode ?? null,
+        unitKerjaPemilikNama: record.unitKerjaPemilik?.nama ?? null,
+        tipeMedia: record.tipeMedia,
+        urlEksternal: record.urlEksternal,
+        thumbnailUrl: record.thumbnailUrl,
+        platformSosmed: record.platformSosmed,
         pemilikUserId: record.pemilikUserId,
         pemilikNama: record.pemilik?.name ?? null,
         pemilikNrp: record.pemilik?.nrp ?? null,
