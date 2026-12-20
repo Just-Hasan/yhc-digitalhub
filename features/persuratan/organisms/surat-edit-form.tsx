@@ -47,6 +47,7 @@ import {
     OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
     getFontCssById,
+    rakitHeaderSuratSaja,
     rakitHtmlSuratLengkap,
     type DataEditSuratTerekstrak,
     type SifatMemoKey,
@@ -148,6 +149,42 @@ export function SuratEditForm({
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
     const tanpaKop = !pakaiKopDigital;
+
+    const headerPreviewHtml = useMemo(() => {
+        if (ekstrak.modeRawHtml) return null;
+        return rakitHeaderSuratSaja({
+            tataLetak,
+            nomorTampil: nomorLengkap,
+            tanggalIso,
+            kotaSurat,
+            fontId,
+            lampiran,
+            perihalTeks,
+            judulMemo,
+            memoDari,
+            memoDariJabatan,
+            memoCc,
+            memoCcJabatan,
+            memoKepada,
+            sifatMemo,
+        });
+    }, [
+        ekstrak.modeRawHtml,
+        tataLetak,
+        nomorLengkap,
+        tanggalIso,
+        kotaSurat,
+        fontId,
+        lampiran,
+        perihalTeks,
+        judulMemo,
+        memoDari,
+        memoDariJabatan,
+        memoCc,
+        memoCcJabatan,
+        memoKepada,
+        sifatMemo,
+    ]);
 
     const htmlPratinjauLengkap = useMemo(() => {
         if (ekstrak.modeRawHtml) {
@@ -713,7 +750,10 @@ export function SuratEditForm({
                     templateVersion={0}
                     fontFamilyCss={fontFamilyCss}
                     editable={!isPending}
-                    showInsertNomor={tanpaKop}
+                    showInsertNomor={tataLetak === "BLANK_CANVAS"}
+                    pakaiKopDigital={pakaiKopDigital}
+                    tataLetak={tataLetak}
+                    headerPreviewHtml={headerPreviewHtml}
                     onChangeHtml={setBodyHtml}
                 />
             </div>

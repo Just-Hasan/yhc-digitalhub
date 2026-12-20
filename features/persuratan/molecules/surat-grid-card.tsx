@@ -84,7 +84,7 @@ export function SuratGridCard({
 
     return (
         <div
-            className={`group relative flex flex-col overflow-hidden rounded-xl border bg-white transition-all hover:border-[#11284b]/70 hover:shadow-md ${selected
+            className={`group relative flex flex-col overflow-hidden rounded-none border bg-white transition-all hover:border-[#11284b]/70 hover:shadow-md ${selected
                     ? "border-[#11284b] ring-1 ring-[#11284b]"
                     : "border-slate-200/90"
                 }`}

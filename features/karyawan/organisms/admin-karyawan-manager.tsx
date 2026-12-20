@@ -83,7 +83,7 @@ import {
 import { KaryawanFormDialog } from "../molecules/karyawan-form-dialog";
 import { TIPE_KEPEGAWAIAN_META } from "../types";
 
-const KARYAWAN_PER_PAGE = 20;
+const KARYAWAN_PER_PAGE = 12;
 
 function buatDaftarHalaman(
   current: number,

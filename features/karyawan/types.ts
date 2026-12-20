@@ -28,6 +28,7 @@ export interface PersonelKaryawanItem {
   hasFotoProfil: boolean;
   isTimPartnership: boolean;
   isHumanCapital: boolean;
+  isAdminUnit: boolean;
   unitKerjaId: number | null;
   unitKerjaKode: string | null;
   unitKerjaNama: string | null;

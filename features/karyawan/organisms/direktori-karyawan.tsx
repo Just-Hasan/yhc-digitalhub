@@ -1,30 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
-  Briefcase,
-  Building2,
-  Calendar,
-  Camera,
-  Download,
-  ExternalLink,
-  FileText,
   Handshake,
-  Loader2,
-  Mail,
+  MessageCircle,
   Phone,
   Search,
-  ShieldCheck,
   UserCheck,
   Users,
   UserX,
 } from "lucide-react";
-import { toast } from "sonner";
 import type { TipeKepegawaian } from "@/generated/prisma/client";
 import {
   Badge,
-  Button,
   Input,
   Pagination,
   PaginationContent,
@@ -38,14 +26,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
 } from "@/components/shared/atoms";
-import { KATEGORI_DOKUMEN_META } from "@/lib/dokumen-utils";
+import { buildWhatsAppUrl } from "@/lib/phone-utils";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
@@ -55,6 +37,7 @@ import {
   hitungStatusKontrak,
   type PersonelKaryawanItem,
 } from "../types";
+import { KaryawanDetailDrawer } from "./karyawan-detail-drawer";
 
 const PERSONEL_PER_PAGE = 12;
 
@@ -63,6 +46,7 @@ export interface DirektoriKaryawanProps {
   unitKerjaList: Array<{ id: number; kode: string; nama: string }>;
   canSeeAllUnits: boolean;
   canEditFoto: boolean;
+  canUploadDokumenPersonal: boolean;
   currentUserId: string;
   driveConnected: boolean;
 }
@@ -100,10 +84,10 @@ export function DirektoriKaryawan({
   unitKerjaList,
   canSeeAllUnits,
   canEditFoto,
+  canUploadDokumenPersonal,
   currentUserId,
   driveConnected,
 }: DirektoriKaryawanProps) {
-  const router = useRouter();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [filterUnit, setFilterUnit] = useState("ALL");
@@ -113,7 +97,6 @@ export function DirektoriKaryawan({
   const [filterTipe, setFilterTipe] = useState<"ALL" | TipeKepegawaian>("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [uploadingFoto, setUploadingFoto] = useState(false);
   const [fotoVersion, setFotoVersion] = useState(0);
 
   const selected = useMemo(
@@ -169,34 +152,6 @@ export function DirektoriKaryawan({
     () => items.filter((i) => i.isTimPartnership).length,
     [items],
   );
-
-  async function handleFotoUpload(targetId: string, file: File) {
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Ukuran foto profil maksimal 5 MB.");
-      return;
-    }
-    setUploadingFoto(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch(`/api/karyawan/${targetId}/foto`, {
-        method: "POST",
-        body: fd,
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        toast.error(json.error ?? "Gagal mengunggah foto profil.");
-        return;
-      }
-      toast.success("Foto profil berhasil diperbarui.");
-      setFotoVersion((v) => v + 1);
-      router.refresh();
-    } catch {
-      toast.error("Koneksi terputus saat mengunggah foto profil.");
-    } finally {
-      setUploadingFoto(false);
-    }
-  }
 
   return (
     <div className="space-y-6">
@@ -377,10 +332,29 @@ export function DirektoriKaryawan({
 
                   {/* Nomor Telepon ringkas */}
                   {item.noTelepon && (
-                    <p className="inline-flex items-center gap-1.5 truncate text-xs text-slate-600">
-                      <Phone className="size-3.5 shrink-0 text-slate-400" />
-                      <span className="truncate">{item.noTelepon}</span>
-                    </p>
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                        <Phone className="size-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate">{item.noTelepon}</span>
+                      </span>
+                      {(() => {
+                        const wa = buildWhatsAppUrl(item.noTelepon);
+                        if (!wa) return null;
+                        return (
+                          <a
+                            href={wa}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Chat WhatsApp ${item.name}`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                          >
+                            <MessageCircle className="size-3" />
+                            WA
+                          </a>
+                        );
+                      })()}
+                    </div>
                   )}
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -395,6 +369,14 @@ export function DirektoriKaryawan({
                     <Badge variant="outline" className="text-[10px]">
                       {JENJANG_LABEL[item.jenjangJabatan]}
                     </Badge>
+                    {item.isAdminUnit && (
+                      <Badge
+                        variant="outline"
+                        className="border-sky-200 bg-sky-50 text-[10px] text-sky-800"
+                      >
+                        Admin Unit
+                      </Badge>
+                    )}
                     {item.isTimPartnership && (
                       <Badge
                         variant="outline"
@@ -516,265 +498,21 @@ export function DirektoriKaryawan({
         </>
       )}
 
-      {/* Detail Sheet Personel */}
-      <Sheet
+      {/* Drawer Detail Karyawan Ber-Tab (Informasi + WA, Status Kepegawaian, Multi-File Dokumen) */}
+      <KaryawanDetailDrawer
+        karyawan={selected}
         open={Boolean(selected)}
         onOpenChange={(open) => {
           if (!open) setSelectedId(null);
         }}
-      >
-        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-          {selected && (
-            <div className="space-y-5">
-              <SheetHeader className="text-left">
-                <div className="flex items-center gap-4">
-                  <div className="relative">
-                    {selected.hasFotoProfil ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={`/api/karyawan/${selected.id}/foto?v=${fotoVersion}`}
-                        alt={selected.name}
-                        className="size-16 rounded-full border border-slate-200 object-cover"
-                      />
-                    ) : (
-                      <div className="flex size-16 items-center justify-center rounded-full bg-[#11284b]/10 text-lg font-semibold text-[#11284b]">
-                        {getInitials(selected.name)}
-                      </div>
-                    )}
-
-                    {(canEditFoto || selected.id === currentUserId) &&
-                      driveConnected && (
-                        <label
-                          title="Ubah Foto Profil"
-                          className="absolute -bottom-1 -right-1 flex size-7 cursor-pointer items-center justify-center rounded-full border border-white bg-[#11284b] text-white shadow hover:bg-[#1a3b70]"
-                        >
-                          {uploadingFoto ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <Camera className="size-3.5" />
-                          )}
-                          <input
-                            type="file"
-                            className="hidden"
-                            disabled={uploadingFoto}
-                            accept="image/jpeg,image/png,image/webp"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) handleFotoUpload(selected.id, f);
-                            }}
-                          />
-                        </label>
-                      )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <SheetTitle className="text-lg text-slate-900">
-                      {selected.name}
-                    </SheetTitle>
-                    <SheetDescription className="text-xs">
-                      {selected.namaJabatan ||
-                        JENJANG_LABEL[selected.jenjangJabatan]}{" "}
-                      &bull; {selected.nrp || "NRP belum diatur"}
-                    </SheetDescription>
-                  </div>
-                </div>
-              </SheetHeader>
-
-              <div className="flex flex-wrap gap-1.5">
-                <Badge
-                  variant="outline"
-                  className={
-                    selected.statusAktif
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-slate-200 bg-slate-100 text-slate-600"
-                  }
-                >
-                  {selected.statusAktif ? "Karyawan Aktif" : "Tidak Aktif"}
-                </Badge>
-                {selected.tipeKepegawaian && (
-                  <Badge
-                    variant="outline"
-                    className={
-                      TIPE_KEPEGAWAIAN_META[selected.tipeKepegawaian].badgeClass
-                    }
-                  >
-                    {TIPE_KEPEGAWAIAN_META[selected.tipeKepegawaian].label}
-                  </Badge>
-                )}
-                <Badge variant="secondary">
-                  {JENJANG_LABEL[selected.jenjangJabatan]}
-                </Badge>
-                {selected.isTimPartnership && (
-                  <Badge
-                    variant="outline"
-                    className="border-blue-200 bg-blue-50 text-blue-800"
-                  >
-                    <Handshake className="size-3" />
-                    Tim Partnership
-                  </Badge>
-                )}
-                {selected.isHumanCapital && (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-200 bg-amber-50 text-amber-800"
-                  >
-                    <ShieldCheck className="size-3" />
-                    Human Capital
-                  </Badge>
-                )}
-              </div>
-
-              <Separator />
-
-              <div className="grid grid-cols-1 gap-3 text-sm">
-                <div className="flex items-center gap-2.5 text-slate-700">
-                  <Mail className="size-4 text-slate-400" />
-                  <span>{selected.email}</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-slate-700">
-                  <Phone className="size-4 text-slate-400" />
-                  {selected.noTelepon ? (
-                    <a
-                      href={`tel:${selected.noTelepon.replace(/\s+/g, "")}`}
-                      className="text-[#11284b] hover:underline"
-                    >
-                      {selected.noTelepon}
-                    </a>
-                  ) : (
-                    <span className="text-slate-400">Belum diisi</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2.5 text-slate-700">
-                  <Building2 className="size-4 text-slate-400" />
-                  <span>
-                    {selected.unitKerjaNama
-                      ? `${selected.unitKerjaNama} (${selected.unitKerjaKode})`
-                      : "Pusat / Lintas Unit"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 text-slate-700">
-                  <Briefcase className="size-4 text-slate-400" />
-                  <span>{selected.namaJabatan || "—"}</span>
-                </div>
-
-                {/* Informasi Kepegawaian & Masa Kerja (adaptif sesuai tipe) */}
-                <div className="space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                    <Calendar className="size-3.5 text-[#11284b]" />
-                    Status Kepegawaian &amp; Masa Kerja
-                  </div>
-                  {selected.tipeKepegawaian === "PKWTT" ? (
-                    <div className="space-y-1 text-xs">
-                      <p className="font-medium text-emerald-700">
-                        Karyawan Tetap / Permanen (PKWTT)
-                      </p>
-                      {selected.tanggalMulaiKontrak && (
-                        <p className="text-slate-600">
-                          Mulai Bergabung:{" "}
-                          <strong>
-                            {formatTanggalSuratIndonesia(
-                              selected.tanggalMulaiKontrak,
-                            )}
-                          </strong>
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <p className="text-slate-500">Tanggal Mulai</p>
-                        <p className="font-medium text-slate-800">
-                          {selected.tanggalMulaiKontrak
-                            ? formatTanggalSuratIndonesia(
-                                selected.tanggalMulaiKontrak,
-                              )
-                            : "—"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-slate-500">Tanggal Berakhir</p>
-                        <p className="font-medium text-slate-800">
-                          {selected.tanggalBerakhirKontrak
-                            ? formatTanggalSuratIndonesia(
-                                selected.tanggalBerakhirKontrak,
-                              )
-                            : "—"}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <Separator />
-
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Dokumen Personal ({selected.dokumenPersonal.length})
-                </h3>
-                {selected.dokumenPersonal.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-                    Belum ada dokumen personal (SPK, SK, Kontrak) untuk karyawan
-                    ini.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {selected.dokumenPersonal.map((dok) => {
-                      const meta = KATEGORI_DOKUMEN_META[dok.kategori];
-                      return (
-                        <div
-                          key={dok.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 p-2.5"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <FileText className="size-3.5 shrink-0 text-[#11284b]" />
-                              <p className="truncate text-xs font-medium text-slate-900">
-                                {dok.judul}
-                              </p>
-                            </div>
-                            <div className="mt-1 flex items-center gap-1.5">
-                              <Badge
-                                variant="outline"
-                                className={`text-[10px] ${meta?.className ?? ""}`}
-                              >
-                                {meta?.label ?? dok.kategori}
-                              </Badge>
-                              <span className="text-[11px] text-slate-400">
-                                {dok.createdAtIso}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <Button variant="ghost" size="icon" asChild>
-                              <a
-                                href={`/api/dokumen/${dok.id}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`Buka ${dok.judul}`}
-                              >
-                                <ExternalLink className="size-3.5" />
-                              </a>
-                            </Button>
-                            <Button variant="ghost" size="icon" asChild>
-                              <a
-                                href={`/api/dokumen/${dok.id}?download=1`}
-                                aria-label={`Unduh ${dok.judul}`}
-                              >
-                                <Download className="size-3.5" />
-                              </a>
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </SheetContent>
-      </Sheet>
+        canEditFoto={Boolean(
+          selected && (canEditFoto || selected.id === currentUserId),
+        )}
+        canUploadDokumenPersonal={canUploadDokumenPersonal}
+        driveConnected={driveConnected}
+        fotoVersion={fotoVersion}
+        onFotoUpdated={() => setFotoVersion((v) => v + 1)}
+      />
     </div>
   );
 }

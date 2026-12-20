@@ -86,6 +86,7 @@ async function BuatSuratContent({
       </div>
 
       <SuratGeneratorForm
+        key={resolvedParams.template ?? "default"}
         penerbitList={penerbitList}
         perihalList={perihalList}
         unitList={unitList}

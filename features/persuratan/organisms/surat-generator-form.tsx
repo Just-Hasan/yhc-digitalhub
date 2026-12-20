@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
 import {
@@ -37,6 +38,7 @@ import {
     formatPratinjauNomor,
     getFontCssById,
     getTemplateGaleriById,
+    rakitHeaderSuratSaja,
     rakitHtmlSuratLengkap,
     tanggalHariIniWITA,
     type SifatMemoKey,
@@ -58,7 +60,21 @@ interface HasilGenerate {
     isiHtmlFinal: string;
 }
 
-export function SuratGeneratorForm({
+export function SuratGeneratorForm(props: SuratGeneratorFormProps) {
+    const searchParams = useSearchParams();
+    const activeTemplateId =
+        searchParams.get("template") ?? props.initialTemplateId;
+
+    return (
+        <SuratGeneratorFormInner
+            key={activeTemplateId ?? "default"}
+            {...props}
+            initialTemplateId={activeTemplateId}
+        />
+    );
+}
+
+function SuratGeneratorFormInner({
     penerbitList,
     perihalList,
     unitList,
@@ -157,6 +173,42 @@ export function SuratGeneratorForm({
     }, [hasil, kodePenerbit, kodePerihal, tanggalSurat, isBackdate]);
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
+
+    const headerPreviewHtml = useMemo(
+        () =>
+            rakitHeaderSuratSaja({
+                tataLetak,
+                nomorTampil,
+                tanggalIso: tanggalSurat,
+                kotaSurat,
+                fontId,
+                lampiran,
+                perihalTeks,
+                judulMemo,
+                memoDari,
+                memoDariJabatan,
+                memoCc,
+                memoCcJabatan,
+                memoKepada,
+                sifatMemo,
+            }),
+        [
+            tataLetak,
+            nomorTampil,
+            tanggalSurat,
+            kotaSurat,
+            fontId,
+            lampiran,
+            perihalTeks,
+            judulMemo,
+            memoDari,
+            memoDariJabatan,
+            memoCc,
+            memoCcJabatan,
+            memoKepada,
+            sifatMemo,
+        ],
+    );
 
     const htmlPratinjauLengkap = useMemo(() => {
         if (hasil) return hasil.isiHtmlFinal;
@@ -537,14 +589,17 @@ export function SuratGeneratorForm({
                 </Button>
             </div>
 
-            {/* Area 1: Rich Text Editor */}
+            {/* Area 1: Rich Text Editor (Kanvas A4 WYSIWYG 1:1) */}
             <div className={modeTampilan === "tulis" ? "print:hidden" : "hidden"}>
                 <SuratEditor
                     initialHtml={editorSeedHtml}
                     templateVersion={templateVersion}
                     fontFamilyCss={fontFamilyCss}
                     editable={!terkunci && !isPending}
-                    showInsertNomor={tanpaKop}
+                    showInsertNomor={tataLetak === "BLANK_CANVAS"}
+                    pakaiKopDigital={pakaiKopDigital}
+                    tataLetak={tataLetak}
+                    headerPreviewHtml={headerPreviewHtml}
                     onChangeHtml={setBodyHtml}
                 />
             </div>

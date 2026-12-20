@@ -153,8 +153,12 @@ export function NavbarHeader({
       ? [
           {
             href: "/karyawan",
-            judul: "Personel Karyawan",
-            deskripsi: "Direktori personel, status aktif, kontrak & dokumen.",
+            judul: isAdmin
+              ? "Direktori & Manajemen Karyawan"
+              : "Direktori Karyawan",
+            deskripsi: isAdmin
+              ? "Personel, status kepegawaian, dokumen personal, akun, peran & unit kerja."
+              : "Direktori personel, kontak WA, status kepegawaian & dokumen personal.",
           },
         ]
       : []),
@@ -164,15 +168,6 @@ export function NavbarHeader({
             href: "/inventaris",
             judul: "Inventaris & Aset Sekretariat",
             deskripsi: "Daftar kendaraan, perangkat IT & aset (khusus HC).",
-          },
-        ]
-      : []),
-    ...(isAdmin
-      ? [
-          {
-            href: "/admin/karyawan",
-            judul: "Admin Karyawan & Unit",
-            deskripsi: "Kelola akun karyawan, CSV, peran Admin Unit & unit kerja.",
           },
         ]
       : []),
@@ -250,7 +245,9 @@ export function NavbarHeader({
                     onClick={() => setMobileMenuOpen(false)}
                     className="rounded-md px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
                   >
-                    Personel Karyawan
+                    {isAdmin
+                      ? "Direktori & Manajemen Karyawan"
+                      : "Direktori Karyawan"}
                   </Link>
                 )}
                 {bisaKelolaInventaris && (
@@ -260,15 +257,6 @@ export function NavbarHeader({
                     className="rounded-md px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
                   >
                     Inventaris &amp; Aset Sekretariat
-                  </Link>
-                )}
-                {isAdmin && (
-                  <Link
-                    href="/admin/karyawan"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-md px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100"
-                  >
-                    Admin Karyawan &amp; Unit
                   </Link>
                 )}
                 <Link

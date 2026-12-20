@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { useEditorState, useTiptap } from "@tiptap/react";
 import {
     AlignCenter,
     AlignJustify,
     AlignLeft,
     AlignRight,
+    ArrowUpDown,
     Bold,
+    Check,
     ChevronDown,
     Code,
     FileCode,
@@ -26,9 +29,16 @@ import {
     Undo2,
     Unlink,
 } from "lucide-react";
-import { Button, Separator } from "@/components/shared/atoms";
+import {
+    Button,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    Separator,
+} from "@/components/shared/atoms";
 import { EditorToolbarButton } from "@/features/persuratan";
 import { OPSI_FONT_SURAT, TOKEN_NOMOR_SURAT } from "@/lib/template-surat";
+import { OPSI_LINE_HEIGHT } from "../extensions/line-height";
 /**
  * Molecule: Toolbar Rich Text Editor lengkap ala Filament (Heading, Font, Format, Link, Struktur, Tabel).
  */
@@ -42,6 +52,7 @@ export function EditorToolbar({
     onInsertImage?: () => void;
 }) {
     const { editor } = useTiptap();
+    const [lineSpacingOpen, setLineSpacingOpen] = useState(false);
 
     const state = useEditorState({
         editor,
@@ -55,6 +66,10 @@ export function EditorToolbar({
                         : "0",
             activeFont:
                 (e?.getAttributes("textStyle")?.fontFamily as string | undefined) ??
+                "",
+            activeLineHeight:
+                (e?.getAttributes("paragraph")?.lineHeight as string | null | undefined) ??
+                (e?.getAttributes("heading")?.lineHeight as string | null | undefined) ??
                 "",
             bold: e?.isActive("bold") ?? false,
             italic: e?.isActive("italic") ?? false,
@@ -262,6 +277,119 @@ export function EditorToolbar({
                 <AlignJustify className="size-4" />
             </EditorToolbarButton>
 
+            {/* Spasi Baris (Line Spacing) */}
+            <Popover open={lineSpacingOpen} onOpenChange={setLineSpacingOpen}>
+                <PopoverTrigger asChild>
+                    <Button
+                        type="button"
+                        variant={state.activeLineHeight ? "secondary" : "ghost"}
+                        size="sm"
+                        title="Spasi Baris (Line Spacing)"
+                        aria-label="Spasi Baris"
+                        className={`h-8 gap-1 px-2 text-xs font-medium ${
+                            state.activeLineHeight
+                                ? "bg-slate-200/80 text-[#11284b]"
+                                : "text-slate-700 hover:bg-slate-200/60"
+                        }`}
+                    >
+                        <ArrowUpDown className="size-3.5" />
+                        {state.activeLineHeight && (
+                            <span className="tabular-nums text-[11px]">
+                                {OPSI_LINE_HEIGHT.find(
+                                    (o) => o.value === state.activeLineHeight,
+                                )?.label ?? state.activeLineHeight}
+                            </span>
+                        )}
+                        <ChevronDown className="size-3 text-slate-400" />
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                    align="start"
+                    sideOffset={6}
+                    className="w-52 p-1.5"
+                >
+                    <div className="px-2 py-1 text-[11px] font-medium text-slate-500">
+                        Spasi baris (paragraf aktif)
+                    </div>
+                    <div className="space-y-0.5">
+                        {OPSI_LINE_HEIGHT.map((opsi) => {
+                            const aktif = state.activeLineHeight === opsi.value;
+                            return (
+                                <button
+                                    key={opsi.value}
+                                    type="button"
+                                    onClick={() => {
+                                        editor
+                                            .chain()
+                                            .focus()
+                                            .setLineHeight(opsi.value)
+                                            .run();
+                                        setLineSpacingOpen(false);
+                                    }}
+                                    className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
+                                        aktif
+                                            ? "bg-slate-100 font-semibold text-[#11284b]"
+                                            : "text-slate-700 hover:bg-slate-50"
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <span className="w-7 tabular-nums font-medium">
+                                            {opsi.label}
+                                        </span>
+                                        <span className="text-[11px] text-slate-400">
+                                            {opsi.keterangan}
+                                        </span>
+                                    </span>
+                                    {aktif && (
+                                        <Check className="size-3.5 text-[#11284b]" />
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <Separator className="my-1.5" />
+
+                    <div className="px-2 py-1 text-[11px] font-medium text-slate-500">
+                        Terapkan ke seluruh surat
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 px-1 pb-1">
+                        {OPSI_LINE_HEIGHT.map((opsi) => (
+                            <button
+                                key={`all-${opsi.value}`}
+                                type="button"
+                                onClick={() => {
+                                    editor
+                                        .chain()
+                                        .focus()
+                                        .setDocumentLineHeight(opsi.value)
+                                        .run();
+                                    setLineSpacingOpen(false);
+                                }}
+                                className="rounded-md border border-slate-200 bg-white px-1.5 py-1 text-center text-[11px] font-medium tabular-nums text-slate-700 transition-colors hover:border-[#11284b]/40 hover:bg-slate-50 hover:text-[#11284b]"
+                            >
+                                {opsi.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            editor
+                                .chain()
+                                .focus()
+                                .setDocumentLineHeight(null)
+                                .run();
+                            setLineSpacingOpen(false);
+                        }}
+                        className="mt-0.5 w-full rounded-md px-2 py-1.5 text-left text-[11px] text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800"
+                    >
+                        Reset spasi seluruh surat ke bawaan
+                    </button>
+                </PopoverContent>
+            </Popover>
+
             <Separator orientation="vertical" className="mx-1 h-5" />
 
             {/* Daftar, Kutipan, Garis Pemisah, Blok Kode */}
@@ -365,7 +493,13 @@ export function EditorToolbar({
             <EditorToolbarButton
                 tooltip="Bersihkan Format Teks"
                 onClick={() =>
-                    editor.chain().focus().unsetAllMarks().clearNodes().run()
+                    editor
+                        .chain()
+                        .focus()
+                        .unsetAllMarks()
+                        .clearNodes()
+                        .unsetLineHeight()
+                        .run()
                 }
             >
                 <RemoveFormatting className="size-4" />

@@ -9,9 +9,11 @@ import {
   ChevronsUpDown,
   Compass,
   Download,
+  ExternalLink,
   FileText,
   Globe,
   ImageIcon,
+  Layers,
   Loader2,
   Mail,
   MapPin,
@@ -57,8 +59,17 @@ import {
   CardTitle,
 } from "@/components/shared/molecules";
 import { simpanProfilUnitAction } from "@/app/profil-unit/actions";
+import { compressImageFile } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
-import type { ProfilUnitData } from "../types";
+import { SosmedPlatformIcon } from "../atoms/sosmed-platform-icon";
+import { KontakSosmedRepeater } from "../molecules/kontak-sosmed-repeater";
+import { ProgramUnitRepeater } from "../molecules/program-unit-repeater";
+import {
+  PLATFORM_SOSMED_OPTIONS,
+  type KontakSosmedItem,
+  type ProfilUnitData,
+  type ProgramUnitItem,
+} from "../types";
 
 export interface CompanyProfileViewProps {
   units: ProfilUnitData[];
@@ -92,9 +103,17 @@ export function CompanyProfileView({
   const [fAlamat, setFAlamat] = useState("");
   const [fWebsite, setFWebsite] = useState("");
   const [fMediaSosial, setFMediaSosial] = useState("");
+  const [fProgramUnit, setFProgramUnit] = useState<ProgramUnitItem[]>([]);
+  const [fKontakSosmed, setFKontakSosmed] = useState<KontakSosmedItem[]>([]);
 
-  // Upload state
+  // Upload & Optimistic Replace preview state (0ms instant swap + rollback on error)
   const [uploadingKind, setUploadingKind] = useState<string | null>(null);
+  const [optimisticLogoByUnit, setOptimisticLogoByUnit] = useState<
+    Record<number, string>
+  >({});
+  const [optimisticStrukturByUnit, setOptimisticStrukturByUnit] = useState<
+    Record<number, string>
+  >({});
   const [galeriJudul, setGaleriJudul] = useState("");
 
   const activeUnit = useMemo(
@@ -121,7 +140,8 @@ export function CompanyProfileView({
         activeUnit.whatsappKontak ||
         activeUnit.alamatKontak ||
         activeUnit.websiteKontak ||
-        activeUnit.mediaSosial),
+        activeUnit.mediaSosial ||
+        activeUnit.kontakSosmed.length > 0),
   );
 
   function bukaEdit() {
@@ -135,6 +155,8 @@ export function CompanyProfileView({
     setFAlamat(activeUnit.alamatKontak);
     setFWebsite(activeUnit.websiteKontak);
     setFMediaSosial(activeUnit.mediaSosial);
+    setFProgramUnit(activeUnit.programUnit ?? []);
+    setFKontakSosmed(activeUnit.kontakSosmed ?? []);
     setEditOpen(true);
   }
 
@@ -153,6 +175,8 @@ export function CompanyProfileView({
         alamatKontak: fAlamat,
         websiteKontak: fWebsite,
         mediaSosial: fMediaSosial,
+        programUnit: fProgramUnit,
+        kontakSosmed: fKontakSosmed,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -166,30 +190,67 @@ export function CompanyProfileView({
 
   async function handleUploadMedia(
     kind: "logo" | "struktur" | "pdf" | "galeri",
-    file: File,
+    rawFile: File,
   ) {
     if (!activeUnit) return;
-    if (file.size > 15 * 1024 * 1024) {
+    if (rawFile.size > 15 * 1024 * 1024) {
       toast.error("Ukuran file maksimal 15 MB.");
       return;
     }
+
+    const unitId = activeUnit.unitKerjaId;
+    let optimisticBlobUrl: string | null = null;
+    if (rawFile.type.startsWith("image/") && (kind === "logo" || kind === "struktur")) {
+      optimisticBlobUrl = URL.createObjectURL(rawFile);
+      if (kind === "logo") {
+        setOptimisticLogoByUnit((prev) => ({ ...prev, [unitId]: optimisticBlobUrl! }));
+      } else {
+        setOptimisticStrukturByUnit((prev) => ({ ...prev, [unitId]: optimisticBlobUrl! }));
+      }
+    }
+
     setUploadingKind(kind);
     try {
+      let fileToUpload = rawFile;
+      if (rawFile.type.startsWith("image/")) {
+        const compressed = await compressImageFile(rawFile, {
+          maxWidth: kind === "logo" ? 640 : 1800,
+          maxHeight: kind === "logo" ? 640 : 1800,
+          quality: 0.85,
+          outputType: "image/webp",
+        });
+        fileToUpload = compressed.file;
+      }
+
       const fd = new FormData();
       fd.append("kind", kind);
-      fd.append("file", file);
+      fd.append("file", fileToUpload);
       if (kind === "galeri" && galeriJudul.trim()) {
         fd.append("judul", galeriJudul.trim());
       }
-      const res = await fetch(
-        `/api/profil-unit/${activeUnit.unitKerjaId}/media`,
-        {
-          method: "POST",
-          body: fd,
-        },
-      );
+      const res = await fetch(`/api/profil-unit/${unitId}/media`, {
+        method: "POST",
+        body: fd,
+      });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
+        // Rollback otomatis bila gagal
+        if (optimisticBlobUrl) {
+          URL.revokeObjectURL(optimisticBlobUrl);
+          if (kind === "logo") {
+            setOptimisticLogoByUnit((prev) => {
+              const next = { ...prev };
+              delete next[unitId];
+              return next;
+            });
+          } else if (kind === "struktur") {
+            setOptimisticStrukturByUnit((prev) => {
+              const next = { ...prev };
+              delete next[unitId];
+              return next;
+            });
+          }
+        }
         toast.error(json.error ?? "Gagal mengunggah media.");
         return;
       }
@@ -206,6 +267,22 @@ export function CompanyProfileView({
       setMediaVersion((v) => v + 1);
       router.refresh();
     } catch {
+      if (optimisticBlobUrl) {
+        URL.revokeObjectURL(optimisticBlobUrl);
+        if (kind === "logo") {
+          setOptimisticLogoByUnit((prev) => {
+            const next = { ...prev };
+            delete next[unitId];
+            return next;
+          });
+        } else if (kind === "struktur") {
+          setOptimisticStrukturByUnit((prev) => {
+            const next = { ...prev };
+            delete next[unitId];
+            return next;
+          });
+        }
+      }
       toast.error("Koneksi terputus saat mengunggah file.");
     } finally {
       setUploadingKind(null);
@@ -331,14 +408,21 @@ export function CompanyProfileView({
           <CardContent className="space-y-5 p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
-                {/* Logo Unit Kerja */}
+                {/* Logo Unit Kerja (Optimistic Replace) */}
                 <div className="relative shrink-0">
-                  {activeUnit.hasLogo ? (
+                  {optimisticLogoByUnit[activeUnit.unitKerjaId] ||
+                  activeUnit.hasLogo ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={`/api/profil-unit/${activeUnit.unitKerjaId}/media?kind=logo&v=${mediaVersion}`}
+                      src={
+                        optimisticLogoByUnit[activeUnit.unitKerjaId] ||
+                        `/api/profil-unit/${activeUnit.unitKerjaId}/media?kind=logo&v=${mediaVersion}`
+                      }
                       alt={`Logo ${activeUnit.unitNama}`}
-                      className="size-20 rounded-2xl border border-slate-200 bg-white object-contain p-2 shadow-xs"
+                      className={cn(
+                        "size-20 rounded-2xl border border-slate-200 bg-white object-contain p-2 shadow-xs transition-opacity",
+                        uploadingKind === "logo" && "opacity-70",
+                      )}
                     />
                   ) : (
                     <div className="flex size-20 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-[#11284b]">
@@ -517,6 +601,63 @@ export function CompanyProfileView({
           </Card>
         </div>
 
+        {/* Section Program Unit Kerja (contoh: HAFECS, Digitalis, dll.) */}
+        <Card className="border-slate-200/80 shadow-xs">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+            <CardTitle className="flex items-center gap-2 text-base text-[#11284b]">
+              <Layers className="size-4" />
+              Program Unit Kerja ({activeUnit.programUnit.length})
+            </CardTitle>
+            {canEdit && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={bukaEdit}
+                className="print:hidden h-7 text-xs text-slate-600"
+              >
+                <Pencil className="size-3.5" />
+                Kelola Program
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent>
+            {activeUnit.programUnit.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                Belum ada program unggulan yang dicantumkan untuk unit kerja ini.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {activeUnit.programUnit.map((prg) => (
+                  <div
+                    key={prg.id}
+                    className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {prg.nama}
+                      </p>
+                      {prg.kategori && (
+                        <Badge
+                          variant="secondary"
+                          className="shrink-0 bg-white text-[10px] text-[#11284b]"
+                        >
+                          {prg.kategori}
+                        </Badge>
+                      )}
+                    </div>
+                    {prg.deskripsi && (
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                        {prg.deskripsi}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         {/* Section Kontak Unit Kerja */}
         <Card className="border-slate-200/80 shadow-xs">
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
@@ -610,6 +751,36 @@ export function CompanyProfileView({
                     </div>
                   </div>
                 )}
+                {activeUnit.kontakSosmed.length > 0 && (
+                  <div className="space-y-2 rounded-lg border border-slate-100 bg-slate-50/70 p-3 sm:col-span-2 lg:col-span-3">
+                    <p className="text-[11px] font-medium text-slate-500">
+                      Media Sosial &amp; Kanal Resmi
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {activeUnit.kontakSosmed.map((sm) => {
+                        const meta = PLATFORM_SOSMED_OPTIONS.find(
+                          (p) => p.key === sm.platform,
+                        );
+                        return (
+                          <a
+                            key={sm.id}
+                            href={sm.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition-colors hover:border-[#11284b]/40 hover:bg-slate-50"
+                          >
+                            <SosmedPlatformIcon
+                              platform={sm.platform}
+                              className="size-4"
+                            />
+                            <span>{sm.label || meta?.label || sm.platform}</span>
+                            <ExternalLink className="size-3 text-slate-400" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {activeUnit.alamatKontak && (
                   <div className="flex items-start gap-2.5 rounded-lg border border-slate-100 bg-slate-50/70 p-3 sm:col-span-2 lg:col-span-3">
                     <MapPin className="mt-0.5 size-4 shrink-0 text-[#11284b]" />
@@ -665,7 +836,19 @@ export function CompanyProfileView({
             )}
           </CardHeader>
           <CardContent>
-            {activeUnit.hasStrukturOrg ? (
+            {optimisticStrukturByUnit[activeUnit.unitKerjaId] ? (
+              <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={optimisticStrukturByUnit[activeUnit.unitKerjaId]}
+                  alt={`Struktur Organisasi ${activeUnit.unitNama}`}
+                  className={cn(
+                    "mx-auto max-h-[540px] w-auto rounded object-contain transition-opacity",
+                    uploadingKind === "struktur" && "opacity-70",
+                  )}
+                />
+              </div>
+            ) : activeUnit.hasStrukturOrg ? (
               activeUnit.strukturOrgMime === "application/pdf" ? (
                 <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center gap-2.5">
@@ -837,6 +1020,20 @@ export function CompanyProfileView({
                 />
               </div>
             </div>
+
+            <Separator />
+
+            <ProgramUnitRepeater
+              items={fProgramUnit}
+              onChange={setFProgramUnit}
+            />
+
+            <Separator />
+
+            <KontakSosmedRepeater
+              items={fKontakSosmed}
+              onChange={setFKontakSosmed}
+            />
 
             <Separator />
 
