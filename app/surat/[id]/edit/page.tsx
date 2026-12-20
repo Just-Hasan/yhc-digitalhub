@@ -152,6 +152,12 @@ async function EditSuratContent({
         initialStatus={surat.status}
         initialVisibilitas={surat.visibilitas}
         initialTargetUnitIds={initialTargetUnitIds}
+        perihalKode={surat.perihal.kode}
+        initialSubKategoriSk={surat.subKategoriSk}
+        initialStatusPengembalianPks={surat.statusPengembalianPks}
+        initialCatatanPks={surat.catatanPks}
+        initialPakaiKopDigital={surat.pakaiKopDigital}
+        initialKotaSurat={surat.kotaSurat}
         unitList={unitList}
         ekstrak={ekstrak}
       />

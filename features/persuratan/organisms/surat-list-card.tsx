@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -47,6 +47,7 @@ import {
   CardTitle,
 } from "@/components/shared/molecules";
 import { SuratGridCard, SuratListRow, type SuratListItemData } from "@/features/persuratan";
+import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
 import { bulkHapusSuratAction } from "@/app/surat/actions";
 
 export interface KodeNamaFilterOpsi {
@@ -63,6 +64,7 @@ export interface SuratListCardProps {
     perihalList?: KodeNamaFilterOpsi[];
     penerbitList?: KodeNamaFilterOpsi[];
     initialPerihalKode?: string;
+    initialSubSk?: string;
 }
 
 type CakupanFilter =
@@ -71,7 +73,9 @@ type CakupanFilter =
     | "UNIT_SAYA"
     | "SEMUA_KARYAWAN"
     | "KEPALA_UNIT"
-    | "EKSEKUTIF";
+    | "EKSEKUTIF"
+    | "ADMIN_ONLY"
+    | "PKS_BELUM_KEMBALI";
 
 type SortByKey = "NOMOR" | "TANGGAL" | "PERIHAL";
 
@@ -114,6 +118,7 @@ export function SuratListCard({
     perihalList = [],
     penerbitList = [],
     initialPerihalKode = "",
+    initialSubSk = "",
 }: SuratListCardProps) {
     const router = useRouter();
     const [viewMode, setViewMode] = useState<"list" | "grid">("list");
@@ -122,6 +127,7 @@ export function SuratListCard({
     const [filterPerihal, setFilterPerihal] = useState(
         initialPerihalKode || "ALL",
     );
+    const [filterSubSk, setFilterSubSk] = useState(initialSubSk || "ALL");
     const [filterPenerbit, setFilterPenerbit] = useState("ALL");
     const [sortBy, setSortBy] = useState<SortByKey>("NOMOR");
     const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
@@ -129,11 +135,6 @@ export function SuratListCard({
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
     const [isPending, startTransition] = useTransition();
-
-    useEffect(() => {
-        setFilterPerihal(initialPerihalKode || "ALL");
-        setCurrentPage(1);
-    }, [initialPerihalKode]);
 
     const itemsPerPage = viewMode === "grid" ? 12 : 10;
 
@@ -158,16 +159,28 @@ export function SuratListCard({
                 ) {
                     return false;
                 }
+            } else if (filterCakupan === "PKS_BELUM_KEMBALI") {
+                if (item.statusPengembalianPks !== "BELUM_KEMBALI") {
+                    return false;
+                }
             } else if (
                 filterCakupan === "SEMUA_KARYAWAN" ||
                 filterCakupan === "KEPALA_UNIT" ||
-                filterCakupan === "EKSEKUTIF"
+                filterCakupan === "EKSEKUTIF" ||
+                filterCakupan === "ADMIN_ONLY"
             ) {
                 if (item.visibilitas !== filterCakupan) return false;
             }
 
-            // 2. Filter Perihal / Kategori
+            // 2. Filter Perihal / Kategori & Sub-Kategori SK
             if (filterPerihal !== "ALL" && item.perihalKode !== filterPerihal) {
+                return false;
+            }
+            if (
+                filterPerihal === "SK" &&
+                filterSubSk !== "ALL" &&
+                item.subKategoriSk !== filterSubSk
+            ) {
                 return false;
             }
 
@@ -220,6 +233,7 @@ export function SuratListCard({
         kataKunci,
         filterCakupan,
         filterPerihal,
+        filterSubSk,
         filterPenerbit,
         sortBy,
         sortDir,
@@ -246,15 +260,26 @@ export function SuratListCard({
     const adaFilterAktif =
         filterCakupan !== "ALL" ||
         filterPerihal !== "ALL" ||
+        filterSubSk !== "ALL" ||
         filterPenerbit !== "ALL" ||
         Boolean(kataKunci);
 
     function handlePerihalChange(val: string) {
         setFilterPerihal(val);
+        setFilterSubSk("ALL");
         setCurrentPage(1);
         router.replace(val === "ALL" ? "/surat" : `/surat?perihal=${val}`, {
             scroll: false,
         });
+    }
+
+    function handleSubSkChange(val: string) {
+        setFilterSubSk(val);
+        setCurrentPage(1);
+        router.replace(
+            val === "ALL" ? "/surat?perihal=SK" : `/surat?perihal=SK&subSk=${val}`,
+            { scroll: false },
+        );
     }
 
     function resetSemuaFilter() {
@@ -450,6 +475,16 @@ export function SuratListCard({
                                     Ketua Unit
                                 </SelectItem>
                                 <SelectItem value="EKSEKUTIF">Eksekutif</SelectItem>
+                                {bisaBuatSurat && (
+                                    <>
+                                        <SelectItem value="ADMIN_ONLY">
+                                            Admin Only
+                                        </SelectItem>
+                                        <SelectItem value="PKS_BELUM_KEMBALI">
+                                            PKS Belum Dikembalikan
+                                        </SelectItem>
+                                    </>
+                                )}
                             </SelectContent>
                         </Select>
 
@@ -512,6 +547,48 @@ export function SuratListCard({
                             </SelectContent>
                         </Select>
                     </div>
+
+                    {/* Filter Sub-Kategori SK (muncul saat kategori SK aktif) */}
+                    {filterPerihal === "SK" && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span className="mr-1 text-xs font-medium text-slate-500">
+                                Sub-Kategori SK:
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={filterSubSk === "ALL" ? "default" : "outline"}
+                                onClick={() => handleSubSkChange("ALL")}
+                                className={
+                                    filterSubSk === "ALL"
+                                        ? "h-7 bg-[#11284b] text-xs text-white hover:bg-[#1a3b70]"
+                                        : "h-7 text-xs text-slate-600"
+                                }
+                            >
+                                Semua SK
+                            </Button>
+                            {SUB_KATEGORI_SK_LIST.map((sub) => (
+                                <Button
+                                    key={sub.kode}
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        filterSubSk === sub.kode
+                                            ? "default"
+                                            : "outline"
+                                    }
+                                    onClick={() => handleSubSkChange(sub.kode)}
+                                    className={
+                                        filterSubSk === sub.kode
+                                            ? "h-7 bg-[#11284b] text-xs text-white hover:bg-[#1a3b70]"
+                                            : "h-7 text-xs text-slate-600"
+                                    }
+                                >
+                                    {sub.judul}
+                                </Button>
+                            ))}
+                        </div>
+                    )}
                 </CardHeader>
 
                 <CardContent className="p-0">

@@ -1,7 +1,15 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import type { VisibilitasSurat } from "@/generated/prisma/client";
+import type {
+  StatusPengembalianPks,
+  VisibilitasSurat,
+} from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
+import {
+  isPerihalPks,
+  SUB_KATEGORI_SK_LIST,
+  tentukanKategoriPenomoran,
+} from "@/lib/nomor-surat";
 import {
   ensureSuratKeluarArsipFolder,
   getValidDriveAccess,
@@ -25,7 +33,9 @@ const VISIBILITAS_VALID = new Set<VisibilitasSurat>([
   "UNIT_KERJA",
   "KEPALA_UNIT",
   "EKSEKUTIF",
+  "ADMIN_ONLY",
 ]);
+const SUB_KATEGORI_SK_VALID = new Set(SUB_KATEGORI_SK_LIST.map((s) => s.kode));
 
 function encodeLine(payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(payload)}\n`);
@@ -62,6 +72,10 @@ export async function POST(request: Request) {
   const visibilitasRaw = String(
     formData.get("visibilitas") ?? "SEMUA_KARYAWAN",
   ).trim() as VisibilitasSurat;
+  const subKategoriSkRaw = String(formData.get("subKategoriSk") ?? "").trim();
+  const statusPksRaw = String(
+    formData.get("statusPengembalianPks") ?? "",
+  ).trim() as StatusPengembalianPks;
   const targetUnitIdsRaw = formData.getAll("targetUnitIds");
 
   if (!(file instanceof File) || file.size === 0) {
@@ -210,6 +224,21 @@ export async function POST(request: Request) {
         });
         const nextUrut = (maxAgg._max.nomorUrut ?? 0) + 1;
 
+        const kategoriPenomoran = tentukanKategoriPenomoran(perihal.kode);
+        const perihalSk = perihal.kode.trim().toUpperCase() === "SK";
+        const subKategoriSk =
+          perihalSk && SUB_KATEGORI_SK_VALID.has(subKategoriSkRaw)
+            ? subKategoriSkRaw
+            : perihalSk
+              ? "LAINNYA"
+              : null;
+        const perihalPks = isPerihalPks(perihal.kode);
+        const statusPengembalianPks: StatusPengembalianPks = perihalPks
+          ? statusPksRaw === "SUDAH_KEMBALI"
+            ? "SUDAH_KEMBALI"
+            : "BELUM_KEMBALI"
+          : "TIDAK_PERLU";
+
         const created = await prisma.surat.create({
           data: {
             nomorUrut: nextUrut,
@@ -217,6 +246,11 @@ export async function POST(request: Request) {
             isBackdate: true,
             nomorLengkap: nomorLengkap.slice(0, 100),
             periodeScope,
+            kategoriPenomoran,
+            subKategoriSk,
+            statusPengembalianPks,
+            tanggalKembaliPks:
+              statusPengembalianPks === "SUDAH_KEMBALI" ? new Date() : null,
             tanggalSurat: new Date(`${tanggalSuratRaw}T00:00:00.000Z`),
             penerbitId: penerbit.id,
             perihalId: perihal.id,

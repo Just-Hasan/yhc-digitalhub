@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
 import {
@@ -26,15 +27,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
+import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import { SuratMetaFields, type MasterOpsi } from "@/features/persuratan";
 import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
 import {
     DEFAULT_FONT_ID,
+    KOTA_SURAT_DEFAULT,
     OPSI_TATA_LETAK,
     formatPratinjauNomor,
     getFontCssById,
     getTemplateGaleriById,
+    rakitHeaderSuratSaja,
     rakitHtmlSuratLengkap,
     tanggalHariIniWITA,
     type SifatMemoKey,
@@ -56,7 +60,21 @@ interface HasilGenerate {
     isiHtmlFinal: string;
 }
 
-export function SuratGeneratorForm({
+export function SuratGeneratorForm(props: SuratGeneratorFormProps) {
+    const searchParams = useSearchParams();
+    const activeTemplateId =
+        searchParams.get("template") ?? props.initialTemplateId;
+
+    return (
+        <SuratGeneratorFormInner
+            key={activeTemplateId ?? "default"}
+            {...props}
+            initialTemplateId={activeTemplateId}
+        />
+    );
+}
+
+function SuratGeneratorFormInner({
     penerbitList,
     perihalList,
     unitList,
@@ -90,8 +108,21 @@ export function SuratGeneratorForm({
     const [isBackdate, setIsBackdate] = useState(false);
     const [visibilitas, setVisibilitas] = useState("SEMUA_KARYAWAN");
     const [targetUnitIds, setTargetUnitIds] = useState<number[]>([]);
+    const [subKategoriSk, setSubKategoriSk] = useState(
+        galeriTerpilih?.defaultSubKategoriSk ?? "KEPEGAWAIAN",
+    );
+    const [statusPengembalianPks, setStatusPengembalianPks] =
+        useState<StatusPengembalianPks>("BELUM_KEMBALI");
+    const [catatanPks, setCatatanPks] = useState("");
+    const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
+        galeriTerpilih?.defaultPakaiKopDigital ??
+            defaultLayout.id !== "BLANK_CANVAS",
+    );
+    const [kotaSurat, setKotaSurat] = useState(KOTA_SURAT_DEFAULT);
     const [fontId, setFontId] = useState(
-        defaultLayout.defaultFontId || DEFAULT_FONT_ID,
+        galeriTerpilih?.defaultFontId ||
+            defaultLayout.defaultFontId ||
+            DEFAULT_FONT_ID,
     );
 
     // Header Surat Resmi & Internal Memo (Ms. Yaya)
@@ -143,6 +174,42 @@ export function SuratGeneratorForm({
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
 
+    const headerPreviewHtml = useMemo(
+        () =>
+            rakitHeaderSuratSaja({
+                tataLetak,
+                nomorTampil,
+                tanggalIso: tanggalSurat,
+                kotaSurat,
+                fontId,
+                lampiran,
+                perihalTeks,
+                judulMemo,
+                memoDari,
+                memoDariJabatan,
+                memoCc,
+                memoCcJabatan,
+                memoKepada,
+                sifatMemo,
+            }),
+        [
+            tataLetak,
+            nomorTampil,
+            tanggalSurat,
+            kotaSurat,
+            fontId,
+            lampiran,
+            perihalTeks,
+            judulMemo,
+            memoDari,
+            memoDariJabatan,
+            memoCc,
+            memoCcJabatan,
+            memoKepada,
+            sifatMemo,
+        ],
+    );
+
     const htmlPratinjauLengkap = useMemo(() => {
         if (hasil) return hasil.isiHtmlFinal;
         return rakitHtmlSuratLengkap(
@@ -150,6 +217,7 @@ export function SuratGeneratorForm({
                 tataLetak,
                 nomorTampil,
                 tanggalIso: tanggalSurat,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -168,6 +236,7 @@ export function SuratGeneratorForm({
         tataLetak,
         nomorTampil,
         tanggalSurat,
+        kotaSurat,
         fontId,
         lampiran,
         perihalTeks,
@@ -186,6 +255,7 @@ export function SuratGeneratorForm({
         if (!chosen) return;
 
         setTataLetak(nextLayout);
+        setPakaiKopDigital(nextLayout !== "BLANK_CANVAS");
         setFontId(chosen.defaultFontId || DEFAULT_FONT_ID);
 
         if (chosen.defaultPenerbitKode) {
@@ -228,6 +298,11 @@ export function SuratGeneratorForm({
                 isBackdate,
                 visibilitas,
                 targetUnitIds: visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
+                subKategoriSk,
+                statusPengembalianPks,
+                catatanPks,
+                pakaiKopDigital,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -258,6 +333,11 @@ export function SuratGeneratorForm({
         setIsBackdate(false);
         setVisibilitas("SEMUA_KARYAWAN");
         setTargetUnitIds([]);
+        setSubKategoriSk("KEPEGAWAIAN");
+        setStatusPengembalianPks("BELUM_KEMBALI");
+        setCatatanPks("");
+        setPakaiKopDigital(defaultLayout.id !== "BLANK_CANVAS");
+        setKotaSurat(KOTA_SURAT_DEFAULT);
         setTataLetak(defaultLayout.id);
         setFontId(defaultLayout.defaultFontId || DEFAULT_FONT_ID);
         setEditorSeedHtml(defaultLayout.bodyAwalHtml);
@@ -268,7 +348,7 @@ export function SuratGeneratorForm({
     }
 
     const terkunci = Boolean(hasil);
-    const tanpaKop = tataLetak === "BLANK_CANVAS";
+    const tanpaKop = !pakaiKopDigital;
 
     return (
         <div className="space-y-5">
@@ -419,6 +499,11 @@ export function SuratGeneratorForm({
                                 isBackdate={isBackdate}
                                 visibilitas={visibilitas}
                                 targetUnitIds={targetUnitIds}
+                                subKategoriSk={subKategoriSk}
+                                statusPengembalianPks={statusPengembalianPks}
+                                catatanPks={catatanPks}
+                                pakaiKopDigital={pakaiKopDigital}
+                                kotaSurat={kotaSurat}
                                 fontId={fontId}
                                 lampiran={lampiran}
                                 perihalTeks={perihalTeks}
@@ -437,6 +522,11 @@ export function SuratGeneratorForm({
                                 onBackdateChange={setIsBackdate}
                                 onVisibilitasChange={setVisibilitas}
                                 onTargetUnitIdsChange={setTargetUnitIds}
+                                onSubKategoriSkChange={setSubKategoriSk}
+                                onStatusPengembalianPksChange={setStatusPengembalianPks}
+                                onCatatanPksChange={setCatatanPks}
+                                onPakaiKopDigitalChange={setPakaiKopDigital}
+                                onKotaSuratChange={setKotaSurat}
                                 onFontChange={setFontId}
                                 onLampiranChange={setLampiran}
                                 onPerihalTeksChange={setPerihalTeks}
@@ -499,14 +589,17 @@ export function SuratGeneratorForm({
                 </Button>
             </div>
 
-            {/* Area 1: Rich Text Editor */}
+            {/* Area 1: Rich Text Editor (Kanvas A4 WYSIWYG 1:1) */}
             <div className={modeTampilan === "tulis" ? "print:hidden" : "hidden"}>
                 <SuratEditor
                     initialHtml={editorSeedHtml}
                     templateVersion={templateVersion}
                     fontFamilyCss={fontFamilyCss}
                     editable={!terkunci && !isPending}
-                    showInsertNomor={tanpaKop}
+                    showInsertNomor={tataLetak === "BLANK_CANVAS"}
+                    pakaiKopDigital={pakaiKopDigital}
+                    tataLetak={tataLetak}
+                    headerPreviewHtml={headerPreviewHtml}
                     onChangeHtml={setBodyHtml}
                 />
             </div>

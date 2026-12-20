@@ -1,0 +1,132 @@
+import { revalidatePath } from "next/cache";
+import { NextResponse } from "next/server";
+import { bolehKelolaPengaturanAdmin, getCurrentUser } from "@/lib/akses";
+import {
+  getValidDriveAccess,
+  migrateDriveTreeToCurrentAccount,
+  shareRootFolderUntukMigrasi,
+} from "@/lib/google-drive";
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { ok: false, error: "Sesi Anda telah berakhir. Silakan masuk kembali." },
+      { status: 401 },
+    );
+  }
+  if (!bolehKelolaPengaturanAdmin(user)) {
+    return NextResponse.json(
+      { ok: false, error: "Akses ditolak. Fitur ini khusus untuk Admin Utama." },
+      { status: 403 },
+    );
+  }
+
+  let body: {
+    mode?: string;
+    targetEmail?: string;
+    cobaTransferOwnership?: boolean;
+    sourceRootFolderId?: string;
+  };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Format payload JSON tidak valid." },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const drive = await getValidDriveAccess();
+
+    if (body.mode === "share_old_root") {
+      const targetEmail = String(body.targetEmail ?? "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+        return NextResponse.json(
+          { ok: false, error: "Masukkan alamat email Google tujuan yang valid." },
+          { status: 400 },
+        );
+      }
+      if (targetEmail === drive.googleEmail.toLowerCase()) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Email tujuan sama dengan akun Google Drive yang sedang terhubung saat ini.",
+          },
+          { status: 400 },
+        );
+      }
+      if (!drive.rootFolderId) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Folder induk YHC Digitalhub belum terbentuk. Hubungkan ulang Drive terlebih dahulu.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const result = await shareRootFolderUntukMigrasi({
+        accessToken: drive.accessToken,
+        folderId: drive.rootFolderId,
+        targetEmail,
+        cobaTransferOwnership: Boolean(body.cobaTransferOwnership),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        sourceRootFolderId: drive.rootFolderId,
+        sourceEmail: drive.googleEmail,
+        targetEmail,
+        ...result,
+      });
+    }
+
+    if (body.mode === "clone_to_new_account") {
+      const sourceRootFolderId = String(body.sourceRootFolderId ?? "").trim();
+      if (!sourceRootFolderId || sourceRootFolderId.length < 10) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Masukkan Folder ID YHC Digitalhub lama yang sudah dibagikan ke akun ini.",
+          },
+          { status: 400 },
+        );
+      }
+
+      const report = await migrateDriveTreeToCurrentAccount({
+        accessToken: drive.accessToken,
+        sourceRootFolderId,
+        currentRootFolderId: drive.rootFolderId,
+      });
+
+      revalidatePath("/admin/pengaturan");
+      revalidatePath("/dokumen");
+      revalidatePath("/knowledge-base");
+      revalidatePath("/kerja-sama");
+      revalidatePath("/surat");
+      revalidatePath("/profil-unit");
+      revalidatePath("/karyawan");
+
+      return NextResponse.json({
+        ok: true,
+        report,
+      });
+    }
+
+    return NextResponse.json(
+      { ok: false, error: "Mode migrasi tidak dikenal." },
+      { status: 400 },
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Terjadi kesalahan saat memproses migrasi Google Drive.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+}

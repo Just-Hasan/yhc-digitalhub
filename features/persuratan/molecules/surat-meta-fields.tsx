@@ -1,7 +1,9 @@
 "use client";
 
-import { Calendar, LayoutTemplate, Type } from "lucide-react";
+import { Calendar, Hash, LayoutTemplate, Type } from "lucide-react";
+import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import {
+  Badge,
   Checkbox,
   Label,
   Select,
@@ -11,6 +13,12 @@ import {
   SelectValue,
 } from "@/components/shared/atoms";
 import { FormField, UnitMultiSelect } from "@/components/shared/molecules";
+import {
+    KATEGORI_PENOMORAN_META,
+    SUB_KATEGORI_SK_LIST,
+    isPerihalPks,
+    tentukanKategoriPenomoran,
+} from "@/lib/nomor-surat";
 import {
     OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
@@ -36,6 +44,11 @@ export interface SuratMetaFieldsProps {
     isBackdate: boolean;
     visibilitas: string;
     targetUnitIds: number[];
+    subKategoriSk: string;
+    statusPengembalianPks: StatusPengembalianPks;
+    catatanPks: string;
+    pakaiKopDigital: boolean;
+    kotaSurat: string;
     fontId: string;
     // Header Surat Resmi / Internal Memo
     lampiran: string;
@@ -55,6 +68,11 @@ export interface SuratMetaFieldsProps {
     onBackdateChange: (val: boolean) => void;
     onVisibilitasChange: (val: string) => void;
     onTargetUnitIdsChange: (ids: number[]) => void;
+    onSubKategoriSkChange: (val: string) => void;
+    onStatusPengembalianPksChange: (val: StatusPengembalianPks) => void;
+    onCatatanPksChange: (val: string) => void;
+    onPakaiKopDigitalChange: (val: boolean) => void;
+    onKotaSuratChange: (val: string) => void;
     onFontChange: (fontId: string) => void;
     onLampiranChange: (val: string) => void;
     onPerihalTeksChange: (val: string) => void;
@@ -72,6 +90,7 @@ const OPSI_VISIBILITAS = [
     { value: "UNIT_KERJA", label: "Unit Kerja Tertentu (Multi-Unit)" },
     { value: "KEPALA_UNIT", label: "Sesama Ketua Unit & Eksekutif" },
     { value: "EKSEKUTIF", label: "Khusus Eksekutif" },
+    { value: "ADMIN_ONLY", label: "Admin Only (Khusus Admin Utama)" },
 ];
 
 export function SuratMetaFields({
@@ -85,6 +104,11 @@ export function SuratMetaFields({
     isBackdate,
     visibilitas,
     targetUnitIds,
+    subKategoriSk,
+    statusPengembalianPks,
+    catatanPks,
+    pakaiKopDigital,
+    kotaSurat,
     fontId,
     lampiran,
     perihalTeks,
@@ -103,6 +127,11 @@ export function SuratMetaFields({
     onBackdateChange,
     onVisibilitasChange,
     onFontChange,
+    onSubKategoriSkChange,
+    onStatusPengembalianPksChange,
+    onCatatanPksChange,
+    onPakaiKopDigitalChange,
+    onKotaSuratChange,
     onLampiranChange,
     onPerihalTeksChange,
     onJudulMemoChange,
@@ -114,8 +143,31 @@ export function SuratMetaFields({
     onToggleSifatMemo,
     onTargetUnitIdsChange,
 }: SuratMetaFieldsProps) {
+    const perihalTerpilih = perihalList.find((p) => String(p.id) === perihalId);
+    const kodePerihal = perihalTerpilih?.kode?.toUpperCase() ?? "";
+    const kategoriCounter = tentukanKategoriPenomoran(kodePerihal);
+    const isSk = kodePerihal === "SK";
+    const isPks = isPerihalPks(kodePerihal);
+
     return (
         <div className="space-y-4">
+            {/* Informasi Counter Kategori Aktif */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-2">
+                    <Hash className="size-3.5 text-[#11284b]" />
+                    <span>Counter Penomoran Independen:</span>
+                    <Badge
+                        variant="secondary"
+                        className="bg-[#11284b]/10 font-semibold text-[#11284b]"
+                    >
+                        {KATEGORI_PENOMORAN_META[kategoriCounter].label}
+                    </Badge>
+                </div>
+                <span className="text-[11px] text-slate-500">
+                    Reset otomatis setiap tahun • Atur nomor berjalan di Pengaturan Admin
+                </span>
+            </div>
+
             {/* Baris 1 & 2: Metadata Utama */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-1.5">
@@ -252,6 +304,80 @@ export function SuratMetaFields({
                     </Select>
                 </div>
             </div>
+
+            {/* Pemilih Sub-Kategori SK (muncul khusus saat kode perihal = SK) */}
+            {isSk && (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-indigo-200/80 bg-indigo-50/40 p-3.5 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="sub-kategori-sk" className="font-medium text-indigo-950">
+                            Sub-Kategori Surat Keputusan (SK)
+                        </Label>
+                        <Select
+                            value={subKategoriSk || "LAINNYA"}
+                            onValueChange={onSubKategoriSkChange}
+                            disabled={disabled}
+                        >
+                            <SelectTrigger id="sub-kategori-sk" className="bg-white">
+                                <SelectValue placeholder="Pilih kategori SK" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {SUB_KATEGORI_SK_LIST.map((item) => (
+                                    <SelectItem key={item.kode} value={item.kode}>
+                                        {item.judul}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <p className="self-end text-xs text-indigo-900/80">
+                        Digunakan untuk pengelompokan di menu <strong>Persuratan → Surat Keluar → SK</strong> dan filter arsip.
+                    </p>
+                </div>
+            )}
+
+            {/* Pelacakan Pengembalian PKS (muncul khusus saat kode perihal = PKS / PJN) */}
+            {isPks && (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200/90 bg-amber-50/50 p-3.5 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                        <Label htmlFor="status-pks" className="font-medium text-amber-950">
+                            Status Pengembalian Dokumen PKS
+                        </Label>
+                        <Select
+                            value={
+                                statusPengembalianPks === "SUDAH_KEMBALI"
+                                    ? "SUDAH_KEMBALI"
+                                    : "BELUM_KEMBALI"
+                            }
+                            onValueChange={(v) =>
+                                onStatusPengembalianPksChange(v as StatusPengembalianPks)
+                            }
+                            disabled={disabled}
+                        >
+                            <SelectTrigger id="status-pks" className="bg-white">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="BELUM_KEMBALI">
+                                    Belum Dikembalikan (Munculkan pengingat di Panel Admin)
+                                </SelectItem>
+                                <SelectItem value="SUDAH_KEMBALI">
+                                    Sudah Dikembalikan (Ditandatangani &amp; Diarsipkan)
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <FormField
+                        id="catatan-pks"
+                        name="catatanPks"
+                        label="Catatan Pelacakan PKS (Opsional)"
+                        placeholder="Contoh: Dikirim ke pihak mitra via kurir / PIC..."
+                        value={catatanPks}
+                        disabled={disabled}
+                        onChange={(e) => onCatatanPksChange(e.target.value)}
+                        className="h-9 bg-white"
+                    />
+                </div>
+            )}
 
             {/* Pemilih Target Multi-Unit Kerja (muncul khusus saat visibilitas UNIT_KERJA) */}
             {visibilitas === "UNIT_KERJA" && (
@@ -434,22 +560,53 @@ export function SuratMetaFields({
                     </>
                 )}
 
-                <div className="flex items-start gap-2.5 pt-1">
-                    <Checkbox
-                        id="is-backdate"
-                        checked={isBackdate}
+                <div className="grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-3 md:grid-cols-2">
+                    <FormField
+                        id="kota-surat"
+                        name="kotaSurat"
+                        label="Kota Penetapan / Asal Surat"
+                        placeholder="Barito Kuala / Banjarmasin / Jakarta"
+                        value={kotaSurat}
                         disabled={disabled}
-                        onCheckedChange={(checked) =>
-                            onBackdateChange(checked === true)
-                        }
-                        className="mt-0.5"
+                        onChange={(e) => onKotaSuratChange(e.target.value)}
+                        className="h-9 bg-white"
                     />
-                    <Label
-                        htmlFor="is-backdate"
-                        className="cursor-pointer text-xs font-medium text-slate-700"
-                    >
-                        Surat Backdate (Tahun Sebelumnya — memakai huruf akhiran, misal 101A)
-                    </Label>
+                    <div className="flex flex-col justify-end gap-2">
+                        <div className="flex items-start gap-2.5">
+                            <Checkbox
+                                id="pakai-kop-digital"
+                                checked={pakaiKopDigital}
+                                disabled={disabled}
+                                onCheckedChange={(checked) =>
+                                    onPakaiKopDigitalChange(checked === true)
+                                }
+                                className="mt-0.5"
+                            />
+                            <Label
+                                htmlFor="pakai-kop-digital"
+                                className="cursor-pointer text-xs font-medium text-slate-700"
+                            >
+                                Pakai Kop Surat Digital YHC (nonaktifkan untuk mencetak di kertas kop fisik polos)
+                            </Label>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                            <Checkbox
+                                id="is-backdate"
+                                checked={isBackdate}
+                                disabled={disabled}
+                                onCheckedChange={(checked) =>
+                                    onBackdateChange(checked === true)
+                                }
+                                className="mt-0.5"
+                            />
+                            <Label
+                                htmlFor="is-backdate"
+                                className="cursor-pointer text-xs font-medium text-slate-700"
+                            >
+                                Surat Backdate (Bulan atau Tahun Sebelumnya — format akhiran titik, misal 412.A dengan bulan Romawi sesuai tanggal surat)
+                            </Label>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

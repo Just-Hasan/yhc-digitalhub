@@ -4,7 +4,11 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { Building2, Calendar, History } from "lucide-react";
 import { Badge, Checkbox } from "@/components/shared/atoms";
-import { SuratStatusBadge, SuratVisibilitasBadge } from "@/features/persuratan";
+import {
+    PksStatusBadge,
+    SuratStatusBadge,
+    SuratVisibilitasBadge,
+} from "@/features/persuratan";
 import {
     LETTERHEAD_PATH,
     formatTanggalSuratIndonesia,
@@ -47,9 +51,11 @@ export function SuratGridCard({
     }, []);
 
     const targetHref = isAdmin ? `/surat/${item.id}/edit` : `/surat/${item.id}`;
-    const tanpaKop = item.tataLetak === "BLANK_CANVAS";
+    const tanpaKop = !item.pakaiKopDigital;
     const sudahMemuatNomorDiHtml =
-        tanpaKop || item.isiHtmlBersih.includes(item.nomorLengkap);
+        tanpaKop ||
+        item.tataLetak === "BLANK_CANVAS" ||
+        item.isiHtmlBersih.includes(item.nomorLengkap);
 
     const infoTargetUnit =
         item.visibilitas === "UNIT_KERJA"
@@ -78,7 +84,7 @@ export function SuratGridCard({
 
     return (
         <div
-            className={`group relative flex flex-col overflow-hidden rounded-xl border bg-white transition-all hover:border-[#11284b]/70 hover:shadow-md ${selected
+            className={`group relative flex flex-col overflow-hidden rounded-none border bg-white transition-all hover:border-[#11284b]/70 hover:shadow-md ${selected
                     ? "border-[#11284b] ring-1 ring-[#11284b]"
                     : "border-slate-200/90"
                 }`}
@@ -124,9 +130,13 @@ export function SuratGridCard({
 
                     {/* Gradien halus di dasar pratinjau + badge status */}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white/95 to-transparent" />
-                    <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
+                    <div className="absolute right-2 top-2 z-10 flex flex-wrap items-center justify-end gap-1">
                         <SuratStatusBadge
                             status={item.status}
+                            className="bg-white/95 text-[10px] shadow-xs"
+                        />
+                        <PksStatusBadge
+                            status={item.statusPengembalianPks}
                             className="bg-white/95 text-[10px] shadow-xs"
                         />
                         {item.isBackdate && (

@@ -13,10 +13,15 @@ import {
     Type,
 } from "lucide-react";
 import type {
+    StatusPengembalianPks,
     StatusSurat,
     TataLetakSurat,
     VisibilitasSurat,
 } from "@/generated/prisma/client";
+import {
+    SUB_KATEGORI_SK_LIST,
+    isPerihalPks,
+} from "@/lib/nomor-surat";
 import {
   Button,
   Checkbox,
@@ -38,9 +43,11 @@ import {
 } from "@/components/shared/molecules";
 import { type MasterOpsi } from "@/features/persuratan";
 import {
+    KOTA_SURAT_DEFAULT,
     OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
     getFontCssById,
+    rakitHeaderSuratSaja,
     rakitHtmlSuratLengkap,
     type DataEditSuratTerekstrak,
     type SifatMemoKey,
@@ -57,6 +64,12 @@ export interface SuratEditFormProps {
     initialStatus: StatusSurat;
     initialVisibilitas: VisibilitasSurat;
     initialTargetUnitIds: number[];
+    perihalKode: string;
+    initialSubKategoriSk?: string | null;
+    initialStatusPengembalianPks?: StatusPengembalianPks;
+    initialCatatanPks?: string | null;
+    initialPakaiKopDigital?: boolean;
+    initialKotaSurat?: string;
     unitList: MasterOpsi[];
     ekstrak: DataEditSuratTerekstrak;
 }
@@ -66,6 +79,7 @@ const OPSI_VISIBILITAS: Array<{ value: VisibilitasSurat; label: string }> = [
     { value: "UNIT_KERJA", label: "Unit Kerja Tertentu (Multi-Unit)" },
     { value: "KEPALA_UNIT", label: "Sesama Ketua Unit & Eksekutif" },
     { value: "EKSEKUTIF", label: "Khusus Eksekutif" },
+    { value: "ADMIN_ONLY", label: "Admin Only (Khusus Admin Utama)" },
 ];
 
 export function SuratEditForm({
@@ -76,9 +90,17 @@ export function SuratEditForm({
     initialStatus,
     initialVisibilitas,
     initialTargetUnitIds,
+    perihalKode,
+    initialSubKategoriSk = null,
+    initialStatusPengembalianPks = "TIDAK_PERLU",
+    initialCatatanPks = null,
+    initialPakaiKopDigital = true,
+    initialKotaSurat = KOTA_SURAT_DEFAULT,
     unitList,
     ekstrak,
 }: SuratEditFormProps) {
+    const isSk = perihalKode.trim().toUpperCase() === "SK";
+    const isPks = isPerihalPks(perihalKode);
     const [status, setStatus] = useState<StatusSurat>(
         initialStatus === "GAGAL_UPLOAD" ? "DRAFT" : initialStatus,
     );
@@ -86,6 +108,22 @@ export function SuratEditForm({
         useState<VisibilitasSurat>(initialVisibilitas);
     const [targetUnitIds, setTargetUnitIds] =
         useState<number[]>(initialTargetUnitIds);
+    const [subKategoriSk, setSubKategoriSk] = useState<string>(
+        initialSubKategoriSk || "LAINNYA",
+    );
+    const [statusPengembalianPks, setStatusPengembalianPks] =
+        useState<StatusPengembalianPks>(
+            isPks && initialStatusPengembalianPks === "TIDAK_PERLU"
+                ? "BELUM_KEMBALI"
+                : initialStatusPengembalianPks,
+        );
+    const [catatanPks, setCatatanPks] = useState<string>(initialCatatanPks ?? "");
+    const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
+        initialPakaiKopDigital,
+    );
+    const [kotaSurat, setKotaSurat] = useState<string>(
+        initialKotaSurat || KOTA_SURAT_DEFAULT,
+    );
     const [fontId, setFontId] = useState(ekstrak.fontId);
 
     // Header
@@ -110,7 +148,43 @@ export function SuratEditForm({
     const [isPending, startTransition] = useTransition();
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
-    const tanpaKop = tataLetak === "BLANK_CANVAS";
+    const tanpaKop = !pakaiKopDigital;
+
+    const headerPreviewHtml = useMemo(() => {
+        if (ekstrak.modeRawHtml) return null;
+        return rakitHeaderSuratSaja({
+            tataLetak,
+            nomorTampil: nomorLengkap,
+            tanggalIso,
+            kotaSurat,
+            fontId,
+            lampiran,
+            perihalTeks,
+            judulMemo,
+            memoDari,
+            memoDariJabatan,
+            memoCc,
+            memoCcJabatan,
+            memoKepada,
+            sifatMemo,
+        });
+    }, [
+        ekstrak.modeRawHtml,
+        tataLetak,
+        nomorLengkap,
+        tanggalIso,
+        kotaSurat,
+        fontId,
+        lampiran,
+        perihalTeks,
+        judulMemo,
+        memoDari,
+        memoDariJabatan,
+        memoCc,
+        memoCcJabatan,
+        memoKepada,
+        sifatMemo,
+    ]);
 
     const htmlPratinjauLengkap = useMemo(() => {
         if (ekstrak.modeRawHtml) {
@@ -122,6 +196,7 @@ export function SuratEditForm({
                 tataLetak,
                 nomorTampil: nomorLengkap,
                 tanggalIso,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -141,6 +216,7 @@ export function SuratEditForm({
         tataLetak,
         nomorLengkap,
         tanggalIso,
+        kotaSurat,
         fontId,
         lampiran,
         perihalTeks,
@@ -169,6 +245,11 @@ export function SuratEditForm({
                 status,
                 visibilitas,
                 targetUnitIds: visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
+                subKategoriSk: isSk ? subKategoriSk : undefined,
+                statusPengembalianPks: isPks ? statusPengembalianPks : undefined,
+                catatanPks: isPks ? catatanPks : undefined,
+                pakaiKopDigital,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -332,6 +413,32 @@ export function SuratEditForm({
                                 </div>
                             </div>
 
+                            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 md:grid-cols-2">
+                                <FormField
+                                    id="edit-kota-surat"
+                                    name="kotaSurat"
+                                    label="Kota Penetapan / Asal Surat"
+                                    value={kotaSurat}
+                                    disabled={isPending}
+                                    onChange={(e) => setKotaSurat(e.target.value)}
+                                    className="h-9 bg-white"
+                                />
+                                <div className="flex items-end pb-1">
+                                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                                        <Checkbox
+                                            checked={pakaiKopDigital}
+                                            disabled={isPending}
+                                            onCheckedChange={(v) =>
+                                                setPakaiKopDigital(v === true)
+                                            }
+                                        />
+                                        <span>
+                                            Pakai Kop Surat Digital YHC (matikan untuk kop fisik)
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+
                             {visibilitas === "UNIT_KERJA" && (
                                 <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                                     <Label className="font-medium text-slate-700">
@@ -342,6 +449,80 @@ export function SuratEditForm({
                                         selectedIds={targetUnitIds}
                                         disabled={isPending}
                                         onChange={setTargetUnitIds}
+                                    />
+                                </div>
+                            )}
+
+                            {isSk && (
+                                <div className="space-y-1.5 rounded-lg border border-indigo-200/80 bg-indigo-50/40 p-3.5">
+                                    <Label className="font-medium text-indigo-950">
+                                        Sub-Kategori Surat Keputusan (SK)
+                                    </Label>
+                                    <Select
+                                        value={subKategoriSk}
+                                        onValueChange={setSubKategoriSk}
+                                        disabled={isPending}
+                                    >
+                                        <SelectTrigger className="bg-white sm:max-w-sm">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SUB_KATEGORI_SK_LIST.map((item) => (
+                                                <SelectItem
+                                                    key={item.kode}
+                                                    value={item.kode}
+                                                >
+                                                    {item.judul}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+
+                            {isPks && (
+                                <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200/90 bg-amber-50/50 p-3.5 md:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label className="font-medium text-amber-950">
+                                            Status Pengembalian Dokumen PKS
+                                        </Label>
+                                        <Select
+                                            value={
+                                                statusPengembalianPks ===
+                                                "SUDAH_KEMBALI"
+                                                    ? "SUDAH_KEMBALI"
+                                                    : "BELUM_KEMBALI"
+                                            }
+                                            onValueChange={(v) =>
+                                                setStatusPengembalianPks(
+                                                    v as StatusPengembalianPks,
+                                                )
+                                            }
+                                            disabled={isPending}
+                                        >
+                                            <SelectTrigger className="bg-white">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="BELUM_KEMBALI">
+                                                    Belum Dikembalikan
+                                                </SelectItem>
+                                                <SelectItem value="SUDAH_KEMBALI">
+                                                    Sudah Dikembalikan
+                                                </SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <FormField
+                                        id="edit-catatan-pks"
+                                        name="catatanPks"
+                                        label="Catatan Pelacakan PKS"
+                                        value={catatanPks}
+                                        disabled={isPending}
+                                        onChange={(e) =>
+                                            setCatatanPks(e.target.value)
+                                        }
+                                        className="h-9 bg-white"
                                     />
                                 </div>
                             )}
@@ -569,7 +750,10 @@ export function SuratEditForm({
                     templateVersion={0}
                     fontFamilyCss={fontFamilyCss}
                     editable={!isPending}
-                    showInsertNomor={tanpaKop}
+                    showInsertNomor={tataLetak === "BLANK_CANVAS"}
+                    pakaiKopDigital={pakaiKopDigital}
+                    tataLetak={tataLetak}
+                    headerPreviewHtml={headerPreviewHtml}
                     onChangeHtml={setBodyHtml}
                 />
             </div>

@@ -4,6 +4,7 @@ import {
   bolehHapusDokumen,
   bolehLihatDokumen,
   getCurrentUser,
+  PESAN_DOKUMEN_TIDAK_TERSEDIA,
 } from "@/lib/akses";
 import {
   deleteDriveFile,
@@ -43,25 +44,43 @@ export async function GET(
     include: {
       targetUnits: { select: { unitKerjaId: true } },
       pemilik: { select: { unitKerjaId: true } },
+      aksesRequests: {
+        where: { pemohonId: user.id, status: "DISETUJUI" },
+        select: { id: true },
+        take: 1,
+      },
     },
   });
 
   if (!dokumen) {
     return NextResponse.json(
-      { error: "Dokumen tidak ditemukan." },
+      { error: PESAN_DOKUMEN_TIDAK_TERSEDIA },
       { status: 404 },
     );
   }
 
+  const hasApprovedRequest = dokumen.aksesRequests.length > 0;
   if (
     !bolehLihatDokumen(user, {
       ...dokumen,
       pemilikUnitKerjaId: dokumen.pemilik?.unitKerjaId ?? null,
+      hasApprovedRequest,
     })
   ) {
     return NextResponse.json(
-      { error: "Anda tidak memiliki izin untuk mengakses dokumen ini." },
-      { status: 403 },
+      { error: PESAN_DOKUMEN_TIDAK_TERSEDIA },
+      { status: 404 },
+    );
+  }
+
+  if (dokumen.tipeMedia === "TAUTAN_SOSMED" && dokumen.urlEksternal) {
+    return NextResponse.redirect(dokumen.urlEksternal);
+  }
+
+  if (!dokumen.driveFileId) {
+    return NextResponse.json(
+      { error: "File tidak memiliki lampiran di Google Drive." },
+      { status: 404 },
     );
   }
 
@@ -81,6 +100,8 @@ export async function GET(
 
     const { searchParams } = new URL(request.url);
     const asAttachment = searchParams.get("download") === "1";
+    const isPreviewImage =
+      !asAttachment && dokumen.mimeType.startsWith("image/");
 
     return new NextResponse(driveRes.body, {
       status: 200,
@@ -90,7 +111,9 @@ export async function GET(
           dokumen.namaFileAsli,
           asAttachment,
         ),
-        "Cache-Control": "private, no-store",
+        "Cache-Control": isPreviewImage
+          ? "private, max-age=3600"
+          : "private, no-store",
       },
     });
   } catch (err) {
@@ -148,17 +171,20 @@ export async function DELETE(
   }
 
   try {
-    const drive = await getValidDriveAccess();
-
-    // Hapus shortcut multi-unit (jika ada) lalu hapus file utama di Google Drive
-    for (const target of dokumen.targetUnits) {
-      if (target.driveShortcutId) {
-        await deleteDriveFile(drive.accessToken, target.driveShortcutId).catch(
-          () => {},
-        );
+    if (dokumen.driveFileId) {
+      const drive = await getValidDriveAccess();
+      for (const target of dokumen.targetUnits) {
+        if (target.driveShortcutId) {
+          await deleteDriveFile(drive.accessToken, target.driveShortcutId).catch(
+            () => {},
+          );
+        }
       }
+      await deleteDriveFile(drive.accessToken, dokumen.driveFileId).catch(
+        () => {},
+      );
     }
-    await deleteDriveFile(drive.accessToken, dokumen.driveFileId);
+
     await prisma.dokumen.delete({ where: { id: dokumen.id } });
 
     revalidatePath("/dokumen");

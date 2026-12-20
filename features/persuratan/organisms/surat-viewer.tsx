@@ -12,8 +12,8 @@ export interface SuratViewerProps {
     tanpaKop?: boolean;
 }
 
-// Dimensi aman 1 lembar A4 96 DPI: tinggi 1123px - top 126px - bottom 112px = 885px (buffer 15px)
-const MAX_PAGE_CONTENT_HEIGHT = 870;
+// Dimensi aman 1 lembar A4 96 DPI: tinggi 1123px - top 136px (36mm) - bottom 112px = 875px (buffer 15px)
+const MAX_PAGE_CONTENT_HEIGHT = 860;
 
 function ukurTinggiElemen(el: HTMLElement): number {
     const rect = el.getBoundingClientRect();
@@ -447,7 +447,7 @@ export function SuratViewer({
                 backgroundRepeat: "no-repeat",
                 backgroundPosition: "top left",
             }),
-        paddingTop: "126px",
+        paddingTop: "136px",
         paddingRight: "104px",
         paddingBottom: "112px",
         paddingLeft: "72px",

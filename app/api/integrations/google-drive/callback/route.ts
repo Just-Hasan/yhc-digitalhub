@@ -12,13 +12,15 @@ const STATE_COOKIE_NAME = "yhc_gdrive_oauth_state";
 
 function redirectAdminDrive(
   request: Request,
-  status: "connected" | "error",
-  msg?: string,
+  status: "connected" | "switched" | "error",
+  extras?: { msg?: string; prevEmail?: string; prevRootId?: string },
 ) {
-  const url = new URL("/admin/karyawan", request.url);
+  const url = new URL("/admin/pengaturan", request.url);
   url.searchParams.set("tab", "drive");
   url.searchParams.set("drive", status);
-  if (msg) url.searchParams.set("msg", msg);
+  if (extras?.msg) url.searchParams.set("msg", extras.msg);
+  if (extras?.prevEmail) url.searchParams.set("prevEmail", extras.prevEmail);
+  if (extras?.prevRootId) url.searchParams.set("prevRootId", extras.prevRootId);
   return NextResponse.redirect(url);
 }
 
@@ -38,38 +40,42 @@ export async function GET(request: Request) {
   cookieStore.delete(STATE_COOKIE_NAME);
 
   if (oauthError) {
-    return redirectAdminDrive(
-      request,
-      "error",
-      `Otorisasi Google dibatalkan (${oauthError}).`,
-    );
+    return redirectAdminDrive(request, "error", {
+      msg: `Otorisasi Google dibatalkan (${oauthError}).`,
+    });
   }
 
   if (!code || !state || !expectedState || state !== expectedState) {
-    return redirectAdminDrive(
-      request,
-      "error",
-      "State OAuth tidak valid atau kedaluwarsa. Silakan coba lagi.",
-    );
+    return redirectAdminDrive(request, "error", {
+      msg: "State OAuth tidak valid atau kedaluwarsa. Silakan coba lagi.",
+    });
   }
 
   try {
     const tokens = await exchangeCodeForTokens(code);
     const existing = await prisma.googleDriveIntegration.findUnique({
       where: { id: 1 },
-      select: { refreshToken: true, rootFolderId: true },
+      select: {
+        googleEmail: true,
+        refreshToken: true,
+        rootFolderId: true,
+      },
     });
 
-    const refreshToken = tokens.refresh_token || existing?.refreshToken;
+    const googleEmail = await fetchGoogleAccountEmail(tokens.access_token);
+    const akunBerubah = Boolean(
+      existing &&
+        existing.googleEmail.toLowerCase() !== googleEmail.toLowerCase(),
+    );
+
+    const refreshToken =
+      tokens.refresh_token || (!akunBerubah ? existing?.refreshToken : undefined);
     if (!refreshToken) {
-      return redirectAdminDrive(
-        request,
-        "error",
-        "Google tidak mengirim refresh token. Cabut akses aplikasi di myaccount.google.com/permissions lalu hubungkan ulang.",
-      );
+      return redirectAdminDrive(request, "error", {
+        msg: "Google tidak mengirim refresh token. Cabut akses aplikasi di myaccount.google.com/permissions lalu hubungkan ulang.",
+      });
     }
 
-    const googleEmail = await fetchGoogleAccountEmail(tokens.access_token);
     const tokenExpiresAt = new Date(
       Date.now() + (tokens.expires_in ?? 3500) * 1000,
     );
@@ -81,6 +87,8 @@ export async function GET(request: Request) {
         accessToken: tokens.access_token,
         refreshToken,
         tokenExpiresAt,
+        // Jika ganti akun Google baru, reset rootFolderId agar dibuat folder YHC Digitalhub milik akun baru
+        ...(akunBerubah ? { rootFolderId: null } : {}),
         connectedById: user.id,
       },
       create: {
@@ -93,8 +101,17 @@ export async function GET(request: Request) {
       },
     });
 
-    // Otomatis pastikan folder induk "YHC Digitalhub" tersedia
-    await ensureRootFolder(tokens.access_token, existing?.rootFolderId);
+    await ensureRootFolder(
+      tokens.access_token,
+      akunBerubah ? null : existing?.rootFolderId,
+    );
+
+    if (akunBerubah && existing?.rootFolderId) {
+      return redirectAdminDrive(request, "switched", {
+        prevEmail: existing.googleEmail,
+        prevRootId: existing.rootFolderId,
+      });
+    }
 
     return redirectAdminDrive(request, "connected");
   } catch (err) {
@@ -102,6 +119,6 @@ export async function GET(request: Request) {
       err instanceof Error
         ? err.message
         : "Terjadi kesalahan saat menghubungkan Google Drive.";
-    return redirectAdminDrive(request, "error", msg);
+    return redirectAdminDrive(request, "error", { msg });
   }
 }

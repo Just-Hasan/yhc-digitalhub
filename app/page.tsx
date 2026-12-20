@@ -29,6 +29,11 @@ import {
   CardTitle,
 } from "@/components/shared/molecules";
 import { DashboardTemplate } from "@/components/shared/templates";
+import { NilaiYhcShowcase } from "@/features/dashboard";
+import {
+  PksWarningBanner,
+  type PksBelumKembaliItem,
+} from "@/features/persuratan";
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf",
   KEPALA_UNIT: "Ketua Unit",
@@ -54,6 +59,7 @@ async function HomeContent() {
     totalUnit,
     totalKerjaSama,
     totalDokumen,
+    pksBelumKembaliRows,
   ] = await Promise.all([
     user.unitKerjaId
       ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
@@ -72,7 +78,36 @@ async function HomeContent() {
     admin ? prisma.unitKerja.count() : Promise.resolve(0),
     lihatKerjaSama ? prisma.kerjaSama.count() : Promise.resolve(0),
     prisma.dokumen.count({ where: filterAksesDokumen(user) }),
+    admin
+      ? prisma.surat.findMany({
+          where: {
+            statusPengembalianPks: "BELUM_KEMBALI",
+            status: { not: "BATAL" },
+          },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            nomorLengkap: true,
+            perihalTeks: true,
+            tanggalSurat: true,
+            catatanPks: true,
+            perihal: { select: { nama: true } },
+          },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const pksBelumKembali: PksBelumKembaliItem[] = pksBelumKembaliRows.map(
+    (row) => ({
+      id: row.id,
+      nomorLengkap: row.nomorLengkap,
+      perihalTeks: row.perihalTeks || row.perihal.nama,
+      tanggalLabel: formatTanggalSuratIndonesia(
+        row.tanggalSurat.toISOString().slice(0, 10),
+      ),
+      catatanPks: row.catatanPks,
+    }),
+  );
 
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
@@ -110,6 +145,14 @@ async function HomeContent() {
         )}
       </div>
 
+      {/* Animasi Ringan 7 Nilai Yayasan Hasnur Centre */}
+      <NilaiYhcShowcase />
+
+      {/* Warning Admin Utama: PKS terbit namun belum dikembalikan */}
+      {admin && pksBelumKembali.length > 0 && (
+        <PksWarningBanner items={pksBelumKembali} />
+      )}
+
       {/* Grid Pintasan Menu Utama */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Link href="/surat" className="group block">
@@ -133,7 +176,7 @@ async function HomeContent() {
         </Link>
 
         {admin && (
-          <Link href="/admin/karyawan" className="group block">
+          <Link href="/karyawan" className="group block">
             <Card className="h-full border-slate-200/80 shadow-none transition-colors group-hover:border-slate-300 group-hover:bg-white">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-slate-600">

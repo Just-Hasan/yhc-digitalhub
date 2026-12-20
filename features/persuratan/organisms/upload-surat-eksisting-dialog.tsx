@@ -270,6 +270,9 @@ export function UploadSuratEksistingDialog({
                 <SelectItem value="UNIT_KERJA">Unit Kerja Tertentu</SelectItem>
                 <SelectItem value="KEPALA_UNIT">Khusus Kepala Unit</SelectItem>
                 <SelectItem value="EKSEKUTIF">Khusus Eksekutif</SelectItem>
+                <SelectItem value="ADMIN_ONLY">
+                  Admin Only (Khusus Admin Utama)
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>

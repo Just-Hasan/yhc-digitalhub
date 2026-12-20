@@ -12,6 +12,7 @@ import {
     Combine,
     Grid2x2X,
     Heading,
+    ImagePlus,
     Palette,
     Rows3,
     Split,
@@ -34,6 +35,7 @@ export interface TableContextMenuProps {
     y: number;
     initialIsHeaderCell: boolean;
     initialIsMultiCell: boolean;
+    onInsertImageInCell?: () => void;
     onClose: () => void;
 }
 
@@ -83,6 +85,7 @@ export function TableContextMenu({
     y,
     initialIsHeaderCell,
     initialIsMultiCell,
+    onInsertImageInCell,
     onClose,
 }: TableContextMenuProps) {
     const menuRef = useRef<HTMLDivElement | null>(null);
@@ -192,6 +195,22 @@ export function TableContextMenu({
             <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Baris & Kolom
             </div>
+            {onInsertImageInCell && (
+                <>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className={itemClass}
+                        onClick={() => jalankan(() => onInsertImageInCell())}
+                    >
+                        <span className="flex items-center gap-2 font-medium text-[#11284b]">
+                            <ImagePlus className="size-3.5 text-[#11284b]" />
+                            Sisipkan gambar di sel ini
+                        </span>
+                    </button>
+                    <div className="my-1 border-t border-slate-100" />
+                </>
+            )}
             <button
                 type="button"
                 role="menuitem"

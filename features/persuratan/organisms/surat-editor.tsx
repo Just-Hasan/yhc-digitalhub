@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type CSSProperties,
+    type MouseEvent,
+} from "react";
 import { Tiptap, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
@@ -14,6 +22,10 @@ import {
 } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { EditorToolbar, TableContextMenu } from "@/features/persuratan";
+import type { TataLetakSurat } from "@/lib/template-surat";
+import { CustomResizableImage } from "../extensions/custom-image";
+import { triggerImageUploadAtPos } from "../extensions/image-upload-plugin";
+import { LineHeight } from "../extensions/line-height";
 
 const CustomTable = Table.extend({
     addAttributes() {
@@ -86,13 +98,21 @@ export interface SuratEditorProps {
     fontFamilyCss: string;
     editable?: boolean;
     showInsertNomor?: boolean;
+    /** true = tampilkan latar kop surat digital YHC 1:1 di kanvas editor A4 */
+    pakaiKopDigital?: boolean;
+    /** Tata letak aktif (untuk penyesuaian bingkai Internal Memo / header) */
+    tataLetak?: TataLetakSurat;
+    /** HTML header otomatis non-editable (untuk SURAT_RESMI, SURAT_TUGAS, INTERNAL_MEMO) */
+    headerPreviewHtml?: string | null;
     onChangeHtml: (html: string) => void;
 }
 
 /**
- * Organism: Rich Text Editor bersih ala Filament (tanpa background kop surat).
- * Mendukung tarik-ubah lebar kolom tabel (resizable) dan menu konteks klik kanan tabel
- * bergaya Google Docs / Microsoft Word.
+ * Organism: Rich Text Editor WYSIWYG 1:1 A4 (794px kertas, area ketik presisi 618px =
+ * padding kiri 72px & kanan 104px, identik dengan hasil cetak & Pratinjau A4).
+ * Dilengkapi penggaris batas margin, latar kop surat asli, garis bantu halus untuk
+ * tabel borderless 2/3 kolom, resize kolom tabel, upload/replace gambar optimistic,
+ * dan menu konteks klik kanan tabel ala Google Docs / Microsoft Word.
  */
 export function SuratEditor({
     initialHtml,
@@ -100,9 +120,12 @@ export function SuratEditor({
     fontFamilyCss,
     editable = true,
     showInsertNomor = false,
+    tataLetak = "SURAT_RESMI",
+    headerPreviewHtml = null,
     onChangeHtml,
 }: SuratEditorProps) {
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+    const imageInputRef = useRef<HTMLInputElement | null>(null);
 
     const editor = useEditor({
         immediatelyRender: false,
@@ -124,6 +147,7 @@ export function SuratEditor({
             TextAlign.configure({
                 types: ["heading", "paragraph"],
             }),
+            LineHeight,
             CustomTable.configure({
                 resizable: true,
                 cellMinWidth: 14,
@@ -133,9 +157,12 @@ export function SuratEditor({
             TableRow,
             CustomTableHeader,
             CustomTableCell,
+            CustomResizableImage.configure({
+                allowBase64: false,
+            }),
             Placeholder.configure({
                 placeholder:
-                    "Tuliskan isi surat di sini (tujuan, salam pembuka, paragraf isi, tabel, dan tanda tangan)...",
+                    "Tuliskan isi surat di sini (ketik teks, buat tabel, atau tempel/seret gambar langsung ke dokumen maupun ke dalam sel tabel)...",
             }),
         ],
         onUpdate({ editor: current }) {
@@ -158,6 +185,18 @@ export function SuratEditor({
     const tutupMenu = useCallback(() => {
         setContextMenu(null);
     }, []);
+
+    const handleTriggerPilihGambar = useCallback(() => {
+        if (!editable) return;
+        imageInputRef.current?.click();
+    }, [editable]);
+
+    function handleImageFilePicked(event: ChangeEvent<HTMLInputElement>) {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file || !editor || !editable) return;
+        triggerImageUploadAtPos(editor.view, file);
+    }
 
     function handleContextMenu(event: MouseEvent<HTMLDivElement>) {
         if (!editable || !editor) return;
@@ -212,23 +251,74 @@ export function SuratEditor({
         "--surat-font-family": fontFamilyCss,
     } as CSSProperties;
 
+    // Kertas A4 putih bersih 1:1 lebar cetak (794px, area tulis presisi 618px = 794 - 72 - 104).
+    // Kop surat digital hanya ditampilkan di mode Pratinjau A4 terpaginasi & Cetak agar teks panjang
+    // tidak pernah menabrak alamat footer atau logo terpotong saat mengetik.
+    const a4SheetStyle: CSSProperties = {
+        width: "794px",
+        minHeight: "960px",
+        paddingTop: "48px",
+        paddingRight: "104px",
+        paddingBottom: "64px",
+        paddingLeft: "72px",
+        backgroundColor: "#ffffff",
+    };
+
+    const isInternalMemo = tataLetak === "INTERNAL_MEMO" && Boolean(headerPreviewHtml);
+
     return (
-        <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm overflow-hidden">
+        <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm">
             {editor ? (
                 <Tiptap instance={editor}>
                     {editable && (
-                        <EditorToolbar
-                            showInsertNomor={showInsertNomor}
-                            onOpenTableMenu={handleBukaMenuTabelDariToolbar}
-                        />
+                        <div className="sticky top-0 z-20 bg-slate-50">
+                            <EditorToolbar
+                                showInsertNomor={showInsertNomor}
+                                onOpenTableMenu={handleBukaMenuTabelDariToolbar}
+                                onInsertImage={handleTriggerPilihGambar}
+                            />
+                        </div>
                     )}
-                    <div
-                        className="surat-editor-content px-5 py-4 sm:px-6 sm:py-5"
-                        style={editorStyle}
-                        onContextMenu={handleContextMenu}
-                    >
-                        <Tiptap.Content />
+                    <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={handleImageFilePicked}
+                    />
+
+                    {/* Kanvas Kertas A4 Bersih & Minimalis (1:1 ukuran cetak tanpa teks bantu berlebihan) */}
+                    <div className="overflow-x-auto bg-[#f1f3f4] px-3 py-5 sm:px-6 sm:py-6">
+                        <div
+                            className="relative mx-auto box-border border border-slate-200/90 shadow-sm"
+                            style={a4SheetStyle}
+                        >
+                            {/* Pratinjau Header Otomatis (SURAT_RESMI / SURAT_TUGAS / INTERNAL_MEMO) */}
+                            {headerPreviewHtml && (
+                                <div
+                                    className="select-none"
+                                    style={editorStyle}
+                                >
+                                    <div
+                                        className="surat-viewer-content !min-h-0"
+                                        dangerouslySetInnerHTML={{
+                                            __html: headerPreviewHtml,
+                                        }}
+                                    />
+                                </div>
+                            )}
+
+                            {/* Area Ketik ProseMirror (lebar presisi 618px — 1:1 cetak A4) */}
+                            <div
+                                className={`surat-editor-content ${isInternalMemo ? "surat-editor-memo-frame" : ""}`}
+                                style={editorStyle}
+                                onContextMenu={handleContextMenu}
+                            >
+                                <Tiptap.Content />
+                            </div>
+                        </div>
                     </div>
+
                     {editable && contextMenu && (
                         <TableContextMenu
                             key={contextMenu.key}
@@ -237,12 +327,13 @@ export function SuratEditor({
                             y={contextMenu.y}
                             initialIsHeaderCell={contextMenu.isHeaderCell}
                             initialIsMultiCell={contextMenu.isMultiCell}
+                            onInsertImageInCell={handleTriggerPilihGambar}
                             onClose={tutupMenu}
                         />
                     )}
                 </Tiptap>
             ) : (
-                <div className="min-h-[360px] animate-pulse space-y-3 p-6">
+                <div className="min-h-[420px] animate-pulse space-y-3 p-6">
                     <div className="h-4 w-1/3 rounded bg-slate-200/70" />
                     <div className="h-4 w-full rounded bg-slate-200/70" />
                     <div className="h-4 w-5/6 rounded bg-slate-200/70" />

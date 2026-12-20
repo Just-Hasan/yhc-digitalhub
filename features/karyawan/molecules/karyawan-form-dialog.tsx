@@ -57,6 +57,8 @@ export interface KaryawanFormDialogProps {
   onIsPartnershipChange: (v: boolean) => void;
   isHumanCapital: boolean;
   onIsHumanCapitalChange: (v: boolean) => void;
+  isAdminUnit: boolean;
+  onIsAdminUnitChange: (v: boolean) => void;
   isAdmin: boolean;
   onIsAdminChange: (v: boolean) => void;
   onSubmit: () => void;
@@ -100,6 +102,8 @@ export function KaryawanFormDialog({
   onIsPartnershipChange,
   isHumanCapital,
   onIsHumanCapitalChange,
+  isAdminUnit,
+  onIsAdminUnitChange,
   isAdmin,
   onIsAdminChange,
   onSubmit,
@@ -331,13 +335,24 @@ export function KaryawanFormDialog({
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
+                id="k-admin-unit"
+                checked={isAdminUnit}
+                onCheckedChange={(v) => onIsAdminUnitChange(v === true)}
+              />
+              <Label htmlFor="k-admin-unit" className="cursor-pointer text-sm">
+                Admin Unit Kerja (opsional untuk unit besar — kelola dokumen,
+                karyawan &amp; profil unitnya sendiri)
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
                 id="k-admin"
                 checked={isAdmin}
                 onCheckedChange={(v) => onIsAdminChange(v === true)}
               />
               <Label htmlFor="k-admin" className="cursor-pointer text-sm">
-                Admin Aplikasi (buat surat, kelola karyawan, surat masuk &amp;
-                Drive)
+                Admin Utama Aplikasi (akses penuh seluruh unit, counter surat,
+                pengaturan &amp; Drive)
               </Label>
             </div>
           </div>

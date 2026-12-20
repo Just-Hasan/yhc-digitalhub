@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Mail,
+  Settings,
   Shield,
   UserRound,
   Download,
@@ -105,12 +106,25 @@ async function AkunContent() {
           </p>
         </div>
 
-        <Button variant="outline" asChild>
-          <Link href="/">
-            <ArrowLeft className="size-4" />
-            Beranda
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin(user) && (
+            <Button
+              asChild
+              className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
+            >
+              <Link href="/admin/pengaturan">
+                <Settings className="size-4" />
+                Pengaturan Admin Utama
+              </Link>
+            </Button>
+          )}
+          <Button variant="outline" asChild>
+            <Link href="/">
+              <ArrowLeft className="size-4" />
+              Beranda
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">

@@ -1,12 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { StatusSurat, VisibilitasSurat } from "@/generated/prisma/client";
+import type {
+    StatusPengembalianPks,
+    StatusSurat,
+    VisibilitasSurat,
+} from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
+import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
+import { sinkronkanMediaSurat } from "@/lib/media-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
     DEFAULT_FONT_ID,
+    KOTA_SURAT_DEFAULT,
     getFontCssById,
     rakitHtmlSuratLengkap,
     type SifatMemoKey,
@@ -17,6 +24,11 @@ export interface UpdateSuratInput {
     status: StatusSurat;
     visibilitas: VisibilitasSurat;
     targetUnitIds?: number[];
+    subKategoriSk?: string | null;
+    statusPengembalianPks?: StatusPengembalianPks;
+    catatanPks?: string | null;
+    pakaiKopDigital?: boolean;
+    kotaSurat?: string;
     fontId?: string;
     lampiran?: string;
     perihalTeks?: string;
@@ -40,7 +52,15 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
     "UNIT_KERJA",
     "KEPALA_UNIT",
     "EKSEKUTIF",
+    "ADMIN_ONLY",
 ];
+
+const SUB_KATEGORI_SK_VALID = new Set(SUB_KATEGORI_SK_LIST.map((s) => s.kode));
+const STATUS_PKS_VALID = new Set<StatusPengembalianPks>([
+    "TIDAK_PERLU",
+    "BELUM_KEMBALI",
+    "SUDAH_KEMBALI",
+]);
 
 const STATUS_VALID: StatusSurat[] = ["DRAFT", "FINAL", "BATAL"];
 
@@ -92,6 +112,8 @@ export async function updateSuratAction(
             nomorLengkap: true,
             tanggalSurat: true,
             tataLetak: true,
+            pakaiKopDigital: true,
+            kotaSurat: true,
             unitKerjaId: true,
         },
     });
@@ -102,6 +124,14 @@ export async function updateSuratAction(
 
     const tanggalIso = suratLama.tanggalSurat.toISOString().slice(0, 10);
     const fontId = input.fontId ?? DEFAULT_FONT_ID;
+    const kotaSuratBersih =
+        input.kotaSurat?.trim().slice(0, 100) ||
+        suratLama.kotaSurat ||
+        KOTA_SURAT_DEFAULT;
+    const pakaiKopDigital =
+        input.pakaiKopDigital !== undefined
+            ? Boolean(input.pakaiKopDigital)
+            : suratLama.pakaiKopDigital;
 
     let isiLengkap: string;
     if (input.modeRawHtml) {
@@ -113,6 +143,7 @@ export async function updateSuratAction(
                 tataLetak: suratLama.tataLetak,
                 nomorTampil: suratLama.nomorLengkap,
                 tanggalIso,
+                kotaSurat: kotaSuratBersih,
                 fontId,
                 lampiran: input.lampiran,
                 perihalTeks: input.perihalTeks,
@@ -142,8 +173,32 @@ export async function updateSuratAction(
                 data: {
                     status: input.status,
                     visibilitas: input.visibilitas,
+                    pakaiKopDigital,
+                    kotaSurat: kotaSuratBersih,
                     perihalTeks: perihalTeksBersih,
                     isiHtml: isiTersimpan,
+                    ...(input.subKategoriSk !== undefined
+                        ? {
+                              subKategoriSk:
+                                  input.subKategoriSk &&
+                                  SUB_KATEGORI_SK_VALID.has(input.subKategoriSk)
+                                      ? input.subKategoriSk
+                                      : null,
+                          }
+                        : {}),
+                    ...(input.statusPengembalianPks &&
+                    STATUS_PKS_VALID.has(input.statusPengembalianPks)
+                        ? {
+                              statusPengembalianPks: input.statusPengembalianPks,
+                              tanggalKembaliPks:
+                                  input.statusPengembalianPks === "SUDAH_KEMBALI"
+                                      ? new Date()
+                                      : null,
+                          }
+                        : {}),
+                    ...(input.catatanPks !== undefined
+                        ? { catatanPks: input.catatanPks?.trim() || null }
+                        : {}),
                     unitKerjaId:
                         input.visibilitas === "UNIT_KERJA"
                             ? (targetUnitIds[0] ?? null)
@@ -160,6 +215,9 @@ export async function updateSuratAction(
                 },
             });
         });
+
+        // Sinkronkan media gambar: hapus gambar lama yang di-replace/dihapus dari Drive & DB
+        await sinkronkanMediaSurat(suratLama.id, isiTersimpan).catch(() => {});
 
         revalidatePath("/");
         revalidatePath("/surat");

@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition, useEffect } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   Building2,
   Crown,
   Download,
-  HardDrive,
   Pencil,
   Plus,
   Search,
@@ -81,14 +80,10 @@ import {
   simpanUnitKerjaAction,
   toggleKetuaUnitAction,
 } from "@/app/admin/karyawan/actions";
-import {
-  GoogleDriveSettingsCard,
-  type DriveIntegrationInfo,
-} from "@/features/google-drive";
 import { KaryawanFormDialog } from "../molecules/karyawan-form-dialog";
 import { TIPE_KEPEGAWAIAN_META } from "../types";
 
-const KARYAWAN_PER_PAGE = 20;
+const KARYAWAN_PER_PAGE = 12;
 
 function buatDaftarHalaman(
   current: number,
@@ -133,6 +128,7 @@ export interface KaryawanRow {
   tanggalBerakhirKontrak: string | null;
   isTimPartnership: boolean;
   isHumanCapital: boolean;
+  isAdminUnit: boolean;
   hasFotoProfil: boolean;
 }
 
@@ -140,18 +136,12 @@ export interface AdminKaryawanManagerProps {
   currentUserId: string;
   karyawanList: KaryawanRow[];
   unitList: UnitKerjaRow[];
-  driveIntegration?: DriveIntegrationInfo | null;
-  initialTab?: "karyawan" | "unit" | "drive";
-  driveNotice?: { status: "connected" | "error"; msg?: string };
 }
 
 export function AdminKaryawanManager({
   currentUserId,
   karyawanList,
   unitList,
-  driveIntegration,
-  driveNotice,
-  initialTab,
 }: AdminKaryawanManagerProps) {
   const [isPending, startTransition] = useTransition();
 
@@ -184,6 +174,7 @@ export function AdminKaryawanManager({
   const [fBerakhirKontrak, setFBerakhirKontrak] = useState("");
   const [fIsPartnership, setFIsPartnership] = useState(false);
   const [fIsHumanCapital, setFIsHumanCapital] = useState(false);
+  const [fIsAdminUnit, setFIsAdminUnit] = useState(false);
   const [fPasswordAwal, setFPasswordAwal] = useState(PASSWORD_DEFAULT_KARYAWAN);
 
   // Dialog Impor Massal CSV
@@ -202,15 +193,6 @@ export function AdminKaryawanManager({
   const [hapusUnitTarget, setHapusUnitTarget] = useState<UnitKerjaRow | null>(
     null,
   );
-
-  useEffect(() => {
-    if (!driveNotice) return;
-    if (driveNotice.status === "connected") {
-      toast.success("Google Drive berhasil dihubungkan!");
-    } else {
-      toast.error(driveNotice.msg || "Gagal menghubungkan Google Drive.");
-    }
-  }, [driveNotice]);
 
   const karyawanTersaring = useMemo(() => {
     const q = cari.trim().toLowerCase();
@@ -302,6 +284,7 @@ export function AdminKaryawanManager({
     setFBerakhirKontrak("");
     setFIsPartnership(false);
     setFIsHumanCapital(false);
+    setFIsAdminUnit(false);
     setFPasswordAwal(PASSWORD_DEFAULT_KARYAWAN);
     setDialogKaryawanOpen(true);
   }
@@ -322,6 +305,7 @@ export function AdminKaryawanManager({
     setFBerakhirKontrak(k.tanggalBerakhirKontrak ?? "");
     setFIsPartnership(k.isTimPartnership);
     setFIsHumanCapital(k.isHumanCapital);
+    setFIsAdminUnit(k.isAdminUnit);
     setFPasswordAwal("");
     setDialogKaryawanOpen(true);
   }
@@ -345,6 +329,7 @@ export function AdminKaryawanManager({
           fTipeKepegawaian === "PKWTT" ? null : fBerakhirKontrak || null,
         isTimPartnership: fIsPartnership,
         isHumanCapital: fIsHumanCapital,
+        isAdminUnit: fIsAdminUnit,
         passwordAwal: fPasswordAwal,
       });
       if (!res.ok) {
@@ -455,7 +440,7 @@ export function AdminKaryawanManager({
   }
 
   return (
-    <Tabs defaultValue={initialTab ?? "karyawan"} className="space-y-4">
+    <Tabs defaultValue="karyawan" className="space-y-4">
       <TabsList>
         <TabsTrigger value="karyawan" className="gap-2">
           <Users className="size-4" />
@@ -464,11 +449,6 @@ export function AdminKaryawanManager({
         <TabsTrigger value="unit" className="gap-2">
           <Building2 className="size-4" />
           Unit Kerja ({unitList.length})
-        </TabsTrigger>
-
-        <TabsTrigger className="gap-2" value="drive">
-          <HardDrive className="size-4" />
-          Integrasi Drive
         </TabsTrigger>
       </TabsList>
 
@@ -672,6 +652,14 @@ export function AdminKaryawanManager({
                                   className="border-amber-200 bg-amber-50 text-[10px] text-amber-800"
                                 >
                                   HC
+                                </Badge>
+                              )}
+                              {k.isAdminUnit && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-sky-200 bg-sky-50 text-[10px] text-sky-800"
+                                >
+                                  Admin Unit
                                 </Badge>
                               )}
                               {k.tipeKepegawaian && (
@@ -939,10 +927,6 @@ export function AdminKaryawanManager({
           </CardContent>
         </Card>
       </TabsContent>
-      {/* ==================Tab Drive */}
-      <TabsContent value="drive">
-        <GoogleDriveSettingsCard integration={driveIntegration ?? null} />
-      </TabsContent>
       {/* ==================== DIALOG TAMBAH / EDIT KARYAWAN ==================== */}
       <KaryawanFormDialog
         open={dialogKaryawanOpen}
@@ -981,6 +965,8 @@ export function AdminKaryawanManager({
         onIsPartnershipChange={setFIsPartnership}
         isHumanCapital={fIsHumanCapital}
         onIsHumanCapitalChange={setFIsHumanCapital}
+        isAdminUnit={fIsAdminUnit}
+        onIsAdminUnitChange={setFIsAdminUnit}
         isAdmin={fIsAdmin}
         onIsAdminChange={setFIsAdmin}
         onSubmit={handleSimpanKaryawan}

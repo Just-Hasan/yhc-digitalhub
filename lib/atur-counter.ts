@@ -1,16 +1,23 @@
 import type { Prisma } from "../generated/prisma/client";
 
+const SCOPE_REGEX = /^(UMUM|KONTRAK|SK):\d{4}$/;
+
 export async function aturCounterAwal(
     tx: Prisma.TransactionClient,
     params: { scope: string; nomorTerakhir: number; alasan: string; oleh: string },
 ) {
     const { scope, nomorTerakhir, alasan, oleh } = params;
 
-    if (!/^\d{4}$/.test(scope)) {
-        throw new Error("Format scope harus YYYY, misalnya 2026.");
+    if (!SCOPE_REGEX.test(scope)) {
+        throw new Error(
+            "Format scope harus KATEGORI:YYYY (contoh: UMUM:2026, KONTRAK:2026, SK:2026).",
+        );
     }
     if (!Number.isInteger(nomorTerakhir) || nomorTerakhir < 0) {
         throw new Error("Nomor terakhir harus bilangan bulat nol atau lebih.");
+    }
+    if (!alasan.trim()) {
+        throw new Error("Alasan perubahan counter wajib diisi.");
     }
 
     await tx.$executeRaw`
@@ -28,7 +35,7 @@ export async function aturCounterAwal(
 
     if (nomorTerakhir < terbesar) {
         throw new Error(
-            `Tidak bisa diatur ke ${nomorTerakhir}: sistem sudah punya surat bernomor ${terbesar} di periode ${scope}.`,
+            `Tidak bisa diatur ke ${nomorTerakhir}: sistem sudah memiliki surat bernomor ${terbesar} pada scope ${scope}.`,
         );
     }
 
@@ -36,6 +43,12 @@ export async function aturCounterAwal(
     UPDATE nomor_counter SET last_number = ${nomorTerakhir} WHERE scope = ${scope}`;
 
     await tx.nomorCounterLog.create({
-        data: { scope, dariNilai: lama, keNilai: nomorTerakhir, alasan, oleh },
+        data: {
+            scope,
+            dariNilai: lama,
+            keNilai: nomorTerakhir,
+            alasan: alasan.trim().slice(0, 255),
+            oleh: oleh.slice(0, 100),
+        },
     });
 }
