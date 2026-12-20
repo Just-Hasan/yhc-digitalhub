@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type DragEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Check,
+  FileText,
   Film,
   Info,
   Link2,
@@ -40,6 +41,10 @@ import {
   Textarea,
 } from "@/components/shared/atoms";
 import {
+  useTransferManager,
+  type RejectedFileNotice,
+} from "@/components/shared/organisms";
+import {
   KATEGORI_DOKUMEN_META,
   MEDIA_MAX_PHOTO_BYTES,
   MEDIA_MAX_VIDEO_BYTES,
@@ -52,6 +57,42 @@ import {
 import { compressImageFile } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
 
+const MAX_DOKUMEN_BYTES = 15 * 1024 * 1024; // 15 MB
+const ALLOWED_DOKUMEN_EXT = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "ppt",
+  "pptx",
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+]);
+const ALLOWED_MEDIA_EXT = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+  "gif",
+  "mp4",
+  "webm",
+  "mov",
+]);
+
+function getExt(fileName: string): string {
+  const parts = fileName.toLowerCase().split(".");
+  return parts.length > 1 ? (parts.pop() ?? "") : "";
+}
+
+function formatUkuranByte(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export interface DokumenUploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,7 +100,7 @@ export interface DokumenUploadDialogProps {
   currentUserUnit: DokumenUnitOption | null;
   karyawanList: DokumenKaryawanOption[];
   unitList: DokumenUnitOption[];
-  onUploaded: (baru: DokumenItem) => void;
+  onUploaded: (baru?: DokumenItem) => void;
 }
 
 export function DokumenUploadDialog({
@@ -72,6 +113,7 @@ export function DokumenUploadDialog({
   onUploaded,
 }: DokumenUploadDialogProps) {
   const router = useRouter();
+  const { enqueueUpload, reportRejectedFiles } = useTransferManager();
   const [submitting, setSubmitting] = useState(false);
 
   const [judul, setJudul] = useState("");
@@ -83,7 +125,8 @@ export function DokumenUploadDialog({
   );
   const [isShareable, setIsShareable] = useState(false);
   const [deskripsi, setDeskripsi] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
 
   // Khusus Kategori Media
@@ -103,6 +146,12 @@ export function DokumenUploadDialog({
   const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>(() =>
     !isAdminUser && currentUserUnit ? [currentUserUnit.id] : [],
   );
+
+  const effectiveTargetUnitIds = isAdminUser
+    ? selectedUnitIds
+    : currentUserUnit
+      ? [currentUserUnit.id]
+      : [];
 
   const isMedia = kategori === "MEDIA";
   const effectiveVisibilitas: VisibilitasDokumen = isMedia
@@ -156,7 +205,8 @@ export function DokumenUploadDialog({
   function resetForm() {
     setJudul("");
     setDeskripsi("");
-    setFile(null);
+    setFiles([]);
+    setIsDraggingFiles(false);
     setFileInputKey((k) => k + 1);
     setPemilikUserId("");
     setCariKaryawan("");
@@ -171,6 +221,33 @@ export function DokumenUploadDialog({
       setSelectedUnitIds([]);
     } else if (currentUserUnit) {
       setSelectedUnitIds([currentUserUnit.id]);
+    }
+  }
+
+  function tambahFiles(incoming: FileList | File[]) {
+    const arr = Array.from(incoming);
+    if (arr.length === 0) return;
+    setFiles((prev) => {
+      const existingKeys = new Set(
+        prev.map((f) => `${f.name}-${f.size}-${f.lastModified}`),
+      );
+      const baru = arr.filter(
+        (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+      );
+      return [...prev, ...baru];
+    });
+  }
+
+  function hapusFileAt(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function handleDropFiles(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDraggingFiles(false);
+    if (submitting) return;
+    if (e.dataTransfer.files?.length) {
+      tambahFiles(e.dataTransfer.files);
     }
   }
 
@@ -231,8 +308,8 @@ export function DokumenUploadDialog({
         return;
       }
     } else {
-      if (!file) {
-        toast.error("Pilih file dokumen terlebih dahulu.");
+      if (files.length === 0) {
+        toast.error("Pilih minimal satu file dokumen terlebih dahulu.");
         return;
       }
     }
@@ -241,80 +318,181 @@ export function DokumenUploadDialog({
       toast.error("Pilih karyawan pemilik dokumen terlebih dahulu.");
       return;
     }
-    if (effectiveVisibilitas === "UNIT_KERJA" && selectedUnitIds.length === 0) {
-      toast.error("Pilih minimal satu unit kerja tujuan.");
+    if (effectiveVisibilitas === "UNIT_KERJA" && effectiveTargetUnitIds.length === 0) {
+      toast.error(
+        isAdminUser
+          ? "Pilih minimal satu unit kerja tujuan."
+          : "Akun Anda belum terhubung ke unit kerja. Hubungi Admin.",
+      );
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const fd = new FormData();
-      fd.append("kategori", kategori);
-      fd.append("visibilitas", effectiveVisibilitas);
-      fd.append("isShareable", showShareabilityToggle && isShareable ? "true" : "false");
-      fd.append("tipeMedia", isMedia ? tipeMedia : "FILE");
-      if (judul.trim()) fd.append("judul", judul.trim());
-      if (deskripsi.trim()) fd.append("deskripsi", deskripsi.trim());
-
-      if (isMedia && tipeMedia === "TAUTAN_SOSMED") {
+    // Mode Tautan Media Sosial (ringan & instan)
+    if (isMedia && tipeMedia === "TAUTAN_SOSMED") {
+      setSubmitting(true);
+      try {
+        const fd = new FormData();
+        fd.append("kategori", kategori);
+        fd.append("visibilitas", effectiveVisibilitas);
+        fd.append("isShareable", "false");
+        fd.append("tipeMedia", "TAUTAN_SOSMED");
+        if (judul.trim()) fd.append("judul", judul.trim());
+        if (deskripsi.trim()) fd.append("deskripsi", deskripsi.trim());
         fd.append("urlEksternal", urlEksternal.trim());
         if (thumbnailUrl.trim()) fd.append("thumbnailUrl", thumbnailUrl.trim());
         if (platformSosmed.trim()) fd.append("platformSosmed", platformSosmed.trim());
-      } else if (file) {
-        let uploadFile = file;
-        // Auto-kompresi foto di sisi browser (khusus foto media / gambar dokumen)
-        if (file.type.startsWith("image/")) {
-          const compressed = await compressImageFile(file, {
-            maxWidth: 1920,
-            maxHeight: 1920,
-            quality: 0.84,
-            outputType: "image/webp",
-          });
-          uploadFile = compressed.file;
-          if (isMedia && uploadFile.size > MEDIA_MAX_PHOTO_BYTES) {
-            toast.error("Ukuran foto setelah kompresi masih melebihi 5 MB.");
-            return;
-          }
-        } else if (isMedia && file.type.startsWith("video/")) {
-          if (file.size > MEDIA_MAX_VIDEO_BYTES) {
-            toast.error(
-              "Ukuran video maksimal 50 MB. Gunakan opsi Tautan Media Sosial untuk video besar.",
-            );
-            return;
-          }
+
+        const res = await fetch("/api/dokumen", { method: "POST", body: fd });
+        const data = (await res.json()) as {
+          ok: boolean;
+          error?: string;
+          dokumen?: DokumenItem;
+        };
+
+        if (!res.ok || !data.ok || !data.dokumen) {
+          toast.error(data.error || "Gagal menyimpan tautan media.");
+          return;
         }
-        fd.append("file", uploadFile);
-      }
 
-      if (effectiveVisibilitas === "PERSONAL_KARYAWAN") {
-        fd.append("pemilikUserId", pemilikUserId);
+        onUploaded(data.dokumen);
+        toast.success(`"${data.dokumen.judul}" berhasil ditambahkan.`);
+        resetForm();
+        onOpenChange(false);
+        router.refresh();
+      } catch {
+        toast.error("Terjadi gangguan jaringan saat menyimpan tautan media.");
+      } finally {
+        setSubmitting(false);
       }
-      if (effectiveVisibilitas === "UNIT_KERJA") {
-        fd.append("targetUnitIds", JSON.stringify(selectedUnitIds));
-      }
-
-      const res = await fetch("/api/dokumen", { method: "POST", body: fd });
-      const data = (await res.json()) as {
-        ok: boolean;
-        error?: string;
-        dokumen?: DokumenItem;
-      };
-
-      if (!res.ok || !data.ok || !data.dokumen) {
-        toast.error(data.error || "Gagal mengunggah dokumen.");
-        return;
-      }
-
-      onUploaded(data.dokumen);
-      toast.success(`"${data.dokumen.judul}" berhasil ditambahkan.`);
-      resetForm();
-      onOpenChange(false);
-      router.refresh();
-    } catch {
-      toast.error("Terjadi gangguan jaringan saat mengunggah dokumen.");
-    } finally {
-      setSubmitting(false);
+      return;
     }
+
+    // Mode FILE (1 atau banyak file): jalankan di latar belakang via TransferManager ala Knowledge Base
+    const validFiles: File[] = [];
+    const rejected: RejectedFileNotice[] = [];
+    const allowedExts = isMedia ? ALLOWED_MEDIA_EXT : ALLOWED_DOKUMEN_EXT;
+
+    for (const f of files) {
+      const ext = getExt(f.name);
+      const isImage = f.type.startsWith("image/");
+      const isVideo = f.type.startsWith("video/");
+
+      if (!allowedExts.has(ext) && !(isMedia && (isImage || isVideo))) {
+        rejected.push({
+          fileName: f.name,
+          reason: isMedia
+            ? "Format tidak didukung untuk Media (gunakan JPG/PNG/WEBP/GIF atau video MP4/WEBM/MOV)."
+            : "Format tidak didukung (gunakan PDF, Word, Excel, PowerPoint, atau gambar JPG/PNG/WEBP).",
+        });
+        continue;
+      }
+
+      if (isMedia && isVideo && f.size > MEDIA_MAX_VIDEO_BYTES) {
+        rejected.push({
+          fileName: f.name,
+          reason: `Ukuran video ${formatUkuranByte(f.size)} melebihi batas maksimal 50 MB.`,
+        });
+        continue;
+      }
+
+      if (!isMedia && !isImage && f.size > MAX_DOKUMEN_BYTES) {
+        rejected.push({
+          fileName: f.name,
+          reason: `Ukuran file ${formatUkuranByte(f.size)} melebihi batas maksimal 15 MB.`,
+        });
+        continue;
+      }
+
+      validFiles.push(f);
+    }
+
+    if (rejected.length > 0) {
+      reportRejectedFiles(rejected);
+    }
+
+    if (validFiles.length === 0) {
+      toast.error(
+        "Tidak ada file yang memenuhi syarat untuk diunggah. Lihat rincian di panel unggahan.",
+      );
+      return;
+    }
+
+    // Snapshot nilai form agar tetap konsisten saat dialog langsung ditutup
+    const snapKategori = kategori;
+    const snapVisibilitas = effectiveVisibilitas;
+    const snapShareable = showShareabilityToggle && isShareable;
+    const snapIsMedia = isMedia;
+    const snapJudul = judul.trim();
+    const snapDeskripsi = deskripsi.trim();
+    const snapPemilikUserId = pemilikUserId;
+    const snapTargetUnitIds = [...effectiveTargetUnitIds];
+    const isSingleFile = validFiles.length === 1;
+    const subtitleKategori = KATEGORI_DOKUMEN_META[snapKategori].label;
+
+    for (const targetFile of validFiles) {
+      enqueueUpload({
+        name: targetFile.name,
+        subtitle: subtitleKategori,
+        url: "/api/dokumen",
+        buildFormData: async () => {
+          let uploadFile = targetFile;
+          if (targetFile.type.startsWith("image/")) {
+            const compressed = await compressImageFile(targetFile, {
+              maxWidth: 1920,
+              maxHeight: 1920,
+              quality: 0.84,
+              outputType: "image/webp",
+            });
+            uploadFile = compressed.file;
+            if (snapIsMedia && uploadFile.size > MEDIA_MAX_PHOTO_BYTES) {
+              throw new Error(
+                "Ukuran foto setelah kompresi masih melebihi 5 MB.",
+              );
+            }
+            if (!snapIsMedia && uploadFile.size > MAX_DOKUMEN_BYTES) {
+              throw new Error(
+                "Ukuran gambar setelah kompresi masih melebihi 15 MB.",
+              );
+            }
+          }
+
+          const fd = new FormData();
+          fd.append("kategori", snapKategori);
+          fd.append("visibilitas", snapVisibilitas);
+          fd.append("isShareable", snapShareable ? "true" : "false");
+          fd.append("tipeMedia", "FILE");
+          if (snapJudul) {
+            const namaTanpaExt = targetFile.name.replace(/\.[^.]+$/, "");
+            fd.append(
+              "judul",
+              isSingleFile ? snapJudul : `${snapJudul} — ${namaTanpaExt}`,
+            );
+          }
+          if (snapDeskripsi) fd.append("deskripsi", snapDeskripsi);
+          if (snapVisibilitas === "PERSONAL_KARYAWAN") {
+            fd.append("pemilikUserId", snapPemilikUserId);
+          }
+          if (snapVisibilitas === "UNIT_KERJA") {
+            fd.append("targetUnitIds", JSON.stringify(snapTargetUnitIds));
+          }
+          fd.append("file", uploadFile);
+          return fd;
+        },
+        onSuccess: (payload) => {
+          const parsed = payload as { dokumen?: DokumenItem } | null;
+          onUploaded(parsed?.dokumen);
+          router.refresh();
+        },
+      });
+    }
+
+    toast.success(
+      validFiles.length === 1
+        ? `"${validFiles[0].name}" diunggah di latar belakang.`
+        : `${validFiles.length} dokumen diunggah di latar belakang. Anda tetap bebas berpindah halaman.`,
+    );
+    resetForm();
+    onOpenChange(false);
   }
 
   return (
@@ -706,39 +884,112 @@ export function DokumenUploadDialog({
               )}
             </div>
           ) : (
-            <div className="space-y-1.5">
-              <Label htmlFor="dok-file">
-                {isMedia
-                  ? "File Foto (maks. 5 MB, kompresi otomatis) atau Video (maks. 50 MB)"
-                  : "File Dokumen (Maks. 15 MB)"}
-              </Label>
-              <Input
-                key={fileInputKey}
-                id="dok-file"
-                type="file"
-                required
-                disabled={submitting}
-                accept={
-                  isMedia
-                    ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-                    : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp"
-                }
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="cursor-pointer file:mr-3 file:text-xs"
-              />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="dok-file">
+                  {isMedia
+                    ? "Pilih Satu atau Banyak Foto (maks. 5 MB) / Video (maks. 50 MB)"
+                    : "Pilih Satu atau Banyak File Dokumen (Maks. 15 MB/file)"}
+                </Label>
+                {files.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFiles([]);
+                      setFileInputKey((k) => k + 1);
+                    }}
+                    className="text-[11px] font-medium text-rose-600 hover:underline"
+                  >
+                    Hapus semua ({files.length})
+                  </button>
+                )}
+              </div>
+
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingFiles(true);
+                }}
+                onDragLeave={() => setIsDraggingFiles(false)}
+                onDrop={handleDropFiles}
+                className={cn(
+                  "rounded-lg border border-dashed p-3 transition-colors",
+                  isDraggingFiles
+                    ? "border-[#11284b] bg-blue-50/50"
+                    : "border-slate-300 bg-slate-50/50",
+                )}
+              >
+                <Input
+                  key={fileInputKey}
+                  id="dok-file"
+                  type="file"
+                  multiple
+                  disabled={submitting}
+                  accept={
+                    isMedia
+                      ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                      : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp"
+                  }
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      tambahFiles(e.target.files);
+                      setFileInputKey((k) => k + 1);
+                    }
+                  }}
+                  className="cursor-pointer bg-white file:mr-3 file:text-xs"
+                />
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Bisa memilih beberapa file sekaligus atau seret &amp; lepas ke kotak ini. Unggahan berjalan di latar belakang di pojok kanan bawah.
+                </p>
+              </div>
+
+              {files.length > 0 && (
+                <div className="max-h-36 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                  {files.map((item, idx) => (
+                    <div
+                      key={`${item.name}-${item.size}-${item.lastModified}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <FileText className="size-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate font-medium text-slate-800">
+                          {item.name}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-slate-400">
+                          ({formatUkuranByte(item.size)})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => hapusFileAt(idx)}
+                        aria-label={`Hapus ${item.name}`}
+                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           <div className="space-y-1.5">
             <Label htmlFor="dok-judul">
-              Judul {isMedia ? "Media" : "Dokumen"} (Opsional)
+              {files.length > 1
+                ? `Awalan Judul ${isMedia ? "Media" : "Dokumen"} (Opsional)`
+                : `Judul ${isMedia ? "Media" : "Dokumen"} (Opsional)`}
             </Label>
             <Input
               id="dok-judul"
               value={judul}
               disabled={submitting}
               onChange={(e) => setJudul(e.target.value)}
-              placeholder="Kosongkan untuk memakai nama file / judul otomatis"
+              placeholder={
+                files.length > 1
+                  ? "Kosongkan untuk memakai nama asli masing-masing file"
+                  : "Kosongkan untuk memakai nama file / judul otomatis"
+              }
             />
           </div>
 
@@ -770,7 +1021,7 @@ export function DokumenUploadDialog({
               disabled={
                 submitting ||
                 (isMedia && !mediaGuidelineAck) ||
-                (!(isMedia && tipeMedia === "TAUTAN_SOSMED") && !file)
+                (!(isMedia && tipeMedia === "TAUTAN_SOSMED") && files.length === 0)
               }
               className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
             >
@@ -784,7 +1035,9 @@ export function DokumenUploadDialog({
                   <Upload className="size-4" />
                   {isMedia && tipeMedia === "TAUTAN_SOSMED"
                     ? "Simpan Tautan Media"
-                    : "Unggah Dokumen"}
+                    : files.length > 1
+                      ? `Unggah ${files.length} File`
+                      : "Unggah Dokumen"}
                 </>
               )}
             </Button>

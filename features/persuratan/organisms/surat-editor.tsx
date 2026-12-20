@@ -8,10 +8,11 @@ import {
     type ChangeEvent,
     type CSSProperties,
     type MouseEvent,
+    type ReactNode,
 } from "react";
 import { Tiptap, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { TextStyle } from "@tiptap/extension-text-style";
+import { Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { FontFamily } from "@tiptap/extension-font-family";
 import TextAlign from "@tiptap/extension-text-align";
 import {
@@ -21,7 +22,11 @@ import {
     TableRow,
 } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extension-placeholder";
-import { EditorToolbar, TableContextMenu } from "@/features/persuratan";
+import {
+    EditorToolbar,
+    TableContextMenu,
+    TextBubbleToolbar,
+} from "@/features/persuratan";
 import type { TataLetakSurat } from "@/lib/template-surat";
 import { CustomResizableImage } from "../extensions/custom-image";
 import { triggerImageUploadAtPos } from "../extensions/image-upload-plugin";
@@ -96,6 +101,11 @@ export interface SuratEditorProps {
     /** Naikkan angka ini ketika mengganti template atau mereset surat */
     templateVersion: number;
     fontFamilyCss: string;
+    /** ID font dasar dokumen aktif (sinkron dengan pemilih font di toolbar & bubble menu) */
+    documentFontId?: string;
+    onDocumentFontChange?: (fontId: string) => void;
+    /** Bar aksi dokumen (Pengaturan Surat, Pratinjau, Cetak, Simpan) yang menyatu sticky di atas toolbar */
+    topBarSlot?: ReactNode;
     editable?: boolean;
     showInsertNomor?: boolean;
     /** true = tampilkan latar kop surat digital YHC 1:1 di kanvas editor A4 */
@@ -118,6 +128,9 @@ export function SuratEditor({
     initialHtml,
     templateVersion,
     fontFamilyCss,
+    documentFontId,
+    onDocumentFontChange,
+    topBarSlot,
     editable = true,
     showInsertNomor = false,
     tataLetak = "SURAT_RESMI",
@@ -143,6 +156,8 @@ export function SuratEditor({
                 },
             }),
             TextStyle,
+            Color,
+            FontSize,
             FontFamily,
             TextAlign.configure({
                 types: ["heading", "paragraph"],
@@ -267,16 +282,21 @@ export function SuratEditor({
     const isInternalMemo = tataLetak === "INTERNAL_MEMO" && Boolean(headerPreviewHtml);
 
     return (
-        <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm">
+        <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm">
             {editor ? (
                 <Tiptap instance={editor}>
-                    {editable && (
-                        <div className="sticky top-0 z-20 bg-slate-50">
-                            <EditorToolbar
-                                showInsertNomor={showInsertNomor}
-                                onOpenTableMenu={handleBukaMenuTabelDariToolbar}
-                                onInsertImage={handleTriggerPilihGambar}
-                            />
+                    {(topBarSlot || editable) && (
+                        <div className="sticky top-14 z-20 rounded-t-xl bg-white shadow-[0_1px_0_0_rgba(226,232,240,0.9)]">
+                            {topBarSlot}
+                            {editable && (
+                                <EditorToolbar
+                                    showInsertNomor={showInsertNomor}
+                                    documentFontId={documentFontId}
+                                    onDocumentFontChange={onDocumentFontChange}
+                                    onOpenTableMenu={handleBukaMenuTabelDariToolbar}
+                                    onInsertImage={handleTriggerPilihGambar}
+                                />
+                            )}
                         </div>
                     )}
                     <input
@@ -288,9 +308,9 @@ export function SuratEditor({
                     />
 
                     {/* Kanvas Kertas A4 Bersih & Minimalis (1:1 ukuran cetak tanpa teks bantu berlebihan) */}
-                    <div className="overflow-x-auto bg-[#f1f3f4] px-3 py-5 sm:px-6 sm:py-6">
+                    <div className="overflow-x-auto rounded-b-xl bg-[#f1f3f4] px-3 py-5 sm:px-6 sm:py-6">
                         <div
-                            className="relative mx-auto box-border border border-slate-200/90 shadow-sm"
+                            className="surat-paper-protected relative mx-auto box-border border border-slate-200/90 shadow-sm"
                             style={a4SheetStyle}
                         >
                             {/* Pratinjau Header Otomatis (SURAT_RESMI / SURAT_TUGAS / INTERNAL_MEMO) */}
@@ -318,6 +338,14 @@ export function SuratEditor({
                             </div>
                         </div>
                     </div>
+
+                    {editable && (
+                        <TextBubbleToolbar
+                            editor={editor}
+                            documentFontId={documentFontId}
+                            disabled={Boolean(contextMenu)}
+                        />
+                    )}
 
                     {editable && contextMenu && (
                         <TableContextMenu

@@ -532,13 +532,29 @@ export async function POST(request: Request) {
       } catch {
         parsedIds = [];
       }
-    } else if (user.unitKerjaId != null) {
-      parsedIds = [user.unitKerjaId];
+    } else {
+      let unitIdUser =
+        user.unitKerjaId != null ? Number(user.unitKerjaId) : null;
+      if (!unitIdUser || !Number.isInteger(unitIdUser)) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: user.id },
+          select: { unitKerjaId: true },
+        });
+        unitIdUser = dbUser?.unitKerjaId ?? null;
+      }
+      if (unitIdUser != null && Number.isInteger(unitIdUser) && unitIdUser > 0) {
+        parsedIds = [unitIdUser];
+      }
     }
 
     if (parsedIds.length === 0) {
       return NextResponse.json(
-        { ok: false, error: "Pilih minimal satu unit kerja tujuan." },
+        {
+          ok: false,
+          error: admin
+            ? "Pilih minimal satu unit kerja tujuan."
+            : "Akun Anda belum terhubung ke unit kerja. Hubungi Admin.",
+        },
         { status: 400 },
       );
     }

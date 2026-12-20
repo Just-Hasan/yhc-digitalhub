@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { bolehSetujuiRequestDokumen, getCurrentUser } from "@/lib/akses";
+import { kirimNotifikasiBanyak } from "@/lib/notifikasi";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(
@@ -52,6 +53,7 @@ export async function PATCH(
       dokumen: {
         select: {
           id: true,
+          judul: true,
           unitKerjaPemilikId: true,
           targetUnits: { select: { unitKerjaId: true } },
         },
@@ -86,6 +88,26 @@ export async function PATCH(
     },
     select: { id: true, status: true },
   });
+
+  // Kirim notifikasi real-time keputusan ke pemohon
+  try {
+    const disetujui = statusBaru === "DISETUJUI";
+    const infoCatatan = catatan ? ` Catatan: "${catatan.slice(0, 140)}".` : "";
+    await kirimNotifikasiBanyak({
+      userIds: [reqRecord.pemohonId],
+      tipe: "KEPUTUSAN_AKSES_DOKUMEN",
+      judul: disetujui
+        ? "Akses Dokumen Disetujui"
+        : "Permintaan Akses Ditolak",
+      pesan: disetujui
+        ? `${user.name} menyetujui permintaan akses Anda untuk dokumen "${reqRecord.dokumen.judul}". Dokumen kini dapat dibuka dan diunduh.${infoCatatan}`
+        : `${user.name} menolak permintaan akses Anda untuk dokumen "${reqRecord.dokumen.judul}".${infoCatatan}`,
+      tautan: "/dokumen",
+      refKey: `dok-req-res:${updated.id}`,
+    });
+  } catch {
+    // Jangan batalkan keputusan jika pengiriman notifikasi mengalami kendala
+  }
 
   revalidatePath("/dokumen");
 

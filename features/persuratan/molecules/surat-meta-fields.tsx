@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Hash, LayoutTemplate, Type } from "lucide-react";
+import { Calendar, Hash, LayoutTemplate } from "lucide-react";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import {
   Badge,
@@ -20,7 +20,6 @@ import {
     tentukanKategoriPenomoran,
 } from "@/lib/nomor-surat";
 import {
-    OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
     OPSI_TATA_LETAK,
     type SifatMemoKey,
@@ -49,7 +48,6 @@ export interface SuratMetaFieldsProps {
     catatanPks: string;
     pakaiKopDigital: boolean;
     kotaSurat: string;
-    fontId: string;
     // Header Surat Resmi / Internal Memo
     lampiran: string;
     perihalTeks: string;
@@ -73,7 +71,6 @@ export interface SuratMetaFieldsProps {
     onCatatanPksChange: (val: string) => void;
     onPakaiKopDigitalChange: (val: boolean) => void;
     onKotaSuratChange: (val: string) => void;
-    onFontChange: (fontId: string) => void;
     onLampiranChange: (val: string) => void;
     onPerihalTeksChange: (val: string) => void;
     onJudulMemoChange: (val: string) => void;
@@ -109,7 +106,6 @@ export function SuratMetaFields({
     catatanPks,
     pakaiKopDigital,
     kotaSurat,
-    fontId,
     lampiran,
     perihalTeks,
     judulMemo,
@@ -126,7 +122,6 @@ export function SuratMetaFields({
     onTanggalChange,
     onBackdateChange,
     onVisibilitasChange,
-    onFontChange,
     onSubKategoriSkChange,
     onStatusPengembalianPksChange,
     onCatatanPksChange,
@@ -169,7 +164,7 @@ export function SuratMetaFields({
             </div>
 
             {/* Baris 1 & 2: Metadata Utama */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
                     <Label htmlFor="tata-letak-select" className="font-medium text-slate-700">
                         Bentuk / Template Surat
@@ -257,32 +252,7 @@ export function SuratMetaFields({
                     className="h-10"
                 />
 
-                <div className="space-y-1.5">
-                    <Label htmlFor="font-dasar-select" className="font-medium text-slate-700">
-                        Font Dasar Surat
-                    </Label>
-                    <Select
-                        value={fontId}
-                        onValueChange={onFontChange}
-                        disabled={disabled}
-                    >
-                        <SelectTrigger id="font-dasar-select">
-                            <SelectValue placeholder="Pilih jenis huruf" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {OPSI_FONT_SURAT.map((f) => (
-                                <SelectItem key={f.id} value={f.id}>
-                                    <span className="inline-flex items-center gap-2">
-                                        <Type className="size-3.5 text-slate-500" />
-                                        {f.nama}
-                                    </span>
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
-
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 md:col-span-2">
                     <Label htmlFor="visibilitas-select" className="font-medium text-slate-700">
                         Tingkat Visibilitas Arsip
                     </Label>

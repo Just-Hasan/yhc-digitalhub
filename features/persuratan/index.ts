@@ -3,6 +3,7 @@ export * from "./atoms/surat-status-badge";
 export * from "./molecules/editor-toolbar";
 export * from "./molecules/pks-warning-banner";
 export * from "./molecules/table-context-menu";
+export * from "./molecules/text-bubble-toolbar";
 export * from "./molecules/surat-grid-card";
 export * from "./molecules/surat-list-row";
 export * from "./molecules/surat-meta-fields";

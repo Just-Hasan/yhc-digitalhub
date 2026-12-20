@@ -228,6 +228,14 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  /* Fix bug Chrome/Skia Print PDF: position: relative pada th/td di dalam
+     border-collapse: collapse menyebabkan warna background menimpa garis border */
+  .surat-viewer-content th,
+  .surat-viewer-content td {
+    position: static !important;
+    background-clip: padding-box;
+  }
 }
 
 /* === Rich Text Editor (Gaya Filament) & Pratinjau Surat Resmi YHC === */
@@ -389,7 +397,17 @@
   border: 1px solid #1e293b;
   padding: 6px 10px;
   vertical-align: top;
+}
+
+.surat-editor-content .ProseMirror th,
+.surat-editor-content .ProseMirror td {
   position: relative;
+}
+
+.surat-viewer-content th,
+.surat-viewer-content td {
+  position: static;
+  background-clip: padding-box;
 }
 
 .surat-editor-content .ProseMirror th,
@@ -490,7 +508,6 @@
   border: 1px solid #1e293b;
   padding: 6px 10px;
   vertical-align: top;
-  position: relative;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -506,8 +523,16 @@
 .surat-viewer-content table[data-layout="memo"] td {
   width: 50%;
   border: 1px solid #1e293b;
-  padding: 6px 10px;
+  padding: 5px 10px;
   vertical-align: top;
+}
+
+.surat-viewer-content table[data-layout="memo"] tr[data-layout="memo-label"] td {
+  padding: 2px 10px;
+}
+
+.surat-viewer-content table[data-layout="memo"] tr[data-layout="memo-checklist"] td {
+  padding: 5px 10px 6px;
 }
 
 .surat-viewer-content table[data-layout="memo"] tr[data-layout="memo-title"] td {
@@ -543,9 +568,11 @@
 
 /* === Resizable Table Handles & Warna Latar Sel (Editor & Pratinjau/Cetak) === */
 .surat-editor-content .ProseMirror .tableWrapper {
-  overflow-x: hidden;
+  overflow-x: visible;
   width: 100%;
   max-width: 100%;
+  padding: 0 1px;
+  box-sizing: border-box;
 }
 
 .surat-editor-content .ProseMirror table,

@@ -7,8 +7,6 @@ import { useMemo, useState, useTransition } from "react";
 import {
     AlertCircle,
     CheckCircle2,
-    ChevronDown,
-    ChevronUp,
     ExternalLink,
     Eye,
     FilePlus2,
@@ -16,16 +14,22 @@ import {
     PenLine,
     Printer,
     RotateCcw,
+    SlidersHorizontal,
 } from "lucide-react";
-import { Badge, Button, Separator } from "@/components/shared/atoms";
+import {
+    Badge,
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/shared/atoms";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
 } from "@/components/shared/molecules";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import { SuratMetaFields, type MasterOpsi } from "@/features/persuratan";
@@ -148,7 +152,7 @@ function SuratGeneratorFormInner({
     const [bodyHtml, setBodyHtml] = useState(galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml);
 
     const [modeTampilan, setModeTampilan] = useState<"tulis" | "pratinjau">("tulis");
-    const [pengaturanTerbuka, setPengaturanTerbuka] = useState(true);
+    const [pengaturanTerbuka, setPengaturanTerbuka] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [hasil, setHasil] = useState<HasilGenerate | null>(null);
     const [isPending, startTransition] = useTransition();
@@ -344,19 +348,151 @@ function SuratGeneratorFormInner({
         setBodyHtml(defaultLayout.bodyAwalHtml);
         setTemplateVersion((v) => v + 1);
         setModeTampilan("tulis");
-        setPengaturanTerbuka(true);
+        setPengaturanTerbuka(false);
     }
 
     const terkunci = Boolean(hasil);
     const tanpaKop = !pakaiKopDigital;
 
+    const workspaceActionBar = (
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 bg-white px-3 py-2">
+            {/* Kiri: Tombol Pengaturan Surat + Pratinjau Nomor */}
+            <div className="flex flex-wrap items-center gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPengaturanTerbuka(true)}
+                    className="h-8 gap-1.5 bg-white text-xs font-medium text-slate-700 hover:border-[#11284b]/40 hover:text-[#11284b]"
+                >
+                    <SlidersHorizontal className="size-3.5" />
+                    Pengaturan Surat
+                </Button>
+
+                <button
+                    type="button"
+                    onClick={() => setPengaturanTerbuka(true)}
+                    title="Klik untuk mengubah penerbit, perihal, tanggal, atau pengaturan surat"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-blue-200/80 bg-blue-50/60 px-2.5 text-left transition-colors hover:bg-blue-100/60"
+                >
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-900/70">
+                        {hasil ? "Nomor:" : "Pratinjau:"}
+                    </span>
+                    <span className="font-mono text-xs font-bold text-[#11284b]">
+                        {nomorTampil}
+                    </span>
+                </button>
+
+                {isBackdate && !hasil && (
+                    <Badge
+                        variant="outline"
+                        className="border-purple-200 bg-purple-50 text-[10px] font-semibold text-purple-800"
+                    >
+                        Backdate
+                    </Badge>
+                )}
+            </div>
+
+            {/* Kanan: Pengalih Editor/Pratinjau, Cetak PDF, & Generate Nomor & Simpan */}
+            <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={modeTampilan === "tulis" ? "default" : "ghost"}
+                        disabled={terkunci}
+                        onClick={() => setModeTampilan("tulis")}
+                        className={`h-7 gap-1 px-2.5 text-xs ${
+                            modeTampilan === "tulis"
+                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                        <PenLine className="size-3.5" />
+                        Editor
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={modeTampilan === "pratinjau" ? "default" : "ghost"}
+                        onClick={() => setModeTampilan("pratinjau")}
+                        className={`h-7 gap-1 px-2.5 text-xs ${
+                            modeTampilan === "pratinjau"
+                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                        <Eye className="size-3.5" />
+                        Pratinjau
+                    </Button>
+                </div>
+
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.print()}
+                    title={hasil ? "Cetak / Simpan PDF" : "Pratinjau Cetak (PDF)"}
+                    className="h-8 gap-1.5 bg-white px-2.5 text-xs text-slate-700"
+                >
+                    <Printer className="size-3.5" />
+                    <span className="hidden sm:inline">Cetak PDF</span>
+                </Button>
+
+                {!hasil ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        disabled={isPending || !penerbitId || !perihalId}
+                        onClick={handleGenerate}
+                        className="h-8 gap-1.5 bg-[#11284b] px-3 text-xs text-white hover:bg-[#1a3b70]"
+                    >
+                        {isPending ? (
+                            <>
+                                <Loader2 className="size-3.5 animate-spin" />
+                                Menyimpan...
+                            </>
+                        ) : (
+                            <>
+                                <FilePlus2 className="size-3.5" />
+                                Generate Nomor &amp; Simpan
+                            </>
+                        )}
+                    </Button>
+                ) : (
+                    <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleBuatLagi}
+                        className="h-8 gap-1.5 bg-[#11284b] px-3 text-xs text-white hover:bg-[#1a3b70]"
+                    >
+                        <RotateCcw className="size-3.5" />
+                        Buat Baru
+                    </Button>
+                )}
+            </div>
+        </div>
+    );
+
     return (
-        <div className="space-y-5">
+        <div className="space-y-4">
             {error && (
                 <Alert variant="destructive" className="print:hidden">
                     <AlertCircle className="size-4" />
                     <AlertTitle>Gagal Membuat Surat</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
+                    <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                        <span>{error}</span>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setPengaturanTerbuka(true)}
+                            className="h-7 bg-white text-xs text-slate-800"
+                        >
+                            <SlidersHorizontal className="size-3.5" />
+                            Buka Pengaturan Surat
+                        </Button>
+                    </AlertDescription>
                 </Alert>
             )}
 
@@ -410,191 +546,96 @@ function SuratGeneratorFormInner({
                 </Alert>
             )}
 
-            {/* Panel Pengaturan */}
-            <Card className="print:hidden border-slate-200/90 shadow-sm">
-                <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <CardTitle className="text-base text-slate-900">
-                            Pengaturan Surat
-                        </CardTitle>
-                        <div className="inline-flex items-center gap-2 rounded-lg border border-blue-200/80 bg-blue-50/70 px-3 py-1">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-900/75">
-                                {hasil ? "Nomor Final:" : "Pratinjau:"}
-                            </span>
-                            <span className="font-mono text-xs font-bold text-[#11284b]">
+            {/* Dialog Pengaturan Surat (dibuka dari toolbar) */}
+            <Dialog open={pengaturanTerbuka} onOpenChange={setPengaturanTerbuka}>
+                <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+                    <DialogHeader className="border-b border-slate-200 px-6 py-4">
+                        <div className="flex flex-wrap items-center gap-2.5 pr-6">
+                            <DialogTitle className="text-base text-slate-900">
+                                Pengaturan Surat
+                            </DialogTitle>
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200/80 bg-blue-50/70 px-2.5 py-0.5 font-mono text-xs font-bold text-[#11284b]">
                                 {nomorTampil}
                             </span>
                         </div>
+                        <DialogDescription className="text-xs text-slate-500">
+                            Atur template, penerbit, kode perihal, tanggal, kop surat digital, dan tingkat visibilitas arsip.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="flex-1 overflow-y-auto px-6 py-4">
+                        <SuratMetaFields
+                            penerbitList={penerbitList}
+                            perihalList={perihalList}
+                            unitList={unitList}
+                            tataLetak={tataLetak}
+                            penerbitId={penerbitId}
+                            perihalId={perihalId}
+                            tanggalSurat={tanggalSurat}
+                            isBackdate={isBackdate}
+                            visibilitas={visibilitas}
+                            targetUnitIds={targetUnitIds}
+                            subKategoriSk={subKategoriSk}
+                            statusPengembalianPks={statusPengembalianPks}
+                            catatanPks={catatanPks}
+                            pakaiKopDigital={pakaiKopDigital}
+                            kotaSurat={kotaSurat}
+                            lampiran={lampiran}
+                            perihalTeks={perihalTeks}
+                            judulMemo={judulMemo}
+                            memoDari={memoDari}
+                            memoDariJabatan={memoDariJabatan}
+                            memoCc={memoCc}
+                            memoCcJabatan={memoCcJabatan}
+                            memoKepada={memoKepada}
+                            sifatMemo={sifatMemo}
+                            disabled={isPending || terkunci}
+                            onTataLetakChange={handleTataLetakChange}
+                            onPenerbitChange={setPenerbitId}
+                            onPerihalChange={setPerihalId}
+                            onTanggalChange={setTanggalSurat}
+                            onBackdateChange={setIsBackdate}
+                            onVisibilitasChange={setVisibilitas}
+                            onTargetUnitIdsChange={setTargetUnitIds}
+                            onSubKategoriSkChange={setSubKategoriSk}
+                            onStatusPengembalianPksChange={setStatusPengembalianPks}
+                            onCatatanPksChange={setCatatanPks}
+                            onPakaiKopDigitalChange={setPakaiKopDigital}
+                            onKotaSuratChange={setKotaSurat}
+                            onLampiranChange={setLampiran}
+                            onPerihalTeksChange={setPerihalTeks}
+                            onJudulMemoChange={setJudulMemo}
+                            onMemoDariChange={setMemoDari}
+                            onMemoDariJabatanChange={setMemoDariJabatan}
+                            onMemoCcChange={setMemoCc}
+                            onMemoCcJabatanChange={setMemoCcJabatan}
+                            onMemoKepadaChange={setMemoKepada}
+                            onToggleSifatMemo={handleToggleSifatMemo}
+                        />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <DialogFooter className="border-t border-slate-200 bg-slate-50/70 px-6 py-3">
                         <Button
                             type="button"
-                            variant="ghost"
                             size="sm"
-                            onClick={() => setPengaturanTerbuka((prev) => !prev)}
-                            className="text-slate-600"
+                            onClick={() => setPengaturanTerbuka(false)}
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
                         >
-                            {pengaturanTerbuka ? (
-                                <>
-                                    <ChevronUp className="size-4" />
-                                    Lipat
-                                </>
-                            ) : (
-                                <>
-                                    <ChevronDown className="size-4" />
-                                    Tampilkan
-                                </>
-                            )}
+                            Selesai &amp; Kembali ke Editor
                         </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
-                        {!hasil ? (
-                            <Button
-                                type="button"
-                                size="sm"
-                                disabled={isPending || !penerbitId || !perihalId}
-                                onClick={handleGenerate}
-                                className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                            >
-                                {isPending ? (
-                                    <>
-                                        <Loader2 className="size-4 animate-spin" />
-                                        Menyimpan...
-                                    </>
-                                ) : (
-                                    <>
-                                        <FilePlus2 className="size-4" />
-                                        Generate Nomor &amp; Simpan
-                                    </>
-                                )}
-                            </Button>
-                        ) : (
-                            <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => window.print()}
-                                className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                            >
-                                <Printer className="size-4" />
-                                Cetak / Simpan PDF
-                            </Button>
-                        )}
-                    </div>
-                </CardHeader>
-
-                {pengaturanTerbuka && (
-                    <>
-                        <div className="px-6">
-                            <Separator />
-                        </div>
-                        <CardContent className="pt-4">
-                            <SuratMetaFields
-                                penerbitList={penerbitList}
-                                perihalList={perihalList}
-                                unitList={unitList}
-                                tataLetak={tataLetak}
-                                penerbitId={penerbitId}
-                                perihalId={perihalId}
-                                tanggalSurat={tanggalSurat}
-                                isBackdate={isBackdate}
-                                visibilitas={visibilitas}
-                                targetUnitIds={targetUnitIds}
-                                subKategoriSk={subKategoriSk}
-                                statusPengembalianPks={statusPengembalianPks}
-                                catatanPks={catatanPks}
-                                pakaiKopDigital={pakaiKopDigital}
-                                kotaSurat={kotaSurat}
-                                fontId={fontId}
-                                lampiran={lampiran}
-                                perihalTeks={perihalTeks}
-                                judulMemo={judulMemo}
-                                memoDari={memoDari}
-                                memoDariJabatan={memoDariJabatan}
-                                memoCc={memoCc}
-                                memoCcJabatan={memoCcJabatan}
-                                memoKepada={memoKepada}
-                                sifatMemo={sifatMemo}
-                                disabled={isPending || terkunci}
-                                onTataLetakChange={handleTataLetakChange}
-                                onPenerbitChange={setPenerbitId}
-                                onPerihalChange={setPerihalId}
-                                onTanggalChange={setTanggalSurat}
-                                onBackdateChange={setIsBackdate}
-                                onVisibilitasChange={setVisibilitas}
-                                onTargetUnitIdsChange={setTargetUnitIds}
-                                onSubKategoriSkChange={setSubKategoriSk}
-                                onStatusPengembalianPksChange={setStatusPengembalianPks}
-                                onCatatanPksChange={setCatatanPks}
-                                onPakaiKopDigitalChange={setPakaiKopDigital}
-                                onKotaSuratChange={setKotaSurat}
-                                onFontChange={setFontId}
-                                onLampiranChange={setLampiran}
-                                onPerihalTeksChange={setPerihalTeks}
-                                onJudulMemoChange={setJudulMemo}
-                                onMemoDariChange={setMemoDari}
-                                onMemoDariJabatanChange={setMemoDariJabatan}
-                                onMemoCcChange={setMemoCc}
-                                onMemoCcJabatanChange={setMemoCcJabatan}
-                                onMemoKepadaChange={setMemoKepada}
-                                onToggleSifatMemo={handleToggleSifatMemo}
-                            />
-                        </CardContent>
-                    </>
-                )}
-            </Card>
-
-            {/* Bar Pengalih Mode */}
-            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-xs">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={modeTampilan === "tulis" ? "default" : "ghost"}
-                        disabled={terkunci}
-                        onClick={() => setModeTampilan("tulis")}
-                        className={
-                            modeTampilan === "tulis"
-                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                                : "text-slate-600"
-                        }
-                    >
-                        <PenLine className="size-4" />
-                        Editor Isi Surat
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={modeTampilan === "pratinjau" ? "default" : "ghost"}
-                        onClick={() => setModeTampilan("pratinjau")}
-                        className={
-                            modeTampilan === "pratinjau"
-                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                                : "text-slate-600"
-                        }
-                    >
-                        <Eye className="size-4" />
-                        {tanpaKop ? "Pratinjau A4 (Polos)" : "Pratinjau Kop Surat (A4)"}
-                    </Button>
-                </div>
-
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => window.print()}
-                    className="bg-white"
-                >
-                    <Printer className="size-4" />
-                    {hasil ? "Cetak / Export PDF" : "Pratinjau Cetak (PDF)"}
-                </Button>
-            </div>
-
-            {/* Area 1: Rich Text Editor (Kanvas A4 WYSIWYG 1:1) */}
+            {/* Area 1: Rich Text Editor (Bar Aksi + Toolbar + Kanvas A4 WYSIWYG 1:1) */}
             <div className={modeTampilan === "tulis" ? "print:hidden" : "hidden"}>
                 <SuratEditor
                     initialHtml={editorSeedHtml}
                     templateVersion={templateVersion}
                     fontFamilyCss={fontFamilyCss}
+                    documentFontId={fontId}
+                    onDocumentFontChange={setFontId}
+                    topBarSlot={workspaceActionBar}
                     editable={!terkunci && !isPending}
                     showInsertNomor={tataLetak === "BLANK_CANVAS"}
                     pakaiKopDigital={pakaiKopDigital}
@@ -610,6 +651,11 @@ function SuratGeneratorFormInner({
                     modeTampilan === "pratinjau" ? "block" : "hidden print:block"
                 }
             >
+                {modeTampilan === "pratinjau" && (
+                    <div className="print:hidden sticky top-14 z-20 mb-3 overflow-hidden rounded-xl border border-slate-200/90 shadow-xs">
+                        {workspaceActionBar}
+                    </div>
+                )}
                 <SuratViewer
                     nomorLengkap={nomorTampil}
                     tanggalIso={tanggalSurat}
