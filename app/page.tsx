@@ -29,6 +29,7 @@ import {
   CardTitle,
 } from "@/components/shared/molecules";
 import { DashboardTemplate } from "@/components/shared/templates";
+import { NilaiYhcShowcase } from "@/features/dashboard";
 import {
   PksWarningBanner,
   type PksBelumKembaliItem,
@@ -144,6 +145,9 @@ async function HomeContent() {
         )}
       </div>
 
+      {/* Animasi Ringan 7 Nilai Yayasan Hasnur Centre */}
+      <NilaiYhcShowcase />
+
       {/* Warning Admin Utama: PKS terbit namun belum dikembalikan */}
       {admin && pksBelumKembali.length > 0 && (
         <PksWarningBanner items={pksBelumKembali} />
@@ -172,7 +176,7 @@ async function HomeContent() {
         </Link>
 
         {admin && (
-          <Link href="/admin/karyawan" className="group block">
+          <Link href="/karyawan" className="group block">
             <Card className="h-full border-slate-200/80 shadow-none transition-colors group-hover:border-slate-300 group-hover:bg-white">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-slate-600">

@@ -13,7 +13,11 @@ import { prisma } from "@/lib/prisma";
 import { Skeleton } from "@/components/shared/atoms";
 import { DashboardTemplate } from "@/components/shared/templates";
 import { CompanyProfileView } from "@/features/company-profile";
-import type { ProfilUnitData } from "@/features/company-profile/types";
+import type {
+  KontakSosmedItem,
+  ProfilUnitData,
+  ProgramUnitItem,
+} from "@/features/company-profile/types";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -64,6 +68,12 @@ async function CompanyProfileContent() {
     alamatKontak: u.profilUnit?.alamatKontak ?? "",
     websiteKontak: u.profilUnit?.websiteKontak ?? "",
     mediaSosial: u.profilUnit?.mediaSosial ?? "",
+    programUnit: Array.isArray(u.profilUnit?.programUnit)
+      ? (u.profilUnit.programUnit as unknown as ProgramUnitItem[])
+      : [],
+    kontakSosmed: Array.isArray(u.profilUnit?.kontakSosmed)
+      ? (u.profilUnit.kontakSosmed as unknown as KontakSosmedItem[])
+      : [],
     hasStrukturOrg: Boolean(u.profilUnit?.strukturOrgDriveId),
     strukturOrgMime: u.profilUnit?.strukturOrgMime ?? null,
     strukturOrgNama: u.profilUnit?.strukturOrgNama ?? null,

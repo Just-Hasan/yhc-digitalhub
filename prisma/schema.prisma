@@ -666,6 +666,8 @@ model ProfilUnitKerja {
   alamatKontak       String?  @db.Text
   websiteKontak      String?  @db.VarChar(255)
   mediaSosial        String?  @db.VarChar(255)
+  programUnit        Json?
+  kontakSosmed       Json?
   strukturOrgDriveId String?  @db.VarChar(255)
   strukturOrgMime    String?  @db.VarChar(150)
   strukturOrgNama    String?  @db.VarChar(255)
