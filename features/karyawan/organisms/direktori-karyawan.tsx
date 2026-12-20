@@ -13,6 +13,7 @@ import {
   Handshake,
   Loader2,
   Mail,
+  Phone,
   Search,
   ShieldCheck,
   UserCheck,
@@ -20,10 +21,18 @@ import {
   UserX,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { TipeKepegawaian } from "@/generated/prisma/client";
 import {
   Badge,
   Button,
   Input,
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
   Select,
   SelectContent,
   SelectItem,
@@ -38,7 +47,16 @@ import {
 } from "@/components/shared/atoms";
 import { KATEGORI_DOKUMEN_META } from "@/lib/dokumen-utils";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
-import { hitungStatusKontrak, type PersonelKaryawanItem } from "../types";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { cn } from "@/lib/utils";
+import {
+  TIPE_KEPEGAWAIAN_LIST,
+  TIPE_KEPEGAWAIAN_META,
+  hitungStatusKontrak,
+  type PersonelKaryawanItem,
+} from "../types";
+
+const PERSONEL_PER_PAGE = 12;
 
 export interface DirektoriKaryawanProps {
   items: PersonelKaryawanItem[];
@@ -62,6 +80,21 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function buatDaftarHalaman(
+  current: number,
+  total: number,
+): Array<number | "ellipsis"> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages: Array<number | "ellipsis"> = [1];
+  if (current > 3) pages.push("ellipsis");
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (current < total - 2) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
+
 export function DirektoriKaryawan({
   items,
   unitKerjaList,
@@ -72,8 +105,13 @@ export function DirektoriKaryawan({
 }: DirektoriKaryawanProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [filterUnit, setFilterUnit] = useState("ALL");
-  const [filterStatus, setFilterStatus] = useState<"ALL" | "AKTIF" | "NONAKTIF">("ALL");
+  const [filterStatus, setFilterStatus] = useState<"ALL" | "AKTIF" | "NONAKTIF">(
+    "ALL",
+  );
+  const [filterTipe, setFilterTipe] = useState<"ALL" | TipeKepegawaian>("ALL");
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [uploadingFoto, setUploadingFoto] = useState(false);
   const [fotoVersion, setFotoVersion] = useState(0);
@@ -84,23 +122,44 @@ export function DirektoriKaryawan({
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.toLowerCase();
     return items.filter((item) => {
       if (filterUnit !== "ALL" && String(item.unitKerjaId ?? "") !== filterUnit) {
         return false;
       }
       if (filterStatus === "AKTIF" && !item.statusAktif) return false;
       if (filterStatus === "NONAKTIF" && item.statusAktif) return false;
+      if (filterTipe !== "ALL" && item.tipeKepegawaian !== filterTipe) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
         (item.nrp ?? "").toLowerCase().includes(q) ||
+        (item.noTelepon ?? "").toLowerCase().includes(q) ||
         item.email.toLowerCase().includes(q) ||
         (item.namaJabatan ?? "").toLowerCase().includes(q) ||
-        (item.unitKerjaNama ?? "").toLowerCase().includes(q)
+        (item.unitKerjaNama ?? "").toLowerCase().includes(q) ||
+        (item.tipeKepegawaian
+          ? TIPE_KEPEGAWAIAN_META[item.tipeKepegawaian].label
+              .toLowerCase()
+              .includes(q)
+          : false)
       );
     });
-  }, [items, search, filterUnit, filterStatus]);
+  }, [items, debouncedSearch, filterUnit, filterStatus, filterTipe]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PERSONEL_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const pagedItems = useMemo(() => {
+    const start = (safePage - 1) * PERSONEL_PER_PAGE;
+    return filtered.slice(start, start + PERSONEL_PER_PAGE);
+  }, [filtered, safePage]);
+
+  const pageStartIdx =
+    filtered.length === 0 ? 0 : (safePage - 1) * PERSONEL_PER_PAGE + 1;
+  const pageEndIdx = Math.min(safePage * PERSONEL_PER_PAGE, filtered.length);
 
   const totalAktif = useMemo(
     () => items.filter((i) => i.statusAktif).length,
@@ -148,8 +207,8 @@ export function DirektoriKaryawan({
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
             {canSeeAllUnits
-              ? "Informasi personel, status keaktifan, masa kontrak, dan dokumen personal lintas unit kerja."
-              : "Informasi personel, status keaktifan, masa kontrak, dan dokumen personal karyawan di unit kerja Anda."}
+              ? "Informasi personel, kontak telepon, status kepegawaian, masa kerja, dan dokumen personal lintas unit kerja."
+              : "Informasi personel, kontak telepon, status kepegawaian, masa kerja, dan dokumen personal karyawan di unit kerja Anda."}
           </p>
         </div>
 
@@ -175,21 +234,30 @@ export function DirektoriKaryawan({
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-4 lg:flex-row lg:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama, NRP, jabatan, atau email..."
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="Cari nama, NRP, no. telepon, jabatan, atau email..."
             className="pl-9"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {canSeeAllUnits && (
-            <Select value={filterUnit} onValueChange={setFilterUnit}>
-              <SelectTrigger className="w-[190px]">
+            <Select
+              value={filterUnit}
+              onValueChange={(v) => {
+                setFilterUnit(v);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Semua Unit Kerja" />
               </SelectTrigger>
               <SelectContent>
@@ -204,12 +272,33 @@ export function DirektoriKaryawan({
           )}
 
           <Select
-            value={filterStatus}
-            onValueChange={(v) =>
-              setFilterStatus(v as "ALL" | "AKTIF" | "NONAKTIF")
-            }
+            value={filterTipe}
+            onValueChange={(v) => {
+              setFilterTipe(v as "ALL" | TipeKepegawaian);
+              setCurrentPage(1);
+            }}
           >
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="w-[175px]">
+              <SelectValue placeholder="Semua Kepegawaian" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Semua Kepegawaian</SelectItem>
+              {TIPE_KEPEGAWAIAN_LIST.map((key) => (
+                <SelectItem key={key} value={key}>
+                  {TIPE_KEPEGAWAIAN_META[key].shortLabel}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={filterStatus}
+            onValueChange={(v) => {
+              setFilterStatus(v as "ALL" | "AKTIF" | "NONAKTIF");
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-[140px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -230,104 +319,201 @@ export function DirektoriKaryawan({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => {
-            const kontrak = hitungStatusKontrak(item.tanggalBerakhirKontrak);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSelectedId(item.id)}
-                className="group flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-4 text-left transition-all hover:border-[#11284b]/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#11284b]"
-              >
-                <div className="flex items-start gap-3">
-                  {item.hasFotoProfil ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={`/api/karyawan/${item.id}/foto?v=${fotoVersion}`}
-                      alt={item.name}
-                      className="size-12 shrink-0 rounded-full border border-slate-200 object-cover"
-                    />
-                  ) : (
-                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#11284b]/10 text-sm font-semibold text-[#11284b]">
-                      {getInitials(item.name)}
-                    </div>
-                  )}
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {pagedItems.map((item) => {
+              const kontrak = hitungStatusKontrak(
+                item.tanggalBerakhirKontrak,
+                item.tipeKepegawaian,
+              );
+              const tipeMeta = item.tipeKepegawaian
+                ? TIPE_KEPEGAWAIAN_META[item.tipeKepegawaian]
+                : null;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelectedId(item.id)}
+                  className="group flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-4 text-left transition-all hover:border-[#11284b]/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#11284b]"
+                >
+                  <div className="flex items-start gap-3">
+                    {item.hasFotoProfil ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={`/api/karyawan/${item.id}/foto?v=${fotoVersion}`}
+                        alt={item.name}
+                        className="size-12 shrink-0 rounded-full border border-slate-200 object-cover"
+                      />
+                    ) : (
+                      <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#11284b]/10 text-sm font-semibold text-[#11284b]">
+                        {getInitials(item.name)}
+                      </div>
+                    )}
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#11284b]">
-                        {item.name}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-[#11284b]">
+                          {item.name}
+                        </p>
+                        <span
+                          className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            item.statusAktif
+                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                              : "bg-slate-100 text-slate-500 ring-1 ring-slate-200"
+                          }`}
+                        >
+                          {item.statusAktif ? "Aktif" : "Nonaktif"}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs text-slate-500">
+                        {item.namaJabatan || JENJANG_LABEL[item.jenjangJabatan]}
                       </p>
-                      <span
-                        className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          item.statusAktif
-                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                            : "bg-slate-100 text-slate-500 ring-1 ring-slate-200"
-                        }`}
-                      >
-                        {item.statusAktif ? "Aktif" : "Nonaktif"}
-                      </span>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+                        {item.nrp ? `NRP ${item.nrp}` : "NRP —"}
+                        {item.unitKerjaKode ? ` • ${item.unitKerjaKode}` : ""}
+                      </p>
                     </div>
-                    <p className="truncate text-xs text-slate-500">
-                      {item.namaJabatan || JENJANG_LABEL[item.jenjangJabatan]}
-                    </p>
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
-                      {item.nrp ? `NRP ${item.nrp}` : "NRP —"}
-                      {item.unitKerjaKode ? ` • ${item.unitKerjaKode}` : ""}
-                    </p>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline" className="text-[11px]">
-                    {JENJANG_LABEL[item.jenjangJabatan]}
-                  </Badge>
-                  {item.isTimPartnership && (
-                    <Badge
-                      variant="outline"
-                      className="border-blue-200 bg-blue-50 text-[11px] text-blue-800"
-                    >
-                      Tim Partnership
-                    </Badge>
+                  {/* Nomor Telepon ringkas */}
+                  {item.noTelepon && (
+                    <p className="inline-flex items-center gap-1.5 truncate text-xs text-slate-600">
+                      <Phone className="size-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">{item.noTelepon}</span>
+                    </p>
                   )}
-                  {item.isHumanCapital && (
-                    <Badge
-                      variant="outline"
-                      className="border-amber-200 bg-amber-50 text-[11px] text-amber-800"
-                    >
-                      Human Capital
-                    </Badge>
-                  )}
-                </div>
 
-                <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-                  <span className="truncate">
-                    Kontrak:{" "}
-                    <span
-                      className={
-                        kontrak.tone === "expired"
-                          ? "font-medium text-rose-600"
-                          : kontrak.tone === "warning"
-                            ? "font-medium text-amber-700"
-                            : "text-slate-700"
-                      }
-                    >
-                      {item.tanggalBerakhirKontrak
-                        ? formatTanggalSuratIndonesia(
-                            item.tanggalBerakhirKontrak,
-                          )
-                        : "Tetap / —"}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {tipeMeta && (
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${tipeMeta.badgeClass}`}
+                      >
+                        {tipeMeta.shortLabel}
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="text-[10px]">
+                      {JENJANG_LABEL[item.jenjangJabatan]}
+                    </Badge>
+                    {item.isTimPartnership && (
+                      <Badge
+                        variant="outline"
+                        className="border-blue-200 bg-blue-50 text-[10px] text-blue-800"
+                      >
+                        Tim Partnership
+                      </Badge>
+                    )}
+                    {item.isHumanCapital && (
+                      <Badge
+                        variant="outline"
+                        className="border-amber-200 bg-amber-50 text-[10px] text-amber-800"
+                      >
+                        Human Capital
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+                    <span className="truncate">
+                      {item.tipeKepegawaian === "PKWTT" ? (
+                        <span className="font-medium text-emerald-700">
+                          Karyawan Tetap (PKWTT)
+                        </span>
+                      ) : item.tanggalBerakhirKontrak ? (
+                        <>
+                          Berakhir:{" "}
+                          <span
+                            className={
+                              kontrak.tone === "expired"
+                                ? "font-medium text-rose-600"
+                                : kontrak.tone === "warning"
+                                  ? "font-medium text-amber-700"
+                                  : "text-slate-700"
+                            }
+                          >
+                            {formatTanggalSuratIndonesia(
+                              item.tanggalBerakhirKontrak,
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">{kontrak.label}</span>
+                      )}
                     </span>
-                  </span>
-                  <span className="shrink-0 text-slate-400">
-                    {item.dokumenPersonal.length} dok
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                    <span className="shrink-0 text-slate-400">
+                      {item.dokumenPersonal.length} dok
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Pagination Direktori Personel Karyawan */}
+          {totalPages > 1 && (
+            <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 sm:flex-row">
+              <p className="text-xs text-slate-500">
+                Menampilkan{" "}
+                <strong className="text-slate-800">
+                  {pageStartIdx}–{pageEndIdx}
+                </strong>{" "}
+                dari <strong className="text-slate-800">{filtered.length}</strong>{" "}
+                personel
+              </p>
+              <Pagination className="mx-0 w-auto">
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setCurrentPage((p) => Math.max(1, p - 1));
+                      }}
+                      aria-disabled={safePage <= 1}
+                      className={cn(
+                        safePage <= 1 && "pointer-events-none opacity-50",
+                      )}
+                    />
+                  </PaginationItem>
+                  {buatDaftarHalaman(safePage, totalPages).map((hal, idx) =>
+                    hal === "ellipsis" ? (
+                      <PaginationItem key={`el-${idx}`}>
+                        <PaginationEllipsis />
+                      </PaginationItem>
+                    ) : (
+                      <PaginationItem key={hal}>
+                        <PaginationLink
+                          href="#"
+                          isActive={hal === safePage}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setCurrentPage(hal);
+                          }}
+                        >
+                          {hal}
+                        </PaginationLink>
+                      </PaginationItem>
+                    ),
+                  )}
+                  <PaginationItem>
+                    <PaginationNext
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setCurrentPage((p) => Math.min(totalPages, p + 1));
+                      }}
+                      aria-disabled={safePage >= totalPages}
+                      className={cn(
+                        safePage >= totalPages &&
+                          "pointer-events-none opacity-50",
+                      )}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </div>
+          )}
+        </>
       )}
 
       {/* Detail Sheet Personel */}
@@ -405,6 +591,16 @@ export function DirektoriKaryawan({
                 >
                   {selected.statusAktif ? "Karyawan Aktif" : "Tidak Aktif"}
                 </Badge>
+                {selected.tipeKepegawaian && (
+                  <Badge
+                    variant="outline"
+                    className={
+                      TIPE_KEPEGAWAIAN_META[selected.tipeKepegawaian].badgeClass
+                    }
+                  >
+                    {TIPE_KEPEGAWAIAN_META[selected.tipeKepegawaian].label}
+                  </Badge>
+                )}
                 <Badge variant="secondary">
                   {JENJANG_LABEL[selected.jenjangJabatan]}
                 </Badge>
@@ -436,6 +632,19 @@ export function DirektoriKaryawan({
                   <span>{selected.email}</span>
                 </div>
                 <div className="flex items-center gap-2.5 text-slate-700">
+                  <Phone className="size-4 text-slate-400" />
+                  {selected.noTelepon ? (
+                    <a
+                      href={`tel:${selected.noTelepon.replace(/\s+/g, "")}`}
+                      className="text-[#11284b] hover:underline"
+                    >
+                      {selected.noTelepon}
+                    </a>
+                  ) : (
+                    <span className="text-slate-400">Belum diisi</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2.5 text-slate-700">
                   <Building2 className="size-4 text-slate-400" />
                   <span>
                     {selected.unitKerjaNama
@@ -447,33 +656,53 @@ export function DirektoriKaryawan({
                   <Briefcase className="size-4 text-slate-400" />
                   <span>{selected.namaJabatan || "—"}</span>
                 </div>
-                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5">
+
+                {/* Informasi Kepegawaian & Masa Kerja (adaptif sesuai tipe) */}
+                <div className="space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <Calendar className="size-3.5 text-[#11284b]" />
-                    Informasi Kontrak Kerja
+                    Status Kepegawaian &amp; Masa Kerja
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <p className="text-slate-500">Mulai Kontrak</p>
-                      <p className="font-medium text-slate-800">
-                        {selected.tanggalMulaiKontrak
-                          ? formatTanggalSuratIndonesia(
+                  {selected.tipeKepegawaian === "PKWTT" ? (
+                    <div className="space-y-1 text-xs">
+                      <p className="font-medium text-emerald-700">
+                        Karyawan Tetap / Permanen (PKWTT)
+                      </p>
+                      {selected.tanggalMulaiKontrak && (
+                        <p className="text-slate-600">
+                          Mulai Bergabung:{" "}
+                          <strong>
+                            {formatTanggalSuratIndonesia(
                               selected.tanggalMulaiKontrak,
-                            )
-                          : "—"}
-                      </p>
+                            )}
+                          </strong>
+                        </p>
+                      )}
                     </div>
-                    <div>
-                      <p className="text-slate-500">Berakhir Kontrak</p>
-                      <p className="font-medium text-slate-800">
-                        {selected.tanggalBerakhirKontrak
-                          ? formatTanggalSuratIndonesia(
-                              selected.tanggalBerakhirKontrak,
-                            )
-                          : "—"}
-                      </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <p className="text-slate-500">Tanggal Mulai</p>
+                        <p className="font-medium text-slate-800">
+                          {selected.tanggalMulaiKontrak
+                            ? formatTanggalSuratIndonesia(
+                                selected.tanggalMulaiKontrak,
+                              )
+                            : "—"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Tanggal Berakhir</p>
+                        <p className="font-medium text-slate-800">
+                          {selected.tanggalBerakhirKontrak
+                            ? formatTanggalSuratIndonesia(
+                                selected.tanggalBerakhirKontrak,
+                              )
+                            : "—"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 

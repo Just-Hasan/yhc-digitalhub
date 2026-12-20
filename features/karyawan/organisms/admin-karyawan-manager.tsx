@@ -16,7 +16,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import type { JenjangJabatan } from "@/generated/prisma/client";
+import type { JenjangJabatan, TipeKepegawaian } from "@/generated/prisma/client";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -85,6 +85,8 @@ import {
   GoogleDriveSettingsCard,
   type DriveIntegrationInfo,
 } from "@/features/google-drive";
+import { KaryawanFormDialog } from "../molecules/karyawan-form-dialog";
+import { TIPE_KEPEGAWAIAN_META } from "../types";
 
 const KARYAWAN_PER_PAGE = 20;
 
@@ -117,6 +119,7 @@ export interface KaryawanRow {
   id: string;
   name: string;
   nrp: string | null;
+  noTelepon: string | null;
   email: string;
   role: string | null;
   unitKerjaId: number | null;
@@ -124,6 +127,7 @@ export interface KaryawanRow {
   unitKerjaNama: string | null;
   jenjangJabatan: JenjangJabatan;
   namaJabatan: string | null;
+  tipeKepegawaian: TipeKepegawaian | null;
   statusAktif: boolean;
   tanggalMulaiKontrak: string | null;
   tanggalBerakhirKontrak: string | null;
@@ -166,10 +170,14 @@ export function AdminKaryawanManager({
   );
   const [fNama, setFNama] = useState("");
   const [fNrp, setFNrp] = useState("");
+  const [fNoTelepon, setFNoTelepon] = useState("");
   const [fEmail, setFEmail] = useState("");
   const [fUnitId, setFUnitId] = useState("");
   const [fJabatan, setFJabatan] = useState("");
   const [fJenjang, setFJenjang] = useState<JenjangJabatan>("STAF");
+  const [fTipeKepegawaian, setFTipeKepegawaian] = useState<
+    TipeKepegawaian | ""
+  >("");
   const [fIsAdmin, setFIsAdmin] = useState(false);
   const [fStatusAktif, setFStatusAktif] = useState(true);
   const [fMulaiKontrak, setFMulaiKontrak] = useState("");
@@ -217,10 +225,14 @@ export function AdminKaryawanManager({
       const hay = [
         k.name,
         k.nrp ?? "",
+        k.noTelepon ?? "",
         k.email,
         k.namaJabatan ?? "",
         k.unitKerjaKode ?? "",
         k.unitKerjaNama ?? "",
+        k.tipeKepegawaian
+          ? TIPE_KEPEGAWAIAN_META[k.tipeKepegawaian].label
+          : "",
       ]
         .join(" ")
         .toLowerCase();
@@ -278,10 +290,12 @@ export function AdminKaryawanManager({
     setEditKaryawanId(undefined);
     setFNama("");
     setFNrp("");
+    setFNoTelepon("");
     setFEmail("");
     setFUnitId(unitList[0] ? String(unitList[0].id) : "");
     setFJabatan("");
     setFJenjang("STAF");
+    setFTipeKepegawaian("");
     setFIsAdmin(false);
     setFStatusAktif(true);
     setFMulaiKontrak("");
@@ -296,10 +310,12 @@ export function AdminKaryawanManager({
     setEditKaryawanId(k.id);
     setFNama(k.name);
     setFNrp(k.nrp ?? "");
+    setFNoTelepon(k.noTelepon ?? "");
     setFEmail(k.email);
     setFUnitId(k.unitKerjaId ? String(k.unitKerjaId) : "");
     setFJabatan(k.namaJabatan ?? "");
     setFJenjang(k.jenjangJabatan);
+    setFTipeKepegawaian(k.tipeKepegawaian ?? "");
     setFIsAdmin(k.role === "admin");
     setFStatusAktif(k.statusAktif);
     setFMulaiKontrak(k.tanggalMulaiKontrak ?? "");
@@ -316,14 +332,17 @@ export function AdminKaryawanManager({
         id: editKaryawanId,
         nama: fNama,
         nrp: fNrp,
+        noTelepon: fNoTelepon || null,
         email: fEmail,
         unitKerjaId: fUnitId ? Number(fUnitId) : null,
         jenjangJabatan: fJenjang,
         namaJabatan: fJabatan,
+        tipeKepegawaian: fTipeKepegawaian || null,
         isAdmin: fIsAdmin,
         statusAktif: fStatusAktif,
         tanggalMulaiKontrak: fMulaiKontrak || null,
-        tanggalBerakhirKontrak: fBerakhirKontrak || null,
+        tanggalBerakhirKontrak:
+          fTipeKepegawaian === "PKWTT" ? null : fBerakhirKontrak || null,
         isTimPartnership: fIsPartnership,
         isHumanCapital: fIsHumanCapital,
         passwordAwal: fPasswordAwal,
@@ -655,11 +674,21 @@ export function AdminKaryawanManager({
                                   HC
                                 </Badge>
                               )}
+                              {k.tipeKepegawaian && (
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[10px] ${TIPE_KEPEGAWAIAN_META[k.tipeKepegawaian].badgeClass}`}
+                                >
+                                  {TIPE_KEPEGAWAIAN_META[k.tipeKepegawaian].shortLabel}
+                                </Badge>
+                              )}
                             </div>
                             <p className="text-xs text-slate-500">
                               {k.email}
-                              {k.tanggalBerakhirKontrak
-                                ? ` • Kontrak s.d. ${k.tanggalBerakhirKontrak}`
+                              {k.noTelepon ? ` • ${k.noTelepon}` : ""}
+                              {k.tipeKepegawaian !== "PKWTT" &&
+                              k.tanggalBerakhirKontrak
+                                ? ` • s.d. ${k.tanggalBerakhirKontrak}`
                                 : ""}
                             </p>
                           </TableCell>
@@ -915,202 +944,47 @@ export function AdminKaryawanManager({
         <GoogleDriveSettingsCard integration={driveIntegration ?? null} />
       </TabsContent>
       {/* ==================== DIALOG TAMBAH / EDIT KARYAWAN ==================== */}
-      <Dialog open={dialogKaryawanOpen} onOpenChange={setDialogKaryawanOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editKaryawanId ? "Ubah Data Karyawan" : "Tambah Karyawan Baru"}
-            </DialogTitle>
-            <DialogDescription>
-              Lengkapi data identitas, unit kerja, dan status jenjang jabatan
-              karyawan.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-4 py-2">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="k-nama">Nama Lengkap</Label>
-                <Input
-                  id="k-nama"
-                  value={fNama}
-                  onChange={(e) => setFNama(e.target.value)}
-                  placeholder="Nama karyawan"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="k-nrp">NRP</Label>
-                <Input
-                  id="k-nrp"
-                  value={fNrp}
-                  onChange={(e) => setFNrp(e.target.value)}
-                  placeholder="Contoh: YHC-1025"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="k-email">Email</Label>
-                <Input
-                  id="k-email"
-                  type="email"
-                  value={fEmail}
-                  onChange={(e) => setFEmail(e.target.value)}
-                  placeholder="nama@hasnurcentre.org"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="k-jabatan">Jabatan</Label>
-                <Input
-                  id="k-jabatan"
-                  value={fJabatan}
-                  onChange={(e) => setFJabatan(e.target.value)}
-                  placeholder="Contoh: Staf Operasional"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="k-unit">Unit Kerja</Label>
-                <Select value={fUnitId} onValueChange={setFUnitId}>
-                  <SelectTrigger id="k-unit">
-                    <SelectValue placeholder="Pilih unit kerja" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {unitList.map((u) => (
-                      <SelectItem key={u.id} value={String(u.id)}>
-                        {u.kode} - {u.nama}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="k-jenjang">Jenjang / Status Ketua Unit</Label>
-                <Select
-                  value={fJenjang}
-                  onValueChange={(v) => setFJenjang(v as JenjangJabatan)}
-                >
-                  <SelectTrigger id="k-jenjang">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="STAF">Staf / Karyawan</SelectItem>
-                    <SelectItem value="KEPALA_UNIT">Ketua Unit</SelectItem>
-                    <SelectItem value="EKSEKUTIF">Eksekutif</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="k-mulai-kontrak">Tanggal Mulai Kontrak</Label>
-                <Input
-                  id="k-mulai-kontrak"
-                  type="date"
-                  value={fMulaiKontrak}
-                  onChange={(e) => setFMulaiKontrak(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="k-berakhir-kontrak">
-                  Tanggal Berhenti / Akhir Kontrak
-                </Label>
-                <Input
-                  id="k-berakhir-kontrak"
-                  type="date"
-                  value={fBerakhirKontrak}
-                  onChange={(e) => setFBerakhirKontrak(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {!editKaryawanId && (
-              <div className="space-y-1.5">
-                <Label htmlFor="k-pass">Password Awal Default</Label>
-                <Input
-                  id="k-pass"
-                  value={fPasswordAwal}
-                  onChange={(e) => setFPasswordAwal(e.target.value)}
-                />
-                <p className="text-xs text-slate-500">
-                  Dipakai karyawan untuk login pertama kali ke YHC Digitalhub.
-                </p>
-              </div>
-            )}
-
-            <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="k-aktif"
-                  checked={fStatusAktif}
-                  onCheckedChange={(v) => setFStatusAktif(v === true)}
-                />
-                <Label htmlFor="k-aktif" className="cursor-pointer text-sm">
-                  Status Karyawan Aktif
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="k-partnership"
-                  checked={fIsPartnership}
-                  onCheckedChange={(v) => setFIsPartnership(v === true)}
-                />
-                <Label
-                  htmlFor="k-partnership"
-                  className="cursor-pointer text-sm"
-                >
-                  Tim Partnership Unit Kerja (dapat mengakses &amp; memperbarui
-                  Kerja Sama unitnya)
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="k-hc"
-                  checked={fIsHumanCapital}
-                  onCheckedChange={(v) => setFIsHumanCapital(v === true)}
-                />
-                <Label htmlFor="k-hc" className="cursor-pointer text-sm">
-                  Akses Human Capital (dapat mengelola Daftar Inventaris &amp;
-                  Aset Sekretariat)
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="k-admin"
-                  checked={fIsAdmin}
-                  onCheckedChange={(v) => setFIsAdmin(v === true)}
-                />
-                <Label htmlFor="k-admin" className="cursor-pointer text-sm">
-                  Admin Aplikasi (buat surat, kelola karyawan, surat masuk &amp;
-                  Drive)
-                </Label>
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setDialogKaryawanOpen(false)}
-            >
-              Batal
-            </Button>
-            <Button
-              type="button"
-              disabled={isPending}
-              className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
-              onClick={handleSimpanKaryawan}
-            >
-              {isPending ? "Menyimpan..." : "Simpan"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <KaryawanFormDialog
+        open={dialogKaryawanOpen}
+        onOpenChange={setDialogKaryawanOpen}
+        isEdit={Boolean(editKaryawanId)}
+        isPending={isPending}
+        unitList={unitList}
+        nama={fNama}
+        onNamaChange={setFNama}
+        nrp={fNrp}
+        onNrpChange={setFNrp}
+        noTelepon={fNoTelepon}
+        onNoTeleponChange={setFNoTelepon}
+        email={fEmail}
+        onEmailChange={setFEmail}
+        jabatan={fJabatan}
+        onJabatanChange={setFJabatan}
+        unitId={fUnitId}
+        onUnitIdChange={setFUnitId}
+        jenjang={fJenjang}
+        onJenjangChange={setFJenjang}
+        tipeKepegawaian={fTipeKepegawaian}
+        onTipeKepegawaianChange={(v) => {
+          setFTipeKepegawaian(v);
+          if (v === "PKWTT") setFBerakhirKontrak("");
+        }}
+        mulaiKontrak={fMulaiKontrak}
+        onMulaiKontrakChange={setFMulaiKontrak}
+        berakhirKontrak={fBerakhirKontrak}
+        onBerakhirKontrakChange={setFBerakhirKontrak}
+        passwordAwal={fPasswordAwal}
+        onPasswordAwalChange={setFPasswordAwal}
+        statusAktif={fStatusAktif}
+        onStatusAktifChange={setFStatusAktif}
+        isPartnership={fIsPartnership}
+        onIsPartnershipChange={setFIsPartnership}
+        isHumanCapital={fIsHumanCapital}
+        onIsHumanCapitalChange={setFIsHumanCapital}
+        isAdmin={fIsAdmin}
+        onIsAdminChange={setFIsAdmin}
+        onSubmit={handleSimpanKaryawan}
+      />
 
       {/* ==================== DIALOG IMPOR MASSAL CSV ==================== */}
       <Dialog open={dialogImporOpen} onOpenChange={setDialogImporOpen}>

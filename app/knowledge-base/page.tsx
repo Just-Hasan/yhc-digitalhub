@@ -34,14 +34,35 @@ async function KnowledgeBaseContent() {
     }),
     prisma.knowledgeBaseFolder.findMany({
       orderBy: { nama: "asc" },
-      include: {
+      select: {
+        id: true,
+        publicId: true,
+        nama: true,
+        warna: true,
+        unitKerjaId: true,
+        parentId: true,
+        dibuatOlehId: true,
+        createdAt: true,
         unitKerja: { select: { kode: true, nama: true } },
         dibuatOleh: { select: { name: true } },
       },
     }),
+    // Hemat bandwidth: tidak memuat kolom LongText kontenTeks saat SSR (pencarian teks penuh via GET /api/knowledge-base)
     prisma.knowledgeBaseDokumen.findMany({
       orderBy: { createdAt: "desc" },
-      include: {
+      select: {
+        publicId: true,
+        judul: true,
+        deskripsi: true,
+        kategori: true,
+        namaFileAsli: true,
+        mimeType: true,
+        ukuranByte: true,
+        pratinjauHalamanSatu: true,
+        unitKerjaId: true,
+        folderId: true,
+        diunggahOlehId: true,
+        createdAt: true,
         unitKerja: { select: { kode: true, nama: true } },
         diunggahOleh: { select: { name: true } },
       },
@@ -52,32 +73,39 @@ async function KnowledgeBaseContent() {
   const userUnit = unitKerjaList.find((u) => u.id === user.unitKerjaId) ?? null;
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
+  const intIdToPublicId = new Map<number, string>();
+  for (const f of folderRows) {
+    intIdToPublicId.set(f.id, f.publicId);
+  }
+
   const folders: KnowledgeBaseFolderItem[] = folderRows.map((f) => ({
-    id: f.id,
+    publicId: f.publicId,
     nama: f.nama,
+    warna: f.warna,
     unitKerjaId: f.unitKerjaId,
     unitKerjaKode: f.unitKerja.kode,
     unitKerjaNama: f.unitKerja.nama,
-    parentId: f.parentId,
+    parentPublicId:
+      f.parentId != null ? (intIdToPublicId.get(f.parentId) ?? null) : null,
     dibuatOlehId: f.dibuatOlehId,
     dibuatOlehNama: f.dibuatOleh?.name ?? null,
     createdAtIso: f.createdAt.toISOString(),
   }));
 
   const items: KnowledgeBaseItem[] = rows.map((r) => ({
-    id: r.id,
+    publicId: r.publicId,
     judul: r.judul,
     deskripsi: r.deskripsi,
     kategori: r.kategori,
     namaFileAsli: r.namaFileAsli,
     mimeType: r.mimeType,
     ukuranByte: r.ukuranByte,
-    kontenTeks: r.kontenTeks,
     pratinjauHalamanSatu: r.pratinjauHalamanSatu,
     unitKerjaId: r.unitKerjaId,
     unitKerjaKode: r.unitKerja.kode,
     unitKerjaNama: r.unitKerja.nama,
-    folderId: r.folderId,
+    folderPublicId:
+      r.folderId != null ? (intIdToPublicId.get(r.folderId) ?? null) : null,
     diunggahOlehId: r.diunggahOlehId,
     diunggahOlehNama: r.diunggahOleh?.name ?? null,
     createdAtIso: r.createdAt.toISOString(),

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { TransferManagerProvider } from "@/components/shared/organisms";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,11 +32,10 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
-        <main>
-
-          {children}
-        </main>
-        <Toaster />
+        <TransferManagerProvider>
+          <main>{children}</main>
+          <Toaster />
+        </TransferManagerProvider>
       </body>
     </html>
   );

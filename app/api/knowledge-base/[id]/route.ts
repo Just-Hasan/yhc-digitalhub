@@ -10,6 +10,7 @@ import {
   moveDriveFile,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { isValidPublicId } from "@/lib/public-id";
 
 function buildContentDisposition(
   fileName: string,
@@ -24,20 +25,21 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  // Knowledge Base terbuka untuk semua karyawan yang login
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ error: "Sesi tidak valid." }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const docId = /^\d+$/.test(id) ? Number(id) : null;
-  if (!docId || docId > 2_147_483_647) {
-    return NextResponse.json({ error: "ID tidak valid." }, { status: 400 });
+  if (!isValidPublicId(id)) {
+    return NextResponse.json(
+      { error: "Dokumen Knowledge Base tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   const doc = await prisma.knowledgeBaseDokumen.findUnique({
-    where: { id: docId },
+    where: { publicId: id },
   });
   if (!doc) {
     return NextResponse.json(
@@ -63,17 +65,22 @@ export async function GET(
     const disposition =
       url.searchParams.get("download") === "1" ? "attachment" : "inline";
 
+    const headers: Record<string, string> = {
+      "Content-Type": doc.mimeType || "application/octet-stream",
+      "Content-Disposition": buildContentDisposition(
+        doc.namaFileAsli,
+        disposition,
+      ),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, max-age=120",
+    };
+    if (doc.ukuranByte > 0) {
+      headers["Content-Length"] = String(doc.ukuranByte);
+    }
+
     return new Response(driveRes.body, {
       status: 200,
-      headers: {
-        "Content-Type": doc.mimeType || "application/octet-stream",
-        "Content-Disposition": buildContentDisposition(
-          doc.namaFileAsli,
-          disposition,
-        ),
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=120",
-      },
+      headers,
     });
   } catch (err) {
     return NextResponse.json(
@@ -93,13 +100,15 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const docId = /^\d+$/.test(id) ? Number(id) : null;
-  if (!docId || docId > 2_147_483_647) {
-    return NextResponse.json({ error: "ID tidak valid." }, { status: 400 });
+  if (!isValidPublicId(id)) {
+    return NextResponse.json(
+      { error: "Dokumen tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   const doc = await prisma.knowledgeBaseDokumen.findUnique({
-    where: { id: docId },
+    where: { publicId: id },
   });
   if (!doc) {
     return NextResponse.json(
@@ -149,17 +158,22 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const docId = /^\d+$/.test(id) ? Number(id) : null;
-  if (!docId || docId > 2_147_483_647) {
-    return NextResponse.json({ error: "ID dokumen tidak valid." }, { status: 400 });
+  if (!isValidPublicId(id)) {
+    return NextResponse.json(
+      { error: "Dokumen tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   const doc = await prisma.knowledgeBaseDokumen.findUnique({
-    where: { id: docId },
+    where: { publicId: id },
     include: { unitKerja: { select: { id: true, kode: true, nama: true } } },
   });
   if (!doc) {
-    return NextResponse.json({ error: "Dokumen tidak ditemukan." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Dokumen tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   const bolehPindah =
@@ -173,25 +187,27 @@ export async function PATCH(
     );
   }
 
-  let body: { folderId?: number | null };
+  let body: { folderPublicId?: string | null };
   try {
-    body = (await request.json()) as { folderId?: number | null };
+    body = (await request.json()) as { folderPublicId?: string | null };
   } catch {
-    return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Permintaan tidak valid." },
+      { status: 400 },
+    );
   }
 
-  const nextFolderId =
-    body.folderId != null &&
-    Number.isInteger(Number(body.folderId)) &&
-    Number(body.folderId) > 0
-      ? Number(body.folderId)
+  const nextFolderPublicId =
+    body.folderPublicId && isValidPublicId(body.folderPublicId)
+      ? body.folderPublicId
       : null;
 
-  let nextDriveFolderId: string | null = null;
-  if (nextFolderId != null) {
+  let nextFolderRow: { id: number; publicId: string; driveFolderId: string } | null =
+    null;
+  if (nextFolderPublicId != null) {
     const f = await prisma.knowledgeBaseFolder.findUnique({
-      where: { id: nextFolderId },
-      select: { id: true, unitKerjaId: true, driveFolderId: true },
+      where: { publicId: nextFolderPublicId },
+      select: { id: true, publicId: true, unitKerjaId: true, driveFolderId: true },
     });
     if (!f || f.unitKerjaId !== doc.unitKerjaId) {
       return NextResponse.json(
@@ -199,13 +215,17 @@ export async function PATCH(
         { status: 400 },
       );
     }
-    nextDriveFolderId = f.driveFolderId;
+    nextFolderRow = {
+      id: f.id,
+      publicId: f.publicId,
+      driveFolderId: f.driveFolderId,
+    };
   }
 
   try {
     const drive = await getValidDriveAccess();
     const targetParentDriveId =
-      nextDriveFolderId ??
+      nextFolderRow?.driveFolderId ??
       (await ensureKnowledgeBaseUnitFolder({
         accessToken: drive.accessToken,
         cachedRootFolderId: drive.rootFolderId,
@@ -221,11 +241,14 @@ export async function PATCH(
 
     await prisma.knowledgeBaseDokumen.update({
       where: { id: doc.id },
-      data: { folderId: nextFolderId },
+      data: { folderId: nextFolderRow?.id ?? null },
     });
 
     revalidatePath("/knowledge-base");
-    return NextResponse.json({ ok: true, folderId: nextFolderId });
+    return NextResponse.json({
+      ok: true,
+      folderPublicId: nextFolderRow?.publicId ?? null,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: klasifikasiErrorUploadDrive(err) },

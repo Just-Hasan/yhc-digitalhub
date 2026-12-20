@@ -8,8 +8,10 @@ import {
   klasifikasiErrorUploadDrive,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { generatePublicId, isValidPublicId } from "@/lib/public-id";
 
 const MAX_DEPTH = 5;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 async function hitungKedalamanFolder(parentId: number): Promise<number> {
   let depth = 1;
@@ -42,8 +44,10 @@ export async function POST(request: Request) {
 
   let body: {
     nama?: string;
+    warna?: string | null;
     unitKerjaId?: number | null;
-    parentId?: number | null;
+    parentPublicId?: string | null;
+    findOrCreate?: boolean;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -67,6 +71,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const rawWarna = typeof body.warna === "string" ? body.warna.trim() : null;
+  const warna = rawWarna && HEX_COLOR_RE.test(rawWarna) ? rawWarna : null;
+
   const requestedUnitId = Number(body.unitKerjaId);
   const targetUnitId =
     isAdmin(user) && Number.isInteger(requestedUnitId) && requestedUnitId > 0
@@ -83,11 +90,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const parentId =
-    body.parentId != null &&
-    Number.isInteger(Number(body.parentId)) &&
-    Number(body.parentId) > 0
-      ? Number(body.parentId)
+  const parentPublicId =
+    body.parentPublicId && isValidPublicId(body.parentPublicId)
+      ? body.parentPublicId
       : null;
 
   const unit = await prisma.unitKerja.findUnique({
@@ -101,11 +106,12 @@ export async function POST(request: Request) {
     );
   }
 
-  let parentDriveFolderId: string | null = null;
-  if (parentId != null) {
+  let parentRow: { id: number; publicId: string; driveFolderId: string } | null =
+    null;
+  if (parentPublicId != null) {
     const parentFolder = await prisma.knowledgeBaseFolder.findUnique({
-      where: { id: parentId },
-      select: { id: true, unitKerjaId: true, driveFolderId: true },
+      where: { publicId: parentPublicId },
+      select: { id: true, publicId: true, unitKerjaId: true, driveFolderId: true },
     });
     if (!parentFolder || parentFolder.unitKerjaId !== unit.id) {
       return NextResponse.json(
@@ -122,15 +128,42 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    parentDriveFolderId = parentFolder.driveFolderId;
+    parentRow = {
+      id: parentFolder.id,
+      publicId: parentFolder.publicId,
+      driveFolderId: parentFolder.driveFolderId,
+    };
   }
 
-  // Cegah nama folder ganda dalam induk & unit yang sama
   const siblings = await prisma.knowledgeBaseFolder.findMany({
-    where: { unitKerjaId: unit.id, parentId },
-    select: { nama: true },
+    where: { unitKerjaId: unit.id, parentId: parentRow?.id ?? null },
+    include: {
+      unitKerja: { select: { kode: true, nama: true } },
+      dibuatOleh: { select: { name: true } },
+    },
   });
-  if (siblings.some((s) => s.nama.toLowerCase() === nama.toLowerCase())) {
+  const existing = siblings.find(
+    (s) => s.nama.toLowerCase() === nama.toLowerCase(),
+  );
+  if (existing) {
+    if (body.findOrCreate) {
+      return NextResponse.json({
+        ok: true,
+        existed: true,
+        folder: {
+          publicId: existing.publicId,
+          nama: existing.nama,
+          warna: existing.warna,
+          unitKerjaId: existing.unitKerjaId,
+          unitKerjaKode: existing.unitKerja.kode,
+          unitKerjaNama: existing.unitKerja.nama,
+          parentPublicId: parentRow?.publicId ?? null,
+          dibuatOlehId: existing.dibuatOlehId,
+          dibuatOlehNama: existing.dibuatOleh?.name ?? null,
+          createdAtIso: existing.createdAt.toISOString(),
+        },
+      });
+    }
     return NextResponse.json(
       { error: `Folder "${nama}" sudah ada di lokasi ini.` },
       { status: 409 },
@@ -140,7 +173,7 @@ export async function POST(request: Request) {
   try {
     const drive = await getValidDriveAccess();
     const targetParentDriveId =
-      parentDriveFolderId ??
+      parentRow?.driveFolderId ??
       (await ensureKnowledgeBaseUnitFolder({
         accessToken: drive.accessToken,
         cachedRootFolderId: drive.rootFolderId,
@@ -156,9 +189,11 @@ export async function POST(request: Request) {
 
     const created = await prisma.knowledgeBaseFolder.create({
       data: {
+        publicId: generatePublicId(),
         nama,
+        warna,
         unitKerjaId: unit.id,
-        parentId,
+        parentId: parentRow?.id ?? null,
         driveFolderId,
         dibuatOlehId: user.id,
       },
@@ -173,12 +208,13 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       folder: {
-        id: created.id,
+        publicId: created.publicId,
         nama: created.nama,
+        warna: created.warna,
         unitKerjaId: created.unitKerjaId,
         unitKerjaKode: created.unitKerja.kode,
         unitKerjaNama: created.unitKerja.nama,
-        parentId: created.parentId,
+        parentPublicId: parentRow?.publicId ?? null,
         dibuatOlehId: created.dibuatOlehId,
         dibuatOlehNama: created.dibuatOleh?.name ?? user.name,
         createdAtIso: created.createdAt.toISOString(),

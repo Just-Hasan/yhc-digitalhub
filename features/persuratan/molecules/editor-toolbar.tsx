@@ -7,6 +7,7 @@ import {
     AlignLeft,
     AlignRight,
     Bold,
+    ChevronDown,
     Code,
     FileCode,
     Hash,
@@ -20,9 +21,6 @@ import {
     RemoveFormatting,
     Strikethrough,
     Table,
-    TableColumnsSplit,
-    TableRowsSplit,
-    Trash2,
     Underline,
     Undo2,
     Unlink,
@@ -33,7 +31,13 @@ import { OPSI_FONT_SURAT, TOKEN_NOMOR_SURAT } from "@/lib/template-surat";
 /**
  * Molecule: Toolbar Rich Text Editor lengkap ala Filament (Heading, Font, Format, Link, Struktur, Tabel).
  */
-export function EditorToolbar({ showInsertNomor = false }: { showInsertNomor?: boolean }) {
+export function EditorToolbar({
+    showInsertNomor = false,
+    onOpenTableMenu,
+}: {
+    showInsertNomor?: boolean;
+    onOpenTableMenu?: (anchorRect: DOMRect) => void;
+}) {
     const { editor } = useTiptap();
 
     const state = useEditorState({
@@ -295,7 +299,7 @@ export function EditorToolbar({ showInsertNomor = false }: { showInsertNomor?: b
 
             <Separator orientation="vertical" className="mx-1 h-5" />
 
-            {/* Tabel */}
+            {/* Tabel (aksi detail tersedia lewat klik kanan tabel) */}
             <EditorToolbarButton
                 tooltip="Sisipkan Tabel (3 baris x 2 kolom)"
                 isActive={state.inTable}
@@ -303,54 +307,26 @@ export function EditorToolbar({ showInsertNomor = false }: { showInsertNomor?: b
                     editor
                         .chain()
                         .focus()
-                        .insertTable({ rows: 3, cols: 2, withHeaderRow: false })
+                        .insertTable({ rows: 3, cols: 2, withHeaderRow: true })
                         .run()
                 }
             >
                 <Table className="size-4" />
             </EditorToolbarButton>
-            {state.inTable && (
-                <>
-                    <EditorToolbarButton
-                        tooltip="Tambah Baris di Bawah"
-                        onClick={() => editor.chain().focus().addRowAfter().run()}
-                    >
-                        <TableRowsSplit className="size-4" />
-                    </EditorToolbarButton>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        title="Hapus Baris Saat Ini"
-                        onClick={() => editor.chain().focus().deleteRow().run()}
-                        className="h-8 px-1.5 text-[11px] text-slate-600"
-                    >
-                        -Baris
-                    </Button>
-                    <EditorToolbarButton
-                        tooltip="Tambah Kolom di Kanan"
-                        onClick={() => editor.chain().focus().addColumnAfter().run()}
-                    >
-                        <TableColumnsSplit className="size-4" />
-                    </EditorToolbarButton>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        title="Hapus Kolom Saat Ini"
-                        onClick={() => editor.chain().focus().deleteColumn().run()}
-                        className="h-8 px-1.5 text-[11px] text-slate-600"
-                    >
-                        -Kolom
-                    </Button>
-                    <EditorToolbarButton
-                        tooltip="Hapus Seluruh Tabel"
-                        onClick={() => editor.chain().focus().deleteTable().run()}
-                        className="text-destructive hover:text-destructive"
-                    >
-                        <Trash2 className="size-4" />
-                    </EditorToolbarButton>
-                </>
+            {state.inTable && onOpenTableMenu && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    title="Buka opsi tabel (atau klik kanan langsung pada sel tabel)"
+                    onClick={(e) =>
+                        onOpenTableMenu(e.currentTarget.getBoundingClientRect())
+                    }
+                    className="h-8 gap-1 bg-white px-2 text-xs text-slate-700"
+                >
+                    Opsi Tabel
+                    <ChevronDown className="size-3.5 text-slate-400" />
+                </Button>
             )}
             {showInsertNomor && (
                 <>

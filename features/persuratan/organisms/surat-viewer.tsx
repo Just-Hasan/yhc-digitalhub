@@ -159,6 +159,98 @@ function bagiMenjadiHalaman(container: HTMLElement): string[] {
             flushMemoBox();
             continue;
         }
+
+        // Kasus 0b: Wrapper isi Surat Tugas (data-layout="tugas-body") -> pecah anak-anaknya antar halaman jika panjang
+        if (
+            child.tagName === "DIV" &&
+            child.getAttribute("data-layout") === "tugas-body"
+        ) {
+            const innerChildren = Array.from(child.children) as HTMLElement[];
+            let tugasChunks: string[] = [];
+
+            const flushTugasBox = () => {
+                if (tugasChunks.length === 0) return;
+                currentChunks.push(
+                    `<div data-layout="tugas-body">${tugasChunks.join("")}</div>`,
+                );
+                tugasChunks = [];
+            };
+
+            for (const sub of innerChildren) {
+                const subH = ukurTinggiElemen(sub);
+                if (
+                    currentHeight + subH <= MAX_PAGE_CONTENT_HEIGHT ||
+                    (tugasChunks.length === 0 && currentChunks.length === 0)
+                ) {
+                    tugasChunks.push(sub.outerHTML);
+                    currentHeight += subH;
+                    continue;
+                }
+
+                // Jika tabel peserta terlalu panjang untuk sisa halaman, pecah per baris dan ulang header
+                if (
+                    sub.tagName === "TABLE" &&
+                    sub.getAttribute("data-layout") === "tugas-peserta"
+                ) {
+                    const allRows = Array.from(
+                        sub.querySelectorAll("tr"),
+                    ) as HTMLElement[];
+                    const headerRow = allRows[0]?.querySelector("th")
+                        ? allRows[0]
+                        : null;
+                    const bodyRows = headerRow ? allRows.slice(1) : allRows;
+
+                    if (bodyRows.length > 1) {
+                        const colgroupHtml = sub.querySelector("colgroup")?.outerHTML ?? "";
+                        const tableStyleAttr = sub.getAttribute("style")
+                            ? ` style="${sub.getAttribute("style")}"`
+                            : "";
+                        const headerHtml = headerRow ? headerRow.outerHTML : "";
+                        const headerH = headerRow ? ukurTinggiElemen(headerRow) : 0;
+                        let rowBucket: string[] = [];
+                        let bucketH = headerH + 14;
+
+                        for (const tr of bodyRows) {
+                            const trH = ukurTinggiElemen(tr);
+                            if (
+                                currentHeight + bucketH + trH > MAX_PAGE_CONTENT_HEIGHT &&
+                                (rowBucket.length > 0 ||
+                                    tugasChunks.length > 0 ||
+                                    currentChunks.length > 0)
+                            ) {
+                                if (rowBucket.length > 0) {
+                                    tugasChunks.push(
+                                        `<table data-layout="tugas-peserta"${tableStyleAttr}>${colgroupHtml}<tbody>${headerHtml}${rowBucket.join("")}</tbody></table>`,
+                                    );
+                                    rowBucket = [];
+                                    bucketH = headerH + 14;
+                                }
+                                flushTugasBox();
+                                pushPage();
+                            }
+                            rowBucket.push(tr.outerHTML);
+                            bucketH += trH;
+                        }
+
+                        if (rowBucket.length > 0) {
+                            tugasChunks.push(
+                                `<table data-layout="tugas-peserta"${tableStyleAttr}>${colgroupHtml}<tbody>${headerHtml}${rowBucket.join("")}</tbody></table>`,
+                            );
+                            currentHeight += bucketH;
+                        }
+                        continue;
+                    }
+                }
+
+                flushTugasBox();
+                pushPage();
+                tugasChunks.push(sub.outerHTML);
+                currentHeight = subH;
+            }
+
+            flushTugasBox();
+            continue;
+        }
         const h = ukurTinggiElemen(child);
 
         // Jika muat di halaman berjalan

@@ -69,6 +69,11 @@ export const OPSI_FONT_SURAT: OpsiFontSurat[] = [
     css: "'Segoe UI', Calibri, 'Liberation Sans', 'Noto Sans', Arial, sans-serif",
   },
   {
+    id: "cambria",
+    nama: "Cambria / Serif Resmi",
+    css: "Cambria, Caladea, 'Times New Roman', 'Liberation Serif', Georgia, serif",
+  },
+  {
     id: "times",
     nama: "Times New Roman (Serif Resmi)",
     css: "'Times New Roman', 'Liberation Serif', 'Nimbus Roman', Times, Georgia, serif",
@@ -122,66 +127,66 @@ const BODY_INTERNAL_MEMO_DEFAULT = `
 
 const BODY_SURAT_TUGAS_DEFAULT = `
 <p>Yang bertanda tangan di bawah ini :</p>
-<table data-borderless="true">
+<table data-borderless="true" data-layout="tugas-meta">
   <tbody>
     <tr>
-      <td style="width: 110px;"><p>Nama</p></td>
-      <td style="width: 16px;"><p>:</p></td>
-      <td><p><strong>MUHAMMAD RIJALI RIYADI</strong></p></td>
+      <td colwidth="102"><p>Nama</p></td>
+      <td colwidth="18"><p>:</p></td>
+      <td colwidth="498"><p><strong>MUHAMMAD RIJALI RIYADI</strong></p></td>
     </tr>
     <tr>
-      <td><p>NRP</p></td>
-      <td><p>:</p></td>
-      <td><p>160047</p></td>
+      <td colwidth="102"><p>NRP</p></td>
+      <td colwidth="18"><p>:</p></td>
+      <td colwidth="498"><p>160047</p></td>
     </tr>
     <tr>
-      <td><p>Jabatan</p></td>
-      <td><p>:</p></td>
-      <td><p>Human Capital Manager</p></td>
+      <td colwidth="102"><p>Jabatan</p></td>
+      <td colwidth="18"><p>:</p></td>
+      <td colwidth="498"><p>Human Capital Manager</p></td>
     </tr>
   </tbody>
 </table>
-<p style="margin-top: 0.5rem;">Menerangkan bahwa nama di bawah ini :</p>
-<table>
+<p>Menerangkan bahwa nama di bawah ini :</p>
+<table data-layout="tugas-peserta">
   <thead>
     <tr>
-      <th style="width: 48px; text-align: center; background-color: #9fc5e8;"><p><strong>No.</strong></p></th>
-      <th style="width: 96px; text-align: center; background-color: #9fc5e8;"><p><strong>NRP</strong></p></th>
-      <th style="text-align: center; background-color: #9fc5e8;"><p><strong>Nama</strong></p></th>
-      <th style="text-align: center; background-color: #9fc5e8;"><p><strong>Jabatan</strong></p></th>
+      <th colwidth="44" data-bg="#9dc3e6" style="background-color: #9dc3e6;"><p style="text-align: center;"><strong>No.</strong></p></th>
+      <th colwidth="82" data-bg="#9dc3e6" style="background-color: #9dc3e6;"><p style="text-align: center;"><strong>NRP</strong></p></th>
+      <th colwidth="206" data-bg="#9dc3e6" style="background-color: #9dc3e6;"><p style="text-align: center;"><strong>Nama</strong></p></th>
+      <th colwidth="286" data-bg="#9dc3e6" style="background-color: #9dc3e6;"><p style="text-align: center;"><strong>Jabatan</strong></p></th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td style="text-align: center;"><p>1</p></td>
-      <td style="text-align: center;"><p>[NRP]</p></td>
-      <td><p>[NAMA KARYAWAN YANG DITUGASKAN]</p></td>
-      <td><p>[Jabatan Karyawan]</p></td>
+      <td colwidth="44"><p style="text-align: center;">1</p></td>
+      <td colwidth="82"><p style="text-align: center;">[NRP]</p></td>
+      <td colwidth="206"><p>[NAMA KARYAWAN YANG DITUGASKAN]</p></td>
+      <td colwidth="286"><p>[Jabatan Karyawan]</p></td>
     </tr>
   </tbody>
 </table>
-<p style="text-align: justify; margin-top: 0.85rem;">Untuk melaksanakan tugas [uraian penugasan] pada kegiatan <em>[Nama Kegiatan]</em> yang diselenggarakan oleh [Instansi / Penyelenggara], yang akan dilaksanakan pada:</p>
-<table data-borderless="true">
+<p style="text-align: justify;">Untuk melaksanakan tugas [uraian penugasan] pada kegiatan <em>[Nama Kegiatan]</em> yang diselenggarakan oleh [Instansi / Penyelenggara], yang akan dilaksanakan pada:</p>
+<table data-borderless="true" data-layout="tugas-meta">
   <tbody>
     <tr>
-      <td style="width: 110px;"><p>Hari, Tanggal</p></td>
-      <td style="width: 16px;"><p>:</p></td>
-      <td><p>[Hari, DD Bulan YYYY]</p></td>
+      <td colwidth="102"><p>Hari, Tanggal</p></td>
+      <td colwidth="18"><p>:</p></td>
+      <td colwidth="498"><p>[Hari, DD Bulan YYYY]</p></td>
     </tr>
     <tr>
-      <td><p>Waktu</p></td>
-      <td><p>:</p></td>
-      <td><p>[09.30 s.d 10.30 WITA]</p></td>
+      <td colwidth="102"><p>Waktu</p></td>
+      <td colwidth="18"><p>:</p></td>
+      <td colwidth="498"><p>[09.30 s.d 10.30 WITA]</p></td>
     </tr>
     <tr>
-      <td><p>Tempat</p></td>
-      <td><p>:</p></td>
-      <td><p>[Nama Tempat Kegiatan]<br>[Alamat Lengkap Lokasi Kegiatan]</p></td>
+      <td colwidth="102"><p>Tempat</p></td>
+      <td colwidth="18"><p>:</p></td>
+      <td colwidth="498"><p>[Nama Tempat Kegiatan]<br>[Alamat Lengkap Lokasi Kegiatan]</p></td>
     </tr>
   </tbody>
 </table>
-<p style="text-align: justify; margin-top: 0.75rem;">Demikian surat tugas ini dibuat dan disampaikan agar dapat dilaksanakan sebagaimana mestinya.</p>
-<p style="margin-top: 1rem;">${TOKEN_TANGGAL_SURAT}<br><strong>YAYASAN HASNUR CENTRE</strong></p>
+<p style="text-align: justify;">Demikian surat tugas ini dibuat dan disampaikan agar dapat dilaksanakan sebagaimana mestinya.</p>
+<p>${TOKEN_TANGGAL_SURAT}<br><strong>YAYASAN HASNUR CENTRE</strong></p>
 <p><br><br><br></p>
 <p><strong><u>MUHAMMAD RIJALI RIYADI</u></strong><br>Human Capital Manager</p>
 `.trim();
@@ -207,7 +212,7 @@ export const OPSI_TATA_LETAK: OpsiTataLetak[] = [
     nama: "Surat Tugas (STG)",
     deskripsi:
       "Format resmi Surat Tugas YHC: judul S U R A T  T U G A S & nomor rata tengah, tabel No/NRP/Nama/Jabatan, dan tanda tangan kiri bawah.",
-    defaultFontId: "times",
+    defaultFontId: "cambria",
     defaultPenerbitKode: "ADM",
     defaultPerihalKode: "STG",
     bodyAwalHtml: BODY_SURAT_TUGAS_DEFAULT,
@@ -266,7 +271,7 @@ export const GALERI_TEMPLATE_SURAT: TemplateGaleriItem[] = [
     subjudul: "Format resmi YHC (ADM-STG)",
     tataLetak: "SURAT_TUGAS",
     gayaPreview: "surat-tugas",
-    defaultFontId: "times",
+    defaultFontId: "cambria",
     defaultPenerbitKode: "ADM",
     defaultPerihalKode: "STG",
     defaultPerihalTeks: "Surat Tugas Kegiatan",
@@ -471,8 +476,8 @@ export function rakitHtmlSuratLengkap(
   if (header.tataLetak === "SURAT_TUGAS") {
     const headerTugas = `
 <div data-layout="tugas-header" style="text-align: center; margin-bottom: 1.15rem;">
-  <p style="margin: 0; font-size: 12pt; letter-spacing: 0.22em;"><strong><u>S U R A T &nbsp; T U G A S</u></strong></p>
-  <p style="margin: 0.2rem 0 0 0;"><strong>Nomor: ${nomorAman}</strong></p>
+  <p style="margin: 0; font-size: 11.5pt; letter-spacing: 0.04em; line-height: 1.3;"><strong><u style="text-underline-offset: 2px;">S U R A T &nbsp; T U G A S</u></strong></p>
+  <p style="margin: 0.12rem 0 0 0; font-size: 10.5pt; line-height: 1.3;"><strong>Nomor: ${nomorAman}</strong></p>
 </div>
 <div data-layout="tugas-body">${bodyTerisi}</div>
 `.trim();

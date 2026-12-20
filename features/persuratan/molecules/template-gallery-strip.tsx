@@ -74,12 +74,14 @@ function TemplateThumbnail({
                     <div className="h-1 w-full rounded bg-slate-200" />
                     <div className="h-1 w-4/5 rounded bg-slate-200" />
                 </div>
-                <div className="mb-2 rounded border border-slate-300 p-1 space-y-1">
-                    <div className="h-1 w-full rounded bg-slate-300" />
-                    <div className="h-1 w-full rounded bg-slate-200" />
-                    <div className="h-1 w-5/6 rounded bg-slate-200" />
+                <div className="mb-2 overflow-hidden rounded border border-slate-300">
+                    <div className="h-2 w-full bg-[#9dc3e6] border-b border-slate-300" />
+                    <div className="p-1 space-y-1">
+                        <div className="h-1 w-full rounded bg-slate-200" />
+                        <div className="h-1 w-5/6 rounded bg-slate-200" />
+                    </div>
                 </div>
-                <div className="mt-auto flex justify-end pt-1">
+                <div className="mt-auto flex justify-start pt-1">
                     <div className="h-1 w-10 rounded bg-slate-400" />
                 </div>
             </div>

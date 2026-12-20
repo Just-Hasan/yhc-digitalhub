@@ -80,6 +80,7 @@ async function AdminKaryawanContent({
     id: u.id,
     name: u.name,
     nrp: u.nrp,
+    noTelepon: u.noTelepon,
     email: u.email,
     role: u.role,
     unitKerjaId: u.unitKerjaId,
@@ -87,6 +88,7 @@ async function AdminKaryawanContent({
     unitKerjaNama: u.unitKerja?.nama ?? null,
     jenjangJabatan: u.jenjangJabatan,
     namaJabatan: u.namaJabatan,
+    tipeKepegawaian: u.tipeKepegawaian,
     statusAktif: u.statusAktif,
     tanggalMulaiKontrak: u.tanggalMulaiKontrak
       ? u.tanggalMulaiKontrak.toISOString().slice(0, 10)
