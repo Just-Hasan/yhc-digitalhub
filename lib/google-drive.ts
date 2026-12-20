@@ -34,6 +34,7 @@ export const KATEGORI_DOKUMEN_FOLDER_MAP: Record<KategoriDokumen, string> = {
   MEMO_EKSTERNAL: "Memo Eksternal",
   PERENCANAAN_PELAPORAN: "Perencanaan & Pelaporan",
   NOTULENSI_RAPAT: "Notulensi & Rapat",
+  MEDIA: "Media & Dokumentasi",
   LAINNYA: "Lainnya",
 };
 
@@ -618,11 +619,13 @@ export async function ensureDokumenTargetFolders(params: {
   const namaSubFolder =
     params.visibilitas === "ADMIN_ONLY"
       ? "Khusus Admin Utama"
-      : params.visibilitas === "KEPALA_UNIT"
-        ? "Khusus Ketua Unit"
-        : params.visibilitas === "EKSEKUTIF"
-          ? "Khusus Eksekutif"
-          : "Semua Karyawan";
+      : params.kategori === "MEDIA"
+        ? "Media Lintas Unit"
+        : params.visibilitas === "KEPALA_UNIT"
+          ? "Khusus Ketua Unit"
+          : params.visibilitas === "EKSEKUTIF"
+            ? "Khusus Eksekutif"
+            : "Semua Karyawan";
 
   const targetFolderId = await findOrCreateFolder(
     params.accessToken,

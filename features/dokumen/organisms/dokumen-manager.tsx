@@ -1,19 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Building2,
-  Download,
-  ExternalLink,
   FileText,
-  FolderLock,
+  Film,
+  Grid2x2,
+  LayoutGrid,
+  List,
   Loader2,
   Plus,
   Search,
-  Trash2,
-  UserRound,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -24,9 +22,15 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
+  Label,
   Pagination,
   PaginationContent,
   PaginationEllipsis,
@@ -39,31 +43,34 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Tabs,
   TabsList,
   TabsTrigger,
+  Textarea,
 } from "@/components/shared/atoms";
 import { Card, CardContent } from "@/components/shared/molecules";
-import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
-import { buatDaftarHalaman, formatUkuranFile } from "@/lib/kerja-sama-utils";
+import { buatDaftarHalaman } from "@/lib/kerja-sama-utils";
 import {
   KATEGORI_DOKUMEN_META,
-  VISIBILITAS_DOKUMEN_META,
+  type DokumenAksesRequestItem,
   type DokumenItem,
   type DokumenKaryawanOption,
   type DokumenUnitOption,
 } from "@/lib/dokumen-utils";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { DokumenUploadDialog } from "./dokumen-upload-dialog";
+import {
+  DokumenLockedResults,
+  DokumenViews,
+  type DokumenViewMode,
+} from "../molecules/dokumen-views";
+import { DokumenRequestPanel } from "../molecules/dokumen-request-panel";
 
 export interface DokumenManagerProps {
   initialItems: DokumenItem[];
-  initialTab?: "ALL" | "PERSONAL" | "ORG";
+  initialTotal: number;
+  initialPendingRequests: DokumenAksesRequestItem[];
+  initialTab?: "ALL" | "PERSONAL" | "ORG" | "MEDIA";
   currentUserId: string;
   isAdminUser: boolean;
   bisaUnggah: boolean;
@@ -73,10 +80,12 @@ export interface DokumenManagerProps {
   unitList: DokumenUnitOption[];
 }
 
-const ITEMS_PER_PAGE = 15;
+const ITEMS_PER_PAGE = 12;
 
 export function DokumenManager({
   initialItems,
+  initialTotal,
+  initialPendingRequests,
   initialTab = "ALL",
   currentUserId,
   isAdminUser,
@@ -87,446 +96,502 @@ export function DokumenManager({
   unitList,
 }: DokumenManagerProps) {
   const router = useRouter();
-  const [items, setItems] = useState<DokumenItem[]>(initialItems);
-  const [activeTab, setActiveTab] = useState<"ALL" | "PERSONAL" | "ORG">(
+
+  const [activeTab, setActiveTab] = useState<"ALL" | "PERSONAL" | "ORG" | "MEDIA">(
     initialTab,
   );
+  const [viewMode, setViewMode] = useState<DokumenViewMode>("card");
   const [cari, setCari] = useState("");
+  const debouncedCari = useDebouncedValue(cari, 350);
   const [filterKategori, setFilterKategori] = useState("ALL");
+  const [filterUnitId, setFilterUnitId] = useState("ALL");
   const [page, setPage] = useState(1);
 
+  const [pendingRequests, setPendingRequests] = useState(initialPendingRequests);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [hapusTarget, setHapusTarget] = useState<DokumenItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Dialog minta akses dokumen terkunci (isShareable=true)
+  const [requestTarget, setRequestTarget] = useState<DokumenItem | null>(null);
+  const [requestAlasan, setRequestAlasan] = useState("");
+  const [requestSubmitting, setRequestSubmitting] = useState(false);
+
+  // Server query state (hindari setState sinkron di useEffect)
+  const queryKey = `${activeTab}|${filterKategori}|${filterUnitId}|${debouncedCari}|${page}`;
+  const isDefaultQuery =
+    activeTab === initialTab &&
+    filterKategori === "ALL" &&
+    filterUnitId === "ALL" &&
+    debouncedCari.trim() === "" &&
+    page === 1;
+
+  const [fetchedByKey, setFetchedByKey] = useState<
+    Record<
+      string,
+      {
+        items: DokumenItem[];
+        lockedItems: DokumenItem[];
+        total: number;
+        totalPages: number;
+      }
+    >
+  >({});
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const activeKey = `${queryKey}|${refreshNonce}`;
+
   useEffect(() => {
-    setItems(initialItems);
-  }, [initialItems]);
+    if (isDefaultQuery && refreshNonce === 0) return;
 
-  const jumlahPersonal = useMemo(
-    () => items.filter((d) => d.visibilitas === "PERSONAL_KARYAWAN").length,
-    [items],
-  );
-  const jumlahOrg = useMemo(
-    () => items.filter((d) => d.visibilitas !== "PERSONAL_KARYAWAN").length,
-    [items],
-  );
-
-  const filteredItems = useMemo(() => {
-    const q = cari.trim().toLowerCase();
-    return items.filter((doc) => {
-      if (activeTab === "PERSONAL" && doc.visibilitas !== "PERSONAL_KARYAWAN") {
-        return false;
-      }
-      if (activeTab === "ORG" && doc.visibilitas === "PERSONAL_KARYAWAN") {
-        return false;
-      }
-      if (filterKategori !== "ALL" && doc.kategori !== filterKategori) {
-        return false;
-      }
-      if (!q) return true;
-      const hay = [
-        doc.judul,
-        doc.namaFileAsli,
-        doc.deskripsi ?? "",
-        doc.pemilikNama ?? "",
-        doc.pemilikNrp ?? "",
-        ...doc.targetUnits.map((u) => `${u.kode} ${u.nama}`),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      tab: activeTab,
+      kategori: filterKategori,
+      page: String(page),
+      limit: String(ITEMS_PER_PAGE),
     });
-  }, [items, activeTab, filterKategori, cari]);
+    if (debouncedCari.trim()) params.set("q", debouncedCari.trim());
+    if (isAdminUser && filterUnitId !== "ALL") {
+      params.set("unitId", filterUnitId);
+    }
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredItems.length / ITEMS_PER_PAGE),
-  );
-  const safePage = Math.min(page, totalPages);
-  const pagedItems = useMemo(() => {
-    const start = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredItems.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredItems, safePage]);
-  const daftarHalaman = buatDaftarHalaman(safePage, totalPages);
+    fetch(`/api/dokumen?${params.toString()}`, {
+      signal: controller.signal,
+    })
+      .then((r) => r.json())
+      .then(
+        (data: {
+          ok?: boolean;
+          items?: DokumenItem[];
+          lockedItems?: DokumenItem[];
+          pagination?: { total: number; totalPages: number };
+        }) => {
+          if (!data.ok || !data.items) return;
+          setFetchedByKey((prev) => ({
+            ...prev,
+            [activeKey]: {
+              items: data.items!,
+              lockedItems: data.lockedItems ?? [],
+              total: data.pagination?.total ?? data.items!.length,
+              totalPages: data.pagination?.totalPages ?? 1,
+            },
+          }));
+        },
+      )
+      .catch(() => {});
 
-  function bolehHapus(doc: DokumenItem): boolean {
+    return () => controller.abort();
+  }, [
+    activeKey,
+    activeTab,
+    debouncedCari,
+    filterKategori,
+    filterUnitId,
+    isAdminUser,
+    isDefaultQuery,
+    page,
+    refreshNonce,
+  ]);
+
+  const currentData =
+    isDefaultQuery && refreshNonce === 0
+      ? {
+          items: initialItems,
+          lockedItems: [] as DokumenItem[],
+          total: initialTotal,
+          totalPages: Math.max(1, Math.ceil(initialTotal / ITEMS_PER_PAGE)),
+        }
+      : fetchedByKey[activeKey] ?? {
+          items: initialItems,
+          lockedItems: [] as DokumenItem[],
+          total: initialTotal,
+          totalPages: Math.max(1, Math.ceil(initialTotal / ITEMS_PER_PAGE)),
+        };
+
+  const loading = !(isDefaultQuery && refreshNonce === 0) && !fetchedByKey[activeKey];
+  const daftarHalaman = buatDaftarHalaman(page, currentData.totalPages);
+
+  function canDeleteDoc(doc: DokumenItem): boolean {
     if (isAdminUser) return true;
     return bisaUnggah && doc.diunggahOlehId === currentUserId;
   }
 
-  async function handleHapus() {
+  async function handleConfirmDelete() {
     if (!hapusTarget) return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/dokumen/${hapusTarget.id}`, {
         method: "DELETE",
       });
-      const data = (await res.json()) as { ok: boolean; error?: string };
+      const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
         toast.error(data.error || "Gagal menghapus dokumen.");
         return;
       }
-
-      setItems((prev) => prev.filter((d) => d.id !== hapusTarget.id));
-      toast.success(`Dokumen "${hapusTarget.judul}" berhasil dihapus.`);
+      toast.success(`"${hapusTarget.judul}" berhasil dihapus.`);
       setHapusTarget(null);
+      setRefreshNonce((n) => n + 1);
       router.refresh();
     } catch {
-      toast.error("Terjadi gangguan jaringan saat menghapus dokumen.");
+      toast.error("Gangguan jaringan saat menghapus dokumen.");
     } finally {
       setDeleting(false);
     }
   }
 
+  async function handleSubmitRequestAkses() {
+    if (!requestTarget) return;
+    setRequestSubmitting(true);
+    try {
+      const res = await fetch(
+        `/api/dokumen/${requestTarget.id}/request-akses`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ alasan: requestAlasan.trim() }),
+        },
+      );
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        toast.error(data.error || "Gagal mengirim permintaan akses.");
+        return;
+      }
+      toast.success(
+        `Permintaan akses untuk "${requestTarget.judul}" dikirim ke Admin Unit / Ketua Unit.`,
+      );
+      setRequestTarget(null);
+      setRequestAlasan("");
+      setRefreshNonce((n) => n + 1);
+    } catch {
+      toast.error("Gangguan jaringan saat mengirim permintaan akses.");
+    } finally {
+      setRequestSubmitting(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
-      {/* Tab Ringkas: Semua / Personal Karyawan / Organisasi & Unit */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs
-          value={activeTab}
-          onValueChange={(v) => {
-            setActiveTab(v as "ALL" | "PERSONAL" | "ORG");
-            setPage(1);
-          }}
-        >
-          <TabsList className="h-auto flex-wrap justify-start">
-            <TabsTrigger value="ALL" className="gap-1.5 text-xs sm:text-sm">
-              <FileText className="size-3.5" />
-              Semua ({items.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="PERSONAL"
-              className="gap-1.5 text-xs sm:text-sm"
-            >
-              <FolderLock className="size-3.5" />
-              {isAdminUser ? "Personal Karyawan" : "Dokumen Saya"} (
-              {jumlahPersonal})
-            </TabsTrigger>
-            <TabsTrigger value="ORG" className="gap-1.5 text-xs sm:text-sm">
-              <Building2 className="size-3.5" />
-              Organisasi &amp; Unit ({jumlahOrg})
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+      {/* Panel Persetujuan Request Akses Lintas Unit (Admin Utama / Admin Unit / Ketua Unit) */}
+      <DokumenRequestPanel
+        requests={pendingRequests}
+        onProcessed={(reqId) =>
+          setPendingRequests((prev) => prev.filter((r) => r.id !== reqId))
+        }
+      />
 
-        {bisaUnggah &&
-          (driveConnected ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setUploadOpen(true)}
-              className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
-            >
-              <Plus className="size-4" />
-              Unggah Dokumen
-            </Button>
-          ) : (
-            <Badge
-              variant="outline"
-              className="border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900"
-            >
-              Hubungkan Google Drive di panel Admin untuk mengunggah
-            </Badge>
-          ))}
-      </div>
-
-      {/* Toolbar Pencarian & Filter Kategori */}
+      {/* Toolbar: Tabs + Filter Unit (Admin Utama) + Kategori + Pencarian + 3 View Modes */}
       <Card className="border-slate-200/90 shadow-xs">
-        <CardContent className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-3">
-          <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              type="search"
-              value={cari}
-              onChange={(e) => {
-                setCari(e.target.value);
+        <CardContent className="space-y-3.5 pt-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => {
+                setActiveTab(v as "ALL" | "PERSONAL" | "ORG" | "MEDIA");
                 setPage(1);
               }}
-              placeholder="Cari judul dokumen, nama file, karyawan, atau unit kerja..."
-              className="pl-9"
-            />
+            >
+              <TabsList className="flex-wrap">
+                <TabsTrigger value="ALL">Semua</TabsTrigger>
+                <TabsTrigger value="MEDIA" className="gap-1.5">
+                  <Film className="size-3.5" />
+                  Media
+                </TabsTrigger>
+                <TabsTrigger value="ORG">Organisasi &amp; Unit</TabsTrigger>
+                <TabsTrigger value="PERSONAL">Personal</TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Switcher 3 Mode Tampilan: Card Grid, Desktop Thumbnail, Tabel */}
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === "card" ? "default" : "ghost"}
+                  title="Tampilan Card Grid"
+                  onClick={() => setViewMode("card")}
+                  className={
+                    viewMode === "card"
+                      ? "h-7 bg-[#11284b] px-2 text-white hover:bg-[#1a3b70]"
+                      : "h-7 px-2 text-slate-600"
+                  }
+                >
+                  <LayoutGrid className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === "desktop" ? "default" : "ghost"}
+                  title="Tampilan Desktop / Large Thumbnail Grid"
+                  onClick={() => setViewMode("desktop")}
+                  className={
+                    viewMode === "desktop"
+                      ? "h-7 bg-[#11284b] px-2 text-white hover:bg-[#1a3b70]"
+                      : "h-7 px-2 text-slate-600"
+                  }
+                >
+                  <Grid2x2 className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === "table" ? "default" : "ghost"}
+                  title="Tampilan Tabel"
+                  onClick={() => setViewMode("table")}
+                  className={
+                    viewMode === "table"
+                      ? "h-7 bg-[#11284b] px-2 text-white hover:bg-[#1a3b70]"
+                      : "h-7 px-2 text-slate-600"
+                  }
+                >
+                  <List className="size-3.5" />
+                </Button>
+              </div>
+
+              {bisaUnggah && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!driveConnected}
+                  onClick={() => setUploadOpen(true)}
+                  className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                >
+                  <Plus className="size-4" />
+                  Unggah Dokumen / Media
+                </Button>
+              )}
+            </div>
           </div>
 
-          <Select
-            value={filterKategori}
-            onValueChange={(v) => {
-              setFilterKategori(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Semua Kategori" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Semua Kategori</SelectItem>
-              {Object.entries(KATEGORI_DOKUMEN_META).map(([key, meta]) => (
-                <SelectItem key={key} value={key}>
-                  {meta.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative lg:col-span-2">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                type="search"
+                value={cari}
+                onChange={(e) => {
+                  setCari(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Cari dokumen, media, atau dokumen shareable lintas unit..."
+                className="pl-9"
+              />
+            </div>
+
+            <Select
+              value={filterKategori}
+              onValueChange={(v) => {
+                setFilterKategori(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Semua Kategori" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Kategori</SelectItem>
+                {Object.entries(KATEGORI_DOKUMEN_META).map(([key, meta]) => (
+                  <SelectItem key={key} value={key}>
+                    {meta.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {isAdminUser && (
+              <Select
+                value={filterUnitId}
+                onValueChange={(v) => {
+                  setFilterUnitId(v);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter Unit Kerja" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Unit Kerja</SelectItem>
+                  {unitList.map((u) => (
+                    <SelectItem key={u.id} value={String(u.id)}>
+                      {u.kode} — {u.nama}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
         </CardContent>
       </Card>
 
-      {/* Tabel Arsip Dokumen + Pagination */}
-      <Card className="overflow-hidden border-slate-200/90 shadow-xs">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Dokumen</TableHead>
-                <TableHead>Kategori</TableHead>
-                <TableHead className="hidden md:table-cell">
-                  Hak Akses / Penerima
-                </TableHead>
-                <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
-                <TableHead className="w-[120px] text-right">Aksi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pagedItems.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={5}
-                    className="h-28 text-center text-sm text-slate-500"
-                  >
-                    Belum ada dokumen yang tersedia pada filter ini.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                pagedItems.map((doc) => {
-                  const katMeta = KATEGORI_DOKUMEN_META[doc.kategori];
-                  const visMeta = VISIBILITAS_DOKUMEN_META[doc.visibilitas];
-                  return (
-                    <TableRow key={doc.id} className="hover:bg-slate-50/70">
-                      <TableCell>
-                        <div className="flex items-start gap-2.5">
-                          <FileText className="mt-0.5 size-4 shrink-0 text-[#11284b]" />
-                          <div className="min-w-0 space-y-0.5">
-                            <a
-                              href={`/api/dokumen/${doc.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="line-clamp-1 font-medium text-slate-900 hover:text-[#11284b] hover:underline"
-                            >
-                              {doc.judul}
-                            </a>
-                            <p className="line-clamp-1 text-xs text-slate-500">
-                              {doc.namaFileAsli} •{" "}
-                              {formatUkuranFile(doc.ukuranByte)}
-                            </p>
-                            {doc.deskripsi && (
-                              <p className="line-clamp-1 text-[11px] text-slate-400">
-                                {doc.deskripsi}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-
-                      <TableCell>
-                        <Badge variant="outline" className={katMeta.className}>
-                          {katMeta.label}
-                        </Badge>
-                      </TableCell>
-
-                      <TableCell className="hidden md:table-cell">
-                        <div className="space-y-1">
-                          <Badge
-                            variant="outline"
-                            className={`text-[11px] ${visMeta.className}`}
-                          >
-                            {visMeta.label}
-                          </Badge>
-                          {doc.visibilitas === "PERSONAL_KARYAWAN" &&
-                            doc.pemilikNama && (
-                              <p className="inline-flex items-center gap-1 text-xs text-slate-600">
-                                <UserRound className="size-3 text-slate-400" />
-                                {doc.pemilikNama}
-                                {doc.pemilikNrp ? ` (${doc.pemilikNrp})` : ""}
-                              </p>
-                            )}
-                          {doc.visibilitas === "UNIT_KERJA" &&
-                            doc.targetUnits.length > 0 && (
-                              <p className="font-mono text-[11px] text-slate-600">
-                                {doc.targetUnits.map((u) => u.kode).join(", ")}
-                              </p>
-                            )}
-                        </div>
-                      </TableCell>
-
-                      <TableCell className="hidden text-xs text-slate-500 sm:table-cell">
-                        {formatTanggalSuratIndonesia(doc.createdAtIso)}
-                      </TableCell>
-
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-0.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            asChild
-                            title="Buka pratinjau"
-                            className="size-8 text-slate-500 hover:text-[#11284b]"
-                          >
-                            <a
-                              href={`/api/dokumen/${doc.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              <ExternalLink className="size-4" />
-                            </a>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            asChild
-                            title="Unduh dokumen"
-                            className="size-8 text-slate-500 hover:text-[#11284b]"
-                          >
-                            <a href={`/api/dokumen/${doc.id}?download=1`}>
-                              <Download className="size-4" />
-                            </a>
-                          </Button>
-                          {bolehHapus(doc) && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              title="Hapus dokumen"
-                              onClick={() => setHapusTarget(doc)}
-                              className="size-8 text-slate-400 hover:text-destructive"
-                            >
-                              <Trash2 className="size-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </div>
-
-        {filteredItems.length > 0 && (
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 sm:flex-row">
-            <p className="text-xs text-slate-500">
-              Menampilkan{" "}
-              <span className="font-medium text-slate-700">
-                {(safePage - 1) * ITEMS_PER_PAGE + 1}–
-                {Math.min(safePage * ITEMS_PER_PAGE, filteredItems.length)}
-              </span>{" "}
-              dari{" "}
-              <span className="font-medium text-slate-700">
-                {filteredItems.length}
-              </span>{" "}
-              dokumen
-            </p>
-
-            {totalPages > 1 && (
-              <Pagination className="mx-0 w-auto justify-end">
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious
-                      href="#"
-                      aria-disabled={safePage <= 1}
-                      className={
-                        safePage <= 1 ? "pointer-events-none opacity-50" : ""
-                      }
-                      onClick={(e) => {
-                        e.preventDefault();
-                        if (safePage > 1) setPage(safePage - 1);
-                      }}
-                    />
-                  </PaginationItem>
-                  {daftarHalaman.map((hal, idx) =>
-                    hal === "ellipsis" ? (
-                      <PaginationItem key={`e-${idx}`}>
-                        <PaginationEllipsis />
-                      </PaginationItem>
-                    ) : (
-                      <PaginationItem key={hal}>
-                        <PaginationLink
-                          href="#"
-                          isActive={hal === safePage}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setPage(hal);
-                          }}
-                        >
-                          {hal}
-                        </PaginationLink>
-                      </PaginationItem>
-                    ),
-                  )}
-                  <PaginationItem>
-                    <PaginationNext
-                      href="#"
-                      aria-disabled={safePage >= totalPages}
-                      className={
-                        safePage >= totalPages
-                          ? "pointer-events-none opacity-50"
-                          : ""
-                      }
-                      onClick={(e) => {
-                        e.preventDefault();
-                        if (safePage < totalPages) setPage(safePage + 1);
-                      }}
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
-            )}
-          </div>
-        )}
-      </Card>
-
-      {/* Dialog Unggah Dokumen */}
-      <DokumenUploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        isAdminUser={isAdminUser}
-        currentUserUnit={currentUserUnit}
-        karyawanList={karyawanList}
-        unitList={unitList}
-        onUploaded={(baru) => setItems((prev) => [baru, ...prev])}
+      {/* Hasil Pencarian Lintas Unit Terkunci (Shareability) */}
+      <DokumenLockedResults
+        items={currentData.lockedItems}
+        onRequestAkses={(doc) => {
+          setRequestTarget(doc);
+          setRequestAlasan("");
+        }}
       />
 
-      {/* Konfirmasi Hapus */}
+      {/* Daftar Dokumen (3 View Modes) */}
+      {loading ? (
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-14 text-sm text-slate-500">
+          <Loader2 className="size-4 animate-spin text-[#11284b]" />
+          Memuat dokumen...
+        </div>
+      ) : currentData.items.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white py-14 text-center">
+          <FileText className="size-7 text-slate-300" />
+          <p className="text-sm font-medium text-slate-700">
+            Tidak ada dokumen yang sesuai filter.
+          </p>
+          <p className="text-xs text-slate-500">
+            Coba ubah kata kunci pencarian atau pilih kategori lain.
+          </p>
+        </div>
+      ) : (
+        <DokumenViews
+          mode={viewMode}
+          items={currentData.items}
+          canDeleteFn={canDeleteDoc}
+          onDelete={(doc) => setHapusTarget(doc)}
+        />
+      )}
+
+      {/* Pagination */}
+      {currentData.totalPages > 1 && (
+        <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
+          <p className="text-xs text-slate-500">
+            Menampilkan halaman {page} dari {currentData.totalPages} (
+            {currentData.total} dokumen)
+          </p>
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setPage((p) => Math.max(1, p - 1));
+                  }}
+                />
+              </PaginationItem>
+              {daftarHalaman.map((h, i) =>
+                h === "ellipsis" ? (
+                  <PaginationItem key={`e-${i}`}>
+                    <PaginationEllipsis />
+                  </PaginationItem>
+                ) : (
+                  <PaginationItem key={h}>
+                    <PaginationLink
+                      href="#"
+                      isActive={h === page}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setPage(h);
+                      }}
+                    >
+                      {h}
+                    </PaginationLink>
+                  </PaginationItem>
+                ),
+              )}
+              <PaginationItem>
+                <PaginationNext
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setPage((p) => Math.min(currentData.totalPages, p + 1));
+                  }}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
+      )}
+
+      {/* Dialog Unggah Dokumen / Media */}
+      {bisaUnggah && (
+        <DokumenUploadDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          isAdminUser={isAdminUser}
+          currentUserUnit={currentUserUnit}
+          karyawanList={karyawanList}
+          unitList={unitList}
+          onUploaded={() => setRefreshNonce((n) => n + 1)}
+        />
+      )}
+
+      {/* Dialog Permintaan Akses Dokumen Terkunci */}
+      <Dialog
+        open={Boolean(requestTarget)}
+        onOpenChange={(open) => {
+          if (!open && !requestSubmitting) setRequestTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Ajukan Permintaan Akses Dokumen</DialogTitle>
+            <DialogDescription>
+              Permintaan akan diteruskan ke Admin Unit / Ketua Unit pemilik
+              dokumen <strong>{requestTarget?.judul}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 py-2">
+            <Label htmlFor="req-alasan">Keperluan / Alasan (Opsional)</Label>
+            <Textarea
+              id="req-alasan"
+              rows={3}
+              value={requestAlasan}
+              disabled={requestSubmitting}
+              onChange={(e) => setRequestAlasan(e.target.value)}
+              placeholder="Contoh: Referensi penyusunan program kerja sama lintas unit..."
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={requestSubmitting}
+              onClick={() => setRequestTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              disabled={requestSubmitting}
+              onClick={handleSubmitRequestAkses}
+              className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
+            >
+              {requestSubmitting ? "Mengirim..." : "Kirim Permintaan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Konfirmasi Hapus Dokumen */}
       <AlertDialog
         open={Boolean(hapusTarget)}
-        onOpenChange={(open) => !open && !deleting && setHapusTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setHapusTarget(null);
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Hapus Dokumen &ldquo;{hapusTarget?.judul}&rdquo;?
-            </AlertDialogTitle>
+            <AlertDialogTitle>Hapus Dokumen?</AlertDialogTitle>
             <AlertDialogDescription>
-              Dokumen ini akan dihapus permanen dari sistem YHC Digitalhub
-              sekaligus dari penyimpanan Google Drive.
+              Dokumen <strong>{hapusTarget?.judul}</strong> akan dihapus
+              permanen dari daftar dan Google Drive (jika berupa file).
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
             <AlertDialogAction
               disabled={deleting}
-              onClick={handleHapus}
+              onClick={handleConfirmDelete}
               className="bg-destructive text-white hover:bg-destructive/90"
             >
-              {deleting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Menghapus...
-                </>
-              ) : (
-                "Ya, Hapus"
-              )}
+              {deleting ? "Menghapus..." : "Ya, Hapus"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

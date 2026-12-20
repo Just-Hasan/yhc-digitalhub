@@ -1,5 +1,7 @@
 import type {
   KategoriDokumen,
+  StatusRequestAkses,
+  TipeMediaDokumen,
   VisibilitasDokumen,
 } from "@/generated/prisma/client";
 
@@ -12,12 +14,40 @@ export interface DokumenItem {
   mimeType: string;
   ukuranByte: number;
   visibilitas: VisibilitasDokumen;
+  isShareable: boolean;
+  unitKerjaPemilikId: number | null;
+  unitKerjaPemilikKode: string | null;
+  unitKerjaPemilikNama: string | null;
+  tipeMedia: TipeMediaDokumen;
+  urlEksternal: string | null;
+  thumbnailUrl: string | null;
+  platformSosmed: string | null;
   pemilikUserId: string | null;
   pemilikNama: string | null;
   pemilikNrp: string | null;
   diunggahOlehId: string | null;
   diunggahOlehNama: string | null;
   targetUnits: Array<{ id: number; kode: string; nama: string }>;
+  createdAtIso: string;
+  /** true jika dokumen berasal dari unit lain (isShareable=true) dan belum disetujui aksesnya */
+  terkunci?: boolean;
+  /** Status permintaan akses milik user saat ini (jika pernah mengajukan) */
+  requestStatus?: StatusRequestAkses | null;
+}
+
+export interface DokumenAksesRequestItem {
+  id: number;
+  dokumenId: number;
+  dokumenJudul: string;
+  dokumenKategori: KategoriDokumen;
+  dokumenUnitKode: string | null;
+  pemohonId: string;
+  pemohonNama: string;
+  pemohonUnitKode: string | null;
+  alasan: string | null;
+  status: StatusRequestAkses;
+  catatanKeputusan: string | null;
+  diprosesOlehNama: string | null;
   createdAtIso: string;
 }
 
@@ -33,6 +63,16 @@ export interface DokumenUnitOption {
   kode: string;
   nama: string;
 }
+
+export const MEDIA_MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB (setelah auto-compress)
+export const MEDIA_MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
+
+export const MEDIA_UPLOAD_GUIDELINES = [
+  "Kategori Media bersifat terbuka lintas seluruh unit kerja Yayasan Hasnur Centre.",
+  "Foto dokumentasi (JPG/PNG/WebP) otomatis dikompresi di browser dengan batas maksimal 5 MB.",
+  "Video singkat (MP4/WebM/MOV) memiliki batas maksimal 50 MB. Untuk video berdurasi panjang, gunakan opsi Tautan Media Sosial (YouTube/TikTok/Instagram/LinkedIn).",
+  "Pastikan konten media tidak mengandung data rahasia/pribadi (NIK, rekening, dokumen kepegawaian).",
+];
 
 export const KATEGORI_DOKUMEN_META: Record<
   KategoriDokumen,
@@ -66,6 +106,10 @@ export const KATEGORI_DOKUMEN_META: Record<
     label: "Notulensi & Rapat",
     className: "border-violet-200 bg-violet-50 text-violet-800",
   },
+  MEDIA: {
+    label: "Media & Dokumentasi",
+    className: "border-pink-200 bg-pink-50 text-pink-800",
+  },
   LAINNYA: {
     label: "Lainnya",
     className: "border-slate-200 bg-slate-100 text-slate-700",
@@ -79,7 +123,7 @@ export const VISIBILITAS_DOKUMEN_META: Record<
   PERSONAL_KARYAWAN: {
     label: "Personal Karyawan",
     deskripsi:
-      "Dapat dibuka oleh karyawan terkait, Kepala Unit tempatnya bernaung, Eksekutif, dan Admin.",
+      "Dapat dibuka oleh karyawan terkait, Kepala Unit/Admin Unit tempatnya bernaung, Eksekutif, dan Admin Utama.",
     className: "border-rose-200 bg-rose-50 text-rose-800",
   },
   UNIT_KERJA: {

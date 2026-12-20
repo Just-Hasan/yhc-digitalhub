@@ -231,11 +231,13 @@ export function bolehHapusDokumen(
 export function bolehLihatDokumen(
   user: AuthUser,
   dokumen: {
+    kategori?: string;
     visibilitas: VisibilitasDokumen;
     pemilikUserId: string | null;
     pemilikUnitKerjaId?: number | null;
     diunggahOlehId: string | null;
     targetUnits: Array<{ unitKerjaId: number }>;
+    hasApprovedRequest?: boolean;
   },
 ): boolean {
   if (isAdmin(user)) return true;
@@ -244,6 +246,12 @@ export function bolehLihatDokumen(
   if (dokumen.visibilitas === "ADMIN_ONLY") {
     return false;
   }
+
+  // Kategori MEDIA bersifat terbuka lintas seluruh unit kerja
+  if (dokumen.kategori === "MEDIA") return true;
+
+  // Permintaan akses lintas unit yang sudah disetujui
+  if (dokumen.hasApprovedRequest) return true;
 
   if (dokumen.diunggahOlehId === user.id) return true;
 
@@ -286,8 +294,15 @@ export function filterAksesDokumen(user: AuthUser): Prisma.DokumenWhereInput {
 
   const kondisi: Prisma.DokumenWhereInput[] = [
     { visibilitas: "SEMUA_KARYAWAN" },
+    { kategori: "MEDIA", visibilitas: { not: "ADMIN_ONLY" } },
     { visibilitas: "PERSONAL_KARYAWAN", pemilikUserId: user.id },
     { diunggahOlehId: user.id, visibilitas: { not: "ADMIN_ONLY" } },
+    {
+      visibilitas: { not: "ADMIN_ONLY" },
+      aksesRequests: {
+        some: { pemohonId: user.id, status: "DISETUJUI" },
+      },
+    },
   ];
 
   if (user.unitKerjaId != null) {
@@ -320,6 +335,28 @@ export function filterAksesDokumen(user: AuthUser): Prisma.DokumenWhereInput {
   }
 
   return { OR: kondisi };
+}
+
+/**
+ * Siapa yang boleh menyetujui/menolak permintaan akses dokumen lintas unit (`isShareable`):
+ * Admin Utama, atau Ketua Unit / Admin Unit dari unit pemilik dokumen.
+ */
+export function bolehSetujuiRequestDokumen(
+  user: AuthUser,
+  dokumen: {
+    unitKerjaPemilikId: number | null;
+    targetUnits: Array<{ unitKerjaId: number }>;
+  },
+): boolean {
+  if (isAdmin(user)) return true;
+  if (
+    user.unitKerjaId == null ||
+    (user.jenjangJabatan !== "KEPALA_UNIT" && !isAdminUnit(user))
+  ) {
+    return false;
+  }
+  if (dokumen.unitKerjaPemilikId === user.unitKerjaId) return true;
+  return dokumen.targetUnits.some((t) => t.unitKerjaId === user.unitKerjaId);
 }
 
 // ============================================================================

@@ -32,6 +32,7 @@ model UnitKerja {
   users         User[]
   surat         Surat[]
   suratTarget   SuratTargetUnit[]
+  dokumenDimilikiUnit Dokumen[]          @relation("DokumenUnitPemilik")
   dokumenTarget DokumenTargetUnit[]
   kerjaSama     KerjaSama[]
   profilUnit    ProfilUnitKerja?
@@ -98,6 +99,8 @@ model User {
   suratMasukDiunggah     SuratMasuk[]
   dokumenDimiliki        Dokumen[]                @relation("DokumenPemilik")
   dokumenDiunggah        Dokumen[]                @relation("DokumenPengunggah")
+  dokumenRequestDiajukan DokumenAksesRequest[]    @relation("DokumenRequestPemohon")
+  dokumenRequestDiproses DokumenAksesRequest[]    @relation("DokumenRequestPemroses")
   kerjaSamaDibuat        KerjaSama[]
   riwayatTahapKerjaSama  KerjaSamaRiwayatTahap[]
   kegiatanKerjaSama      KerjaSamaKegiatan[]
@@ -360,7 +363,19 @@ enum KategoriDokumen {
   MEMO_EKSTERNAL
   PERENCANAAN_PELAPORAN
   NOTULENSI_RAPAT
+  MEDIA
   LAINNYA
+}
+
+enum TipeMediaDokumen {
+  FILE
+  TAUTAN_SOSMED
+}
+
+enum StatusRequestAkses {
+  PENDING
+  DISETUJUI
+  DITOLAK
 }
 
 enum VisibilitasDokumen {
@@ -373,29 +388,61 @@ enum VisibilitasDokumen {
 }
 
 model Dokumen {
-  id             Int                @id @default(autoincrement())
-  judul          String             @db.VarChar(255)
-  kategori       KategoriDokumen    @default(LAINNYA)
-  deskripsi      String?            @db.Text
-  namaFileAsli   String             @db.VarChar(255)
-  mimeType       String             @db.VarChar(150)
-  ukuranByte     Int
-  driveFileId    String             @unique @db.VarChar(255)
-  visibilitas    VisibilitasDokumen @default(PERSONAL_KARYAWAN)
-  pemilikUserId  String?
-  diunggahOlehId String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  id                 Int                @id @default(autoincrement())
+  judul              String             @db.VarChar(255)
+  kategori           KategoriDokumen    @default(LAINNYA)
+  deskripsi          String?            @db.Text
+  namaFileAsli       String             @db.VarChar(255)
+  mimeType           String             @db.VarChar(150)
+  ukuranByte         Int                @default(0)
+  driveFileId        String?            @unique @db.VarChar(255)
+  visibilitas        VisibilitasDokumen @default(PERSONAL_KARYAWAN)
+  isShareable        Boolean            @default(false)
+  unitKerjaPemilikId Int?
+  tipeMedia          TipeMediaDokumen   @default(FILE)
+  urlEksternal       String?            @db.VarChar(500)
+  thumbnailUrl       String?            @db.VarChar(500)
+  platformSosmed     String?            @db.VarChar(50)
+  pemilikUserId      String?
+  diunggahOlehId     String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
-  pemilik      User?               @relation("DokumenPemilik", fields: [pemilikUserId], references: [id], onDelete: SetNull)
-  diunggahOleh User?               @relation("DokumenPengunggah", fields: [diunggahOlehId], references: [id], onDelete: SetNull)
-  targetUnits  DokumenTargetUnit[]
+  pemilik          User?                 @relation("DokumenPemilik", fields: [pemilikUserId], references: [id], onDelete: SetNull)
+  diunggahOleh     User?                 @relation("DokumenPengunggah", fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+  unitKerjaPemilik UnitKerja?            @relation("DokumenUnitPemilik", fields: [unitKerjaPemilikId], references: [id], onDelete: SetNull)
+  targetUnits      DokumenTargetUnit[]
+  aksesRequests    DokumenAksesRequest[]
 
   @@index([pemilikUserId])
   @@index([diunggahOlehId])
+  @@index([unitKerjaPemilikId])
   @@index([kategori])
   @@index([visibilitas])
+  @@index([isShareable])
   @@map("dokumen")
+}
+
+model DokumenAksesRequest {
+  id               Int                @id @default(autoincrement())
+  dokumenId        Int
+  pemohonId        String
+  alasan           String?            @db.Text
+  status           StatusRequestAkses @default(PENDING)
+  diprosesOlehId   String?
+  catatanKeputusan String?            @db.Text
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  dokumen      Dokumen @relation(fields: [dokumenId], references: [id], onDelete: Cascade)
+  pemohon      User    @relation("DokumenRequestPemohon", fields: [pemohonId], references: [id], onDelete: Cascade)
+  diprosesOleh User?   @relation("DokumenRequestPemroses", fields: [diprosesOlehId], references: [id], onDelete: SetNull)
+
+  @@unique([dokumenId, pemohonId])
+  @@index([status])
+  @@index([pemohonId])
+  @@index([diprosesOlehId])
+  @@map("dokumen_akses_request")
 }
 
 model DokumenTargetUnit {
