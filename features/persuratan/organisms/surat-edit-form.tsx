@@ -3,14 +3,12 @@
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
-    ChevronDown,
-    ChevronUp,
     Eye,
     Loader2,
     PenLine,
     Printer,
     Save,
-    Type,
+    SlidersHorizontal,
 } from "lucide-react";
 import type {
     StatusPengembalianPks,
@@ -25,26 +23,26 @@ import {
 import {
   Button,
   Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
 } from "@/components/shared/atoms";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   FormField,
   UnitMultiSelect,
 } from "@/components/shared/molecules";
 import { type MasterOpsi } from "@/features/persuratan";
 import {
     KOTA_SURAT_DEFAULT,
-    OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
     getFontCssById,
     rakitHeaderSuratSaja,
@@ -144,7 +142,7 @@ export function SuratEditForm({
     const [modeTampilan, setModeTampilan] = useState<"tulis" | "pratinjau">(
         "tulis",
     );
-    const [pengaturanTerbuka, setPengaturanTerbuka] = useState(true);
+    const [pengaturanTerbuka, setPengaturanTerbuka] = useState(false);
     const [isPending, startTransition] = useTransition();
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
@@ -272,146 +270,170 @@ export function SuratEditForm({
         });
     }
 
+    const workspaceActionBar = (
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 bg-white px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPengaturanTerbuka(true)}
+                    className="h-8 gap-1.5 bg-white text-xs font-medium text-slate-700 hover:border-[#11284b]/40 hover:text-[#11284b]"
+                >
+                    <SlidersHorizontal className="size-3.5" />
+                    Pengaturan Surat
+                </Button>
+
+                <button
+                    type="button"
+                    onClick={() => setPengaturanTerbuka(true)}
+                    title="Klik untuk membuka pengaturan & metadata surat"
+                    className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold text-[#11284b] transition-colors hover:bg-slate-100"
+                >
+                    {nomorLengkap}
+                </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={modeTampilan === "tulis" ? "default" : "ghost"}
+                        onClick={() => setModeTampilan("tulis")}
+                        className={`h-7 gap-1 px-2.5 text-xs ${
+                            modeTampilan === "tulis"
+                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                        <PenLine className="size-3.5" />
+                        Editor
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                            modeTampilan === "pratinjau" ? "default" : "ghost"
+                        }
+                        onClick={() => setModeTampilan("pratinjau")}
+                        className={`h-7 gap-1 px-2.5 text-xs ${
+                            modeTampilan === "pratinjau"
+                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                                : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                        <Eye className="size-3.5" />
+                        Pratinjau
+                    </Button>
+                </div>
+
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.print()}
+                    className="h-8 gap-1.5 bg-white px-2.5 text-xs text-slate-700"
+                >
+                    <Printer className="size-3.5" />
+                    <span className="hidden sm:inline">Cetak PDF</span>
+                </Button>
+
+                <Button
+                    type="button"
+                    size="sm"
+                    disabled={isPending}
+                    onClick={handleSimpan}
+                    className="h-8 gap-1.5 bg-[#11284b] px-3 text-xs text-white hover:bg-[#1a3b70]"
+                >
+                    {isPending ? (
+                        <>
+                            <Loader2 className="size-3.5 animate-spin" />
+                            Menyimpan...
+                        </>
+                    ) : (
+                        <>
+                            <Save className="size-3.5" />
+                            Simpan Perubahan
+                        </>
+                    )}
+                </Button>
+            </div>
+        </div>
+    );
+
     return (
-        <div className="space-y-5">
-            {/* Panel Pengaturan Edit */}
-            <Card className="print:hidden border-slate-200/90 shadow-sm">
-                <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <CardTitle className="text-base text-slate-900">
-                            Pengaturan &amp; Metadata
-                        </CardTitle>
-                        <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs font-semibold text-[#11284b]">
-                            {nomorLengkap}
-                        </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setPengaturanTerbuka((p) => !p)}
-                            className="text-slate-600"
-                        >
-                            {pengaturanTerbuka ? (
-                                <>
-                                    <ChevronUp className="size-4" />
-                                    Lipat
-                                </>
-                            ) : (
-                                <>
-                                    <ChevronDown className="size-4" />
-                                    Tampilkan
-                                </>
-                            )}
-                        </Button>
-
-                        <Button
-                            type="button"
-                            size="sm"
-                            disabled={isPending}
-                            onClick={handleSimpan}
-                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                        >
-                            {isPending ? (
-                                <>
-                                    <Loader2 className="size-4 animate-spin" />
-                                    Menyimpan...
-                                </>
-                            ) : (
-                                <>
-                                    <Save className="size-4" />
-                                    Simpan Perubahan
-                                </>
-                            )}
-                        </Button>
-                    </div>
-                </CardHeader>
-
-                {pengaturanTerbuka && (
-                    <>
-                        <div className="px-6">
-                            <Separator />
+        <div className="space-y-4">
+            {/* Dialog Pengaturan & Metadata Edit */}
+            <Dialog open={pengaturanTerbuka} onOpenChange={setPengaturanTerbuka}>
+                <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+                    <DialogHeader className="border-b border-slate-200 px-6 py-4">
+                        <div className="flex flex-wrap items-center gap-2.5 pr-6">
+                            <DialogTitle className="text-base text-slate-900">
+                                Pengaturan &amp; Metadata Surat
+                            </DialogTitle>
+                            <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#11284b]">
+                                {nomorLengkap}
+                            </span>
                         </div>
-                        <CardContent className="space-y-4 pt-4">
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                                <div className="space-y-1.5">
-                                    <Label className="font-medium text-slate-700">
-                                        Status Dokumen
-                                    </Label>
-                                    <Select
-                                        value={status}
-                                        onValueChange={(v) =>
-                                            setStatus(v as StatusSurat)
-                                        }
-                                        disabled={isPending}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="DRAFT">Draft</SelectItem>
-                                            <SelectItem value="FINAL">Final</SelectItem>
-                                            <SelectItem value="BATAL">
-                                                Dibatalkan
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                        <DialogDescription className="text-xs text-slate-500">
+                            Ubah status dokumen, visibilitas arsip, kop surat digital, serta detail kepala surat.
+                        </DialogDescription>
+                    </DialogHeader>
 
-                                <div className="space-y-1.5">
-                                    <Label className="font-medium text-slate-700">
-                                        Font Dasar Surat
-                                    </Label>
-                                    <Select
-                                        value={fontId}
-                                        onValueChange={setFontId}
-                                        disabled={isPending}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {OPSI_FONT_SURAT.map((f) => (
-                                                <SelectItem key={f.id} value={f.id}>
-                                                    <span className="inline-flex items-center gap-2">
-                                                        <Type className="size-3.5 text-slate-500" />
-                                                        {f.nama}
-                                                    </span>
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <Label className="font-medium text-slate-700">
-                                        Tingkat Visibilitas Arsip
-                                    </Label>
-                                    <Select
-                                        value={visibilitas}
-                                        onValueChange={(v) =>
-                                            setVisibilitas(v as VisibilitasSurat)
-                                        }
-                                        disabled={isPending}
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {OPSI_VISIBILITAS.map((o) => (
-                                                <SelectItem
-                                                    key={o.value}
-                                                    value={o.value}
-                                                >
-                                                    {o.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                    <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label className="font-medium text-slate-700">
+                                    Status Dokumen
+                                </Label>
+                                <Select
+                                    value={status}
+                                    onValueChange={(v) =>
+                                        setStatus(v as StatusSurat)
+                                    }
+                                    disabled={isPending}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="DRAFT">Draft</SelectItem>
+                                        <SelectItem value="FINAL">Final</SelectItem>
+                                        <SelectItem value="BATAL">
+                                            Dibatalkan
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
                             </div>
+
+                            <div className="space-y-1.5">
+                                <Label className="font-medium text-slate-700">
+                                    Tingkat Visibilitas Arsip
+                                </Label>
+                                <Select
+                                    value={visibilitas}
+                                    onValueChange={(v) =>
+                                        setVisibilitas(v as VisibilitasSurat)
+                                    }
+                                    disabled={isPending}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {OPSI_VISIBILITAS.map((o) => (
+                                            <SelectItem
+                                                key={o.value}
+                                                value={o.value}
+                                            >
+                                                {o.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
 
                             <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 md:grid-cols-2">
                                 <FormField
@@ -690,65 +712,29 @@ export function SuratEditForm({
                                     )}
                                 </div>
                             )}
-                        </CardContent>
-                    </>
-                )}
-            </Card>
+                    </div>
 
-            {/* Bar Pengalih Mode Editor <-> Pratinjau */}
-            <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-xs">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={modeTampilan === "tulis" ? "default" : "ghost"}
-                        onClick={() => setModeTampilan("tulis")}
-                        className={
-                            modeTampilan === "tulis"
-                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                                : "text-slate-600"
-                        }
-                    >
-                        <PenLine className="size-4" />
-                        Editor Isi Surat
-                    </Button>
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant={
-                            modeTampilan === "pratinjau" ? "default" : "ghost"
-                        }
-                        onClick={() => setModeTampilan("pratinjau")}
-                        className={
-                            modeTampilan === "pratinjau"
-                                ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                                : "text-slate-600"
-                        }
-                    >
-                        <Eye className="size-4" />
-                        {tanpaKop
-                            ? "Pratinjau A4 (Polos)"
-                            : "Pratinjau Kop Surat (A4)"}
-                    </Button>
-                </div>
-
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => window.print()}
-                    className="bg-white"
-                >
-                    <Printer className="size-4" />
-                    Cetak / Export PDF
-                </Button>
-            </div>
+                    <DialogFooter className="border-t border-slate-200 bg-slate-50/70 px-6 py-3">
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setPengaturanTerbuka(false)}
+                            className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                        >
+                            Selesai &amp; Kembali ke Editor
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <div className={modeTampilan === "tulis" ? "print:hidden" : "hidden"}>
                 <SuratEditor
                     initialHtml={ekstrak.bodyHtml}
                     templateVersion={0}
                     fontFamilyCss={fontFamilyCss}
+                    documentFontId={fontId}
+                    onDocumentFontChange={setFontId}
+                    topBarSlot={workspaceActionBar}
                     editable={!isPending}
                     showInsertNomor={tataLetak === "BLANK_CANVAS"}
                     pakaiKopDigital={pakaiKopDigital}
@@ -763,6 +749,11 @@ export function SuratEditForm({
                     modeTampilan === "pratinjau" ? "block" : "hidden print:block"
                 }
             >
+                {modeTampilan === "pratinjau" && (
+                    <div className="print:hidden sticky top-14 z-20 mb-3 overflow-hidden rounded-xl border border-slate-200/90 shadow-xs">
+                        {workspaceActionBar}
+                    </div>
+                )}
                 <SuratViewer
                     nomorLengkap={nomorLengkap}
                     tanggalIso={tanggalIso}

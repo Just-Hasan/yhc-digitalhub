@@ -33,6 +33,7 @@ import {
 } from "@/components/shared/atoms";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
+import { NotificationBell } from "./notification-bell";
 
 export interface NavbarHeaderProps {
   userName: string;
@@ -572,12 +573,15 @@ export function NavbarHeader({
           </NavigationMenu>
         </div>
 
-        {/* Pojok kanan atas: Avatar + Nama dengan dropdown hover Profil & Keluar */}
-        <div
-          className="relative flex items-center"
-          onMouseEnter={() => setProfileMenuOpen(true)}
-          onMouseLeave={() => setProfileMenuOpen(false)}
-        >
+        {/* Pojok kanan atas: Lonceng Notifikasi Real-Time + Avatar & Profil */}
+        <div className="flex items-center gap-1.5">
+          <NotificationBell />
+
+          <div
+            className="relative flex items-center"
+            onMouseEnter={() => setProfileMenuOpen(true)}
+            onMouseLeave={() => setProfileMenuOpen(false)}
+          >
           <button
             type="button"
             aria-haspopup="menu"
@@ -692,6 +696,7 @@ export function NavbarHeader({
               </div>
             </div>
           )}
+          </div>
         </div>
       </div>
     </header>

@@ -45,7 +45,7 @@ export interface EnqueueUploadJob {
   name: string;
   subtitle?: string;
   url: string;
-  buildFormData: () => FormData;
+  buildFormData: () => FormData | Promise<FormData>;
   onSuccess?: (data: unknown) => void;
 }
 
@@ -147,8 +147,13 @@ function uploadNdjsonStream(params: {
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && ev.total > 0) {
-        const pct = Math.min(35, Math.max(2, Math.round((ev.loaded / ev.total) * 35)));
-        params.onProgress(pct, `Mengirim ke server (${Math.round((ev.loaded / ev.total) * 100)}%)...`);
+        const rawPct = Math.round((ev.loaded / ev.total) * 100);
+        if (rawPct >= 100) {
+          params.onProgress(60, "Menyimpan ke Google Drive...");
+        } else {
+          const pct = Math.min(55, Math.max(2, Math.round((ev.loaded / ev.total) * 55)));
+          params.onProgress(pct, `Mengirim ke server (${rawPct}%)...`);
+        }
       }
     };
 
@@ -405,9 +410,23 @@ export function TransferManagerProvider({ children }: { children: ReactNode }) {
       enqueueRunner(
         { kind: "upload", name: job.name, subtitle: job.subtitle },
         async (onProgress) => {
+          let formData: FormData;
+          try {
+            onProgress(3, "Menyiapkan file...");
+            formData = await job.buildFormData();
+          } catch (err) {
+            return {
+              ok: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : "Gagal menyiapkan file untuk diunggah.",
+            };
+          }
+
           const res = await uploadNdjsonStream({
             url: job.url,
-            formData: job.buildFormData(),
+            formData,
             onProgress,
           });
           if (!res.ok) return { ok: false, error: res.error };

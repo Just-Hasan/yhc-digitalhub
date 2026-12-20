@@ -1,6 +1,10 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/akses";
+import {
+  cariApproverDokumen,
+  kirimNotifikasiBanyak,
+} from "@/lib/notifikasi";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(
@@ -36,8 +40,11 @@ export async function POST(
     where: { id: dokumenId },
     select: {
       id: true,
+      judul: true,
       isShareable: true,
       visibilitas: true,
+      unitKerjaPemilikId: true,
+      targetUnits: { select: { unitKerjaId: true } },
     },
   });
 
@@ -76,6 +83,39 @@ export async function POST(
     },
     select: { id: true, status: true },
   });
+
+  // Kirim notifikasi real-time ke Admin Utama, Ketua Unit, & Admin Unit pemilik dokumen
+  try {
+    const [approverIds, unitPemohon] = await Promise.all([
+      cariApproverDokumen({
+        unitKerjaPemilikId: dokumen.unitKerjaPemilikId,
+        targetUnitIds: dokumen.targetUnits.map((t) => t.unitKerjaId),
+        excludeUserId: user.id,
+      }),
+      user.unitKerjaId
+        ? prisma.unitKerja.findUnique({
+            where: { id: user.unitKerjaId },
+            select: { kode: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const labelPemohon = unitPemohon
+      ? `${user.name} (${unitPemohon.kode})`
+      : user.name;
+    const ringkasAlasan = alasan ? ` — "${alasan.slice(0, 120)}"` : "";
+
+    await kirimNotifikasiBanyak({
+      userIds: approverIds,
+      tipe: "REQUEST_AKSES_DOKUMEN",
+      judul: "Permintaan Akses Dokumen",
+      pesan: `${labelPemohon} mengajukan akses ke dokumen "${dokumen.judul}"${ringkasAlasan}.`,
+      tautan: "/dokumen?tab=org",
+      refKey: `dok-req:${reqRecord.id}`,
+    });
+  } catch {
+    // Jangan batalkan permintaan akses jika pengiriman notifikasi mengalami kendala
+  }
 
   revalidatePath("/dokumen");
 

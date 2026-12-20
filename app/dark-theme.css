@@ -1,0 +1,206 @@
+/* ============================================================================
+ * Palet Dark Mode YHC Digitalhub — Deep Midnight Navy
+ * Menggunakan selektor `html.dark` (spesifisitas lebih tinggi dari `:root`)
+ * dan warna sRGB eksak agar selaras 100% antara Sidebar, Top Bar, Card, & Konten.
+ * ============================================================================ */
+
+html.dark {
+  color-scheme: dark;
+
+  --background: #0b1120;
+  --foreground: #f1f5f9;
+
+  --card: #111a2e;
+  --card-foreground: #f1f5f9;
+
+  --popover: #141f36;
+  --popover-foreground: #f1f5f9;
+
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+
+  --secondary: #18253e;
+  --secondary-foreground: #e2e8f0;
+
+  --muted: #162238;
+  --muted-foreground: #94a3b8;
+
+  --accent: #1c2b47;
+  --accent-foreground: #f8fafc;
+
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+
+  --border: #22314d;
+  --input: #1e2d47;
+  --ring: #60a5fa;
+}
+
+@media screen {
+  html.dark body {
+    background-color: #0b1120;
+    color: #f1f5f9;
+  }
+
+  /* Permukaan putih & abu muda -> Midnight Navy bertingkat (kecuali kertas A4 surat) */
+  html.dark :where(.bg-white):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #111a2e;
+  }
+
+  html.dark :where(.bg-white\/95, .bg-white\/98, .bg-white\/90, .bg-white\/85):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(17, 26, 46, 0.96);
+  }
+
+  html.dark :where(.bg-slate-50, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-gray-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #0e1628;
+  }
+
+  html.dark :where(.bg-slate-100, .bg-slate-100\/80, .bg-slate-100\/70, .bg-gray-100):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #18253e;
+  }
+
+  html.dark :where(.bg-slate-200\/60, .bg-slate-200\/70, .bg-slate-200\/80):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #1c2b47;
+  }
+
+  html.dark :where(.bg-\[\#f1f3f4\]):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #090f1d;
+  }
+
+  /* Permukaan badge/alert berwarna lembut -> versi transparan elegan di mode gelap */
+  html.dark :where(.bg-blue-50, .bg-blue-50\/70, .bg-blue-50\/60, .bg-blue-50\/40):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(59, 130, 246, 0.14);
+  }
+
+  html.dark :where(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-50\/70):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(99, 102, 241, 0.14);
+  }
+
+  html.dark :where(.bg-emerald-50, .bg-emerald-50\/70):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(16, 185, 129, 0.14);
+  }
+
+  html.dark :where(.bg-amber-50, .bg-amber-50\/70, .bg-amber-100):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(245, 158, 11, 0.15);
+  }
+
+  html.dark :where(.bg-rose-50, .bg-rose-50\/70, .bg-rose-100, .bg-red-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(244, 63, 94, 0.15);
+  }
+
+  html.dark :where(.bg-pink-50, .bg-pink-50\/50, .bg-pink-50\/70):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(236, 72, 153, 0.14);
+  }
+
+  html.dark :where(.bg-purple-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(168, 85, 247, 0.15);
+  }
+
+  /* Tipografi: kontras tinggi & nyaman dibaca */
+  html.dark :where(.text-slate-900, .text-slate-950, .text-gray-900):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #f1f5f9;
+  }
+
+  html.dark :where(.text-slate-800, .text-gray-800):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #e2e8f0;
+  }
+
+  html.dark :where(.text-slate-700, .text-gray-700):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #cbd5e1;
+  }
+
+  html.dark :where(.text-slate-600, .text-gray-600, .text-slate-500):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #94a3b8;
+  }
+
+  html.dark :where(.text-\[\#11284b\]):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #93c5fd;
+  }
+
+  html.dark :where(.text-blue-900, .text-blue-900\/75, .text-blue-900\/70, .text-indigo-950):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #bfdbfe;
+  }
+
+  html.dark :where(.text-emerald-950, .text-emerald-800, .text-emerald-700):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #6ee7b7;
+  }
+
+  html.dark :where(.text-amber-800, .text-amber-700, .text-amber-900):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #fcd34d;
+  }
+
+  html.dark :where(.text-rose-800, .text-rose-700, .text-red-800):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #fda4af;
+  }
+
+  html.dark :where(.text-pink-950, .text-pink-950\/90, .text-pink-900):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #fbcfe8;
+  }
+
+  html.dark :where(.text-purple-800):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    color: #d8b4fe;
+  }
+
+  /* Garis & pembatas halus */
+  html.dark :where(.border-slate-100, .border-slate-200, .border-slate-200\/90, .border-slate-200\/80, .border-slate-300):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(148, 163, 184, 0.18);
+  }
+
+  html.dark :where(.border-blue-200, .border-blue-200\/80, .border-indigo-200, .border-indigo-200\/80):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(96, 165, 250, 0.28);
+  }
+
+  html.dark :where(.border-emerald-200):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(52, 211, 153, 0.28);
+  }
+
+  html.dark :where(.border-amber-200):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(251, 191, 36, 0.28);
+  }
+
+  html.dark :where(.border-rose-200, .border-rose-300, .border-red-200):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(251, 113, 133, 0.3);
+  }
+
+  html.dark :where(.border-pink-200, .border-pink-200\/90):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(244, 114, 182, 0.28);
+  }
+
+  html.dark :where(.divide-slate-100, .divide-slate-200) > :not(:first-child) {
+    border-color: rgba(148, 163, 184, 0.14);
+  }
+
+  /* Efek hover kartu & baris agar tidak berkedip putih */
+  html.dark :where(.hover\:bg-slate-50:hover, .hover\:bg-slate-50\/80:hover, .hover\:bg-slate-100:hover):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(30, 45, 74, 0.8);
+  }
+
+  html.dark .group:hover :where(.group-hover\:bg-white):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #16223a;
+  }
+
+  html.dark .group:hover :where(.group-hover\:border-slate-300):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    border-color: rgba(96, 165, 250, 0.4);
+  }
+
+  html.dark :where(.hover\:bg-blue-50\/70:hover, .hover\:bg-blue-100\/60:hover):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(59, 130, 246, 0.22);
+  }
+
+  /* Tombol utama brand navy -> biru cerah terbaca di mode gelap */
+  html.dark :where(.bg-\[\#11284b\]):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #2563eb;
+    color: #ffffff;
+  }
+
+  html.dark :where(.hover\:bg-\[\#1a3b70\]:hover):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: #1d4ed8;
+  }
+}
+
+/* Proteksi mutlak kertas A4 surat (Editor, Pratinjau, & Kartu Template) agar tetap putih bersih */
+.surat-paper-protected {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  color-scheme: light;
+}

@@ -98,7 +98,7 @@ export function TemplatePreviewCard({ tpl }: { tpl: TemplateGaleriItem }) {
     >
       <div
         ref={thumbRef}
-        className="relative aspect-[794/1060] w-full overflow-hidden rounded-none border border-slate-200 bg-white transition-colors group-hover:border-[#11284b] group-focus-visible:ring-2 group-focus-visible:ring-[#11284b]"
+        className="surat-paper-protected relative aspect-[794/1060] w-full overflow-hidden rounded-none border border-slate-200 bg-white transition-colors group-hover:border-[#11284b] group-focus-visible:ring-2 group-focus-visible:ring-[#11284b]"
       >
         {isBlank ? (
           <div className="flex size-full items-center justify-center bg-white">

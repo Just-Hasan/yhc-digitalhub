@@ -512,6 +512,7 @@ export function DokumenManager({
       {/* Dialog Unggah Dokumen / Media */}
       {bisaUnggah && (
         <DokumenUploadDialog
+          key={`${currentUserId}-${isAdminUser ? "admin" : "unit"}-${currentUserUnit?.id ?? "none"}`}
           open={uploadOpen}
           onOpenChange={setUploadOpen}
           isAdminUser={isAdminUser}
