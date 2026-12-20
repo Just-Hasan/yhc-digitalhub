@@ -22,7 +22,7 @@ export function FirstPageDocumentThumbnail({
       <div className="relative h-52 w-full overflow-hidden border-b border-slate-200/80 bg-slate-100">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`/api/knowledge-base/${item.id}`}
+          src={`/api/knowledge-base/${item.publicId}`}
           alt={item.judul}
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
         />

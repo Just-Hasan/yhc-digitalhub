@@ -8,6 +8,7 @@ import {
   moveDriveFile,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { isValidPublicId } from "@/lib/public-id";
 
 const MAX_DEPTH = 5;
 
@@ -51,9 +52,9 @@ export async function POST(request: Request) {
   }
 
   let body: {
-    folderIds?: number[];
-    dokumenIds?: number[];
-    targetFolderId?: number | null;
+    folderPublicIds?: string[];
+    dokumenPublicIds?: string[];
+    targetFolderPublicId?: string | null;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -61,47 +62,47 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
   }
 
-  const folderIds = Array.from(
+  const folderPublicIds = Array.from(
     new Set(
-      (Array.isArray(body.folderIds) ? body.folderIds : [])
-        .map((n) => Number(n))
-        .filter((n) => Number.isInteger(n) && n > 0),
+      (Array.isArray(body.folderPublicIds) ? body.folderPublicIds : []).filter(
+        isValidPublicId,
+      ),
     ),
   );
-  const dokumenIds = Array.from(
+  const dokumenPublicIds = Array.from(
     new Set(
-      (Array.isArray(body.dokumenIds) ? body.dokumenIds : [])
-        .map((n) => Number(n))
-        .filter((n) => Number.isInteger(n) && n > 0),
+      (Array.isArray(body.dokumenPublicIds) ? body.dokumenPublicIds : []).filter(
+        isValidPublicId,
+      ),
     ),
   );
 
-  if (folderIds.length === 0 && dokumenIds.length === 0) {
+  if (folderPublicIds.length === 0 && dokumenPublicIds.length === 0) {
     return NextResponse.json(
       { error: "Pilih minimal satu folder atau dokumen untuk dipindahkan." },
       { status: 400 },
     );
   }
 
-  const targetFolderId =
-    body.targetFolderId != null &&
-    Number.isInteger(Number(body.targetFolderId)) &&
-    Number(body.targetFolderId) > 0
-      ? Number(body.targetFolderId)
+  const targetFolderPublicId =
+    body.targetFolderPublicId && isValidPublicId(body.targetFolderPublicId)
+      ? body.targetFolderPublicId
       : null;
 
   let targetFolder: {
     id: number;
+    publicId: string;
     unitKerjaId: number;
     driveFolderId: string;
     unitKerja: { kode: string; nama: string };
   } | null = null;
 
-  if (targetFolderId != null) {
+  if (targetFolderPublicId != null) {
     targetFolder = await prisma.knowledgeBaseFolder.findUnique({
-      where: { id: targetFolderId },
+      where: { publicId: targetFolderPublicId },
       select: {
         id: true,
+        publicId: true,
         unitKerjaId: true,
         driveFolderId: true,
         unitKerja: { select: { kode: true, nama: true } },
@@ -120,6 +121,8 @@ export async function POST(request: Request) {
       );
     }
   }
+
+  const targetFolderIntId = targetFolder?.id ?? null;
 
   try {
     const drive = await getValidDriveAccess();
@@ -142,14 +145,13 @@ export async function POST(request: Request) {
       return rootId;
     }
 
-    const movedFolderIds: number[] = [];
-    const movedDokumenIds: number[] = [];
+    const movedFolderPublicIds: string[] = [];
+    const movedDokumenPublicIds: string[] = [];
     const errors: string[] = [];
 
-    // 1. Pindahkan folder-folder terpilih
-    if (folderIds.length > 0) {
+    if (folderPublicIds.length > 0) {
       const foldersToMove = await prisma.knowledgeBaseFolder.findMany({
-        where: { id: { in: folderIds } },
+        where: { publicId: { in: folderPublicIds } },
         include: {
           unitKerja: { select: { id: true, kode: true, nama: true } },
           parent: { select: { id: true, driveFolderId: true } },
@@ -186,18 +188,17 @@ export async function POST(request: Request) {
           );
           continue;
         }
-        if (targetFolderId === folder.id) {
+        if (targetFolderIntId === folder.id) {
           errors.push(`Folder "${folder.nama}": tidak dapat dipindahkan ke dirinya sendiri.`);
           continue;
         }
-        if (folder.parentId === targetFolderId) {
-          movedFolderIds.push(folder.id);
+        if (folder.parentId === targetFolderIntId) {
+          movedFolderPublicIds.push(folder.publicId);
           continue;
         }
 
-        // Cek cycle
         let isCycle = false;
-        let cursor = targetFolderId;
+        let cursor = targetFolderIntId;
         const visited = new Set<number>();
         while (cursor != null) {
           if (cursor === folder.id) {
@@ -215,8 +216,7 @@ export async function POST(request: Request) {
           continue;
         }
 
-        // Cek batas kedalaman
-        const targetDepth = hitungKedalamanDariMap(targetFolderId, parentMap);
+        const targetDepth = hitungKedalamanDariMap(targetFolderIntId, parentMap);
         const subtreeH = hitungTinggiSubtree(folder.id, childrenMap);
         if (targetDepth + 1 + subtreeH > MAX_DEPTH) {
           errors.push(
@@ -225,12 +225,11 @@ export async function POST(request: Request) {
           continue;
         }
 
-        // Cek nama ganda di tujuan
         const duplicate = allUnitFolders.some(
           (s) =>
             s.id !== folder.id &&
             s.unitKerjaId === folder.unitKerjaId &&
-            s.parentId === targetFolderId &&
+            s.parentId === targetFolderIntId &&
             s.nama.toLowerCase() === folder.nama.toLowerCase(),
         );
         if (duplicate) {
@@ -256,18 +255,17 @@ export async function POST(request: Request) {
 
         await prisma.knowledgeBaseFolder.update({
           where: { id: folder.id },
-          data: { parentId: targetFolderId },
+          data: { parentId: targetFolderIntId },
         });
 
-        parentMap.set(folder.id, targetFolderId);
-        movedFolderIds.push(folder.id);
+        parentMap.set(folder.id, targetFolderIntId);
+        movedFolderPublicIds.push(folder.publicId);
       }
     }
 
-    // 2. Pindahkan dokumen-dokumen terpilih
-    if (dokumenIds.length > 0) {
+    if (dokumenPublicIds.length > 0) {
       const docsToMove = await prisma.knowledgeBaseDokumen.findMany({
-        where: { id: { in: dokumenIds } },
+        where: { publicId: { in: dokumenPublicIds } },
         include: {
           unitKerja: { select: { id: true, kode: true, nama: true } },
           folder: { select: { id: true, driveFolderId: true } },
@@ -289,8 +287,8 @@ export async function POST(request: Request) {
           );
           continue;
         }
-        if (doc.folderId === targetFolderId) {
-          movedDokumenIds.push(doc.id);
+        if (doc.folderId === targetFolderIntId) {
+          movedDokumenPublicIds.push(doc.publicId);
           continue;
         }
 
@@ -312,18 +310,18 @@ export async function POST(request: Request) {
 
         await prisma.knowledgeBaseDokumen.update({
           where: { id: doc.id },
-          data: { folderId: targetFolderId },
+          data: { folderId: targetFolderIntId },
         });
-        movedDokumenIds.push(doc.id);
+        movedDokumenPublicIds.push(doc.publicId);
       }
     }
 
     revalidatePath("/knowledge-base");
     return NextResponse.json({
       ok: true,
-      targetFolderId,
-      movedFolderIds,
-      movedDokumenIds,
+      targetFolderPublicId,
+      movedFolderPublicIds,
+      movedDokumenPublicIds,
       errors,
     });
   } catch (err) {

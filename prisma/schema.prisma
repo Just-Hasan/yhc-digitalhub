@@ -47,6 +47,17 @@ enum JenjangJabatan {
   EKSEKUTIF
 }
 
+enum TipeKepegawaian {
+  PKWTT
+  PKWT
+  PROBATION
+  MAGANG
+  OUTSOURCE
+  PART_TIME
+  SPK
+  HARIAN_LEPAS
+}
+
 model User {
   id            String   @id
   name          String   @db.Text
@@ -64,13 +75,15 @@ model User {
   lampiranKerjaSama KerjaSamaLampiran[]
 
   // Kolom struktur organisasi YHC, kepegawaian, akses khusus & Google Drive
-  nrp                    String?        @unique @db.VarChar(50)
+  nrp                    String?          @unique @db.VarChar(50)
+  noTelepon              String?          @db.VarChar(30)
   unitKerjaId            Int?
-  jenjangJabatan         JenjangJabatan @default(STAF)
-  namaJabatan            String?        @db.VarChar(150)
-  statusAktif            Boolean        @default(true)
-  tanggalMulaiKontrak    DateTime?      @db.Date
-  tanggalBerakhirKontrak DateTime?      @db.Date
+  jenjangJabatan         JenjangJabatan   @default(STAF)
+  namaJabatan            String?          @db.VarChar(150)
+  tipeKepegawaian        TipeKepegawaian?
+  statusAktif            Boolean          @default(true)
+  tanggalMulaiKontrak    DateTime?        @db.Date
+  tanggalBerakhirKontrak DateTime?        @db.Date
   fotoProfilDriveId      String?        @db.VarChar(255)
   fotoProfilMimeType     String?        @db.VarChar(150)
   isTimPartnership       Boolean        @default(false)
@@ -581,6 +594,7 @@ model GaleriUnitKerja {
 
 model KnowledgeBaseFolder {
   id            Int      @id @default(autoincrement())
+  publicId      String   @unique @default(cuid()) @db.VarChar(40)
   nama          String   @db.VarChar(150)
   warna         String?  @db.VarChar(20)
   unitKerjaId   Int
@@ -604,6 +618,7 @@ model KnowledgeBaseFolder {
 
 model KnowledgeBaseDokumen {
   id                   Int      @id @default(autoincrement())
+  publicId             String   @unique @default(cuid()) @db.VarChar(40)
   judul                String   @db.VarChar(255)
   deskripsi            String?  @db.Text
   kategori             String?  @db.VarChar(100)

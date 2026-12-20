@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { hashPassword } from "better-auth/crypto";
-import type { JenjangJabatan } from "@/generated/prisma/client";
+import type { JenjangJabatan, TipeKepegawaian } from "@/generated/prisma/client";
 import { getCurrentUser, isAdmin } from "@/lib/akses";
 import {
   PASSWORD_DEFAULT_KARYAWAN,
@@ -19,6 +19,16 @@ export type ActionResult<T = undefined> =
   | { ok: false; error: string };
 import type { AuthUser } from "@/lib/auth";
 const JENJANG_VALID: JenjangJabatan[] = ["STAF", "KEPALA_UNIT", "EKSEKUTIF"];
+const TIPE_KEPEGAWAIAN_VALID: TipeKepegawaian[] = [
+  "PKWTT",
+  "PKWT",
+  "PROBATION",
+  "MAGANG",
+  "OUTSOURCE",
+  "PART_TIME",
+  "SPK",
+  "HARIAN_LEPAS",
+];
 
 async function pastikanAdmin(): Promise<
   { error: string } | { user: AuthUser }
@@ -111,10 +121,12 @@ export async function simpanKaryawanAction(input: {
   id?: string;
   nama: string;
   nrp?: string;
+  noTelepon?: string | null;
   email: string;
   unitKerjaId: number | null;
   jenjangJabatan: JenjangJabatan;
   namaJabatan?: string;
+  tipeKepegawaian?: TipeKepegawaian | null;
   isAdmin: boolean;
   statusAktif?: boolean;
   tanggalMulaiKontrak?: string | null;
@@ -129,7 +141,15 @@ export async function simpanKaryawanAction(input: {
   const nama = input.nama.trim();
   const email = input.email.trim().toLowerCase();
   const nrp = input.nrp?.trim() ? input.nrp.trim().toUpperCase() : null;
+  const noTelepon = input.noTelepon?.trim()
+    ? input.noTelepon.trim().slice(0, 30)
+    : null;
   const namaJabatan = input.namaJabatan?.trim() || null;
+  const tipeKepegawaian =
+    input.tipeKepegawaian &&
+    TIPE_KEPEGAWAIAN_VALID.includes(input.tipeKepegawaian)
+      ? input.tipeKepegawaian
+      : null;
   const statusAktif = input.statusAktif ?? true;
   const isTimPartnership = Boolean(input.isTimPartnership);
   const isHumanCapital = Boolean(input.isHumanCapital);
@@ -138,11 +158,14 @@ export async function simpanKaryawanAction(input: {
     /^\d{4}-\d{2}-\d{2}$/.test(input.tanggalMulaiKontrak)
       ? new Date(`${input.tanggalMulaiKontrak}T00:00:00.000Z`)
       : null;
+  // Karyawan tetap (PKWTT) tidak memiliki tanggal berakhir kontrak
   const tglBerakhir =
-    input.tanggalBerakhirKontrak &&
-    /^\d{4}-\d{2}-\d{2}$/.test(input.tanggalBerakhirKontrak)
-      ? new Date(`${input.tanggalBerakhirKontrak}T00:00:00.000Z`)
-      : null;
+    tipeKepegawaian === "PKWTT"
+      ? null
+      : input.tanggalBerakhirKontrak &&
+          /^\d{4}-\d{2}-\d{2}$/.test(input.tanggalBerakhirKontrak)
+        ? new Date(`${input.tanggalBerakhirKontrak}T00:00:00.000Z`)
+        : null;
 
   if (!nama || !email) {
     return { ok: false, error: "Nama dan email karyawan wajib diisi." };
@@ -194,10 +217,12 @@ export async function simpanKaryawanAction(input: {
         data: {
           name: nama,
           nrp,
+          noTelepon,
           email,
           unitKerjaId: input.unitKerjaId,
           jenjangJabatan: input.jenjangJabatan,
           namaJabatan,
+          tipeKepegawaian,
           role: input.isAdmin ? "admin" : "user",
           statusAktif,
           tanggalMulaiKontrak: tglMulai,
@@ -225,12 +250,14 @@ export async function simpanKaryawanAction(input: {
             id: userId,
             name: nama,
             nrp,
+            noTelepon,
             email,
             emailVerified: true,
             role: input.isAdmin ? "admin" : "user",
             unitKerjaId: input.unitKerjaId,
             jenjangJabatan: input.jenjangJabatan,
             namaJabatan,
+            tipeKepegawaian,
             statusAktif,
             tanggalMulaiKontrak: tglMulai,
             tanggalBerakhirKontrak: tglBerakhir,

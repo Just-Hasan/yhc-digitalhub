@@ -10,6 +10,7 @@ import {
   renameDriveFile,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { isValidPublicId } from "@/lib/public-id";
 
 const MAX_DEPTH = 5;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -78,16 +79,15 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const folderId = /^\d+$/.test(id) ? Number(id) : null;
-  if (!folderId || folderId > 2_147_483_647) {
-    return NextResponse.json({ error: "ID folder tidak valid." }, { status: 400 });
+  if (!isValidPublicId(id)) {
+    return NextResponse.json({ error: "Folder tidak ditemukan." }, { status: 404 });
   }
 
   const folder = await prisma.knowledgeBaseFolder.findUnique({
-    where: { id: folderId },
+    where: { publicId: id },
     include: {
       unitKerja: { select: { id: true, kode: true, nama: true } },
-      parent: { select: { id: true, driveFolderId: true } },
+      parent: { select: { id: true, publicId: true, driveFolderId: true } },
     },
   });
   if (!folder) {
@@ -97,7 +97,7 @@ export async function PATCH(
   let body: {
     nama?: string;
     warna?: string | null;
-    parentId?: number | null;
+    parentPublicId?: string | null;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -107,7 +107,7 @@ export async function PATCH(
 
   const inginUbahNama = body.nama !== undefined;
   const inginUbahWarna = body.warna !== undefined;
-  const inginPindah = body.parentId !== undefined;
+  const inginPindah = body.parentPublicId !== undefined;
 
   if (!inginUbahNama && !inginUbahWarna && !inginPindah) {
     return NextResponse.json(
@@ -164,16 +164,15 @@ export async function PATCH(
   }
 
   let nextParentId = folder.parentId;
+  let nextParentPublicId = folder.parent?.publicId ?? null;
   let targetParentDriveId: string | null = null;
   if (inginPindah) {
-    nextParentId =
-      body.parentId != null &&
-      Number.isInteger(Number(body.parentId)) &&
-      Number(body.parentId) > 0
-        ? Number(body.parentId)
+    const requestedParentPub =
+      body.parentPublicId && isValidPublicId(body.parentPublicId)
+        ? body.parentPublicId
         : null;
 
-    if (nextParentId === folder.id) {
+    if (requestedParentPub === folder.publicId) {
       return NextResponse.json(
         { error: "Folder tidak dapat dipindahkan ke dalam dirinya sendiri." },
         { status: 400 },
@@ -182,15 +181,15 @@ export async function PATCH(
 
     const unitFolders = await prisma.knowledgeBaseFolder.findMany({
       where: { unitKerjaId: folder.unitKerjaId },
-      select: { id: true, parentId: true, driveFolderId: true },
+      select: { id: true, publicId: true, parentId: true, driveFolderId: true },
     });
 
     const parentMap = new Map<number, number | null>();
     const childrenMap = new Map<number, number[]>();
-    const driveMap = new Map<number, string>();
+    const byPublicId = new Map<string, { id: number; driveFolderId: string }>();
     for (const f of unitFolders) {
       parentMap.set(f.id, f.parentId);
-      driveMap.set(f.id, f.driveFolderId);
+      byPublicId.set(f.publicId, { id: f.id, driveFolderId: f.driveFolderId });
       if (f.parentId != null) {
         const list = childrenMap.get(f.parentId) ?? [];
         list.push(f.id);
@@ -198,15 +197,16 @@ export async function PATCH(
       }
     }
 
-    if (nextParentId != null) {
-      if (!driveMap.has(nextParentId)) {
+    if (requestedParentPub != null) {
+      const targetRow = byPublicId.get(requestedParentPub);
+      if (!targetRow) {
         return NextResponse.json(
           { error: "Folder tujuan tidak ditemukan pada unit kerja yang sama." },
           { status: 404 },
         );
       }
-      // Cegah referensi melingkar (memindahkan folder ke dalam turunannya sendiri)
-      let cursor: number | null = nextParentId;
+
+      let cursor: number | null = targetRow.id;
       const visited = new Set<number>();
       while (cursor != null) {
         if (cursor === folder.id) {
@@ -220,7 +220,7 @@ export async function PATCH(
         cursor = parentMap.get(cursor) ?? null;
       }
 
-      const depthTarget = hitungKedalamanDariMap(nextParentId, parentMap);
+      const depthTarget = hitungKedalamanDariMap(targetRow.id, parentMap);
       const subtreeH = hitungTinggiSubtree(folder.id, childrenMap);
       if (depthTarget + 1 + subtreeH > MAX_DEPTH) {
         return NextResponse.json(
@@ -230,11 +230,15 @@ export async function PATCH(
           { status: 400 },
         );
       }
-      targetParentDriveId = driveMap.get(nextParentId) ?? null;
+      nextParentId = targetRow.id;
+      nextParentPublicId = requestedParentPub;
+      targetParentDriveId = targetRow.driveFolderId;
+    } else {
+      nextParentId = null;
+      nextParentPublicId = null;
     }
   }
 
-  // Cek duplikasi nama di folder tujuan jika nama atau induk berubah
   if (inginUbahNama || (inginPindah && nextParentId !== folder.parentId)) {
     const siblings = await prisma.knowledgeBaseFolder.findMany({
       where: {
@@ -301,7 +305,7 @@ export async function PATCH(
       ok: true,
       nama: nextNama,
       warna: nextWarna,
-      parentId: nextParentId,
+      parentPublicId: nextParentPublicId,
     });
   } catch (err) {
     return NextResponse.json(
@@ -321,13 +325,12 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const folderId = /^\d+$/.test(id) ? Number(id) : null;
-  if (!folderId || folderId > 2_147_483_647) {
-    return NextResponse.json({ error: "ID folder tidak valid." }, { status: 400 });
+  if (!isValidPublicId(id)) {
+    return NextResponse.json({ error: "Folder tidak ditemukan." }, { status: 404 });
   }
 
   const folder = await prisma.knowledgeBaseFolder.findUnique({
-    where: { id: folderId },
+    where: { publicId: id },
   });
   if (!folder) {
     return NextResponse.json({ error: "Folder tidak ditemukan." }, { status: 404 });
@@ -345,7 +348,6 @@ export async function DELETE(
   try {
     const drive = await getValidDriveAccess();
     await deleteDriveFile(drive.accessToken, folder.driveFolderId);
-
     await prisma.knowledgeBaseFolder.delete({ where: { id: folder.id } });
 
     revalidatePath("/knowledge-base");

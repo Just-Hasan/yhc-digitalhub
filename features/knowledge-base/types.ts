@@ -1,14 +1,96 @@
 export interface KnowledgeBaseFolderItem {
-  id: number;
+  publicId: string;
   nama: string;
   warna: string | null;
   unitKerjaId: number;
   unitKerjaKode: string;
   unitKerjaNama: string;
-  parentId: number | null;
+  parentPublicId: string | null;
   dibuatOlehId: string | null;
   dibuatOlehNama: string | null;
   createdAtIso: string;
+}
+
+export interface KnowledgeBaseItem {
+  publicId: string;
+  judul: string;
+  deskripsi: string | null;
+  kategori: string | null;
+  namaFileAsli: string;
+  mimeType: string;
+  ukuranByte: number;
+  pratinjauHalamanSatu: string | null;
+  unitKerjaId: number;
+  unitKerjaKode: string;
+  unitKerjaNama: string;
+  folderPublicId: string | null;
+  diunggahOlehId: string | null;
+  diunggahOlehNama: string | null;
+  createdAtIso: string;
+}
+
+export interface DragPayload {
+  folderPublicIds: string[];
+  dokumenPublicIds: string[];
+  unitKerjaIds: number[];
+}
+
+export const KB_MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+
+export const KB_ALLOWED_EXTENSIONS = new Set([
+  "pdf",
+  "doc",
+  "docx",
+  "txt",
+  "md",
+  "csv",
+  "xls",
+  "xlsx",
+  "ppt",
+  "pptx",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+]);
+
+export const KB_FILE_ACCEPT =
+  ".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp";
+
+export function isIgnoredSystemFile(path: string, name: string): boolean {
+  return (
+    name.startsWith(".") ||
+    name === "Thumbs.db" ||
+    name === "desktop.ini" ||
+    path.includes("__MACOSX/")
+  );
+}
+
+/**
+ * Memvalidasi file Knowledge Base dan mengembalikan alasan penolakan yang spesifik
+ * beserta nama file agar pengguna tahu persis file mana yang tidak memenuhi syarat.
+ */
+export function validasiFileKnowledgeBase(
+  file: File,
+): { valid: true } | { valid: false; reason: string } {
+  if (file.size === 0) {
+    return { valid: false, reason: "File kosong (0 byte)." };
+  }
+  if (file.size > KB_MAX_FILE_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    return {
+      valid: false,
+      reason: `Ukuran ${mb} MB melebihi batas maksimal 15 MB.`,
+    };
+  }
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  if (!KB_ALLOWED_EXTENSIONS.has(ext)) {
+    return {
+      valid: false,
+      reason: `Format .${ext || "tanpa ekstensi"} tidak didukung (gunakan PDF, DOCX, TXT, MD, CSV, XLSX, PPTX, atau Gambar).`,
+    };
+  }
+  return { valid: true };
 }
 
 export const DEFAULT_WARNA_FOLDER = "#d97706";
@@ -29,66 +111,51 @@ export function getWarnaFolder(warna?: string | null): string {
   return DEFAULT_WARNA_FOLDER;
 }
 
-export interface KnowledgeBaseItem {
-  id: number;
-  judul: string;
-  deskripsi: string | null;
-  kategori: string | null;
-  namaFileAsli: string;
-  mimeType: string;
-  ukuranByte: number;
-  kontenTeks: string | null;
-  pratinjauHalamanSatu: string | null;
-  unitKerjaId: number;
-  unitKerjaKode: string;
-  unitKerjaNama: string;
-  folderId: number | null;
-  diunggahOlehId: string | null;
-  diunggahOlehNama: string | null;
-  createdAtIso: string;
-}
-
 export function bangunBreadcrumbFolder(
-  folderId: number | null,
-  folderMap: Map<number, KnowledgeBaseFolderItem>,
+  folderPublicId: string | null,
+  folderMap: Map<string, KnowledgeBaseFolderItem>,
 ): KnowledgeBaseFolderItem[] {
   const trail: KnowledgeBaseFolderItem[] = [];
-  const visited = new Set<number>();
-  let cursor = folderId;
+  const visited = new Set<string>();
+  let cursor = folderPublicId;
   while (cursor != null) {
     if (visited.has(cursor)) break;
     visited.add(cursor);
     const f = folderMap.get(cursor);
     if (!f) break;
     trail.unshift(f);
-    cursor = f.parentId;
+    cursor = f.parentPublicId;
   }
   return trail;
 }
 
 export function bangunPathFolderLabel(
-  folderId: number | null,
-  folderMap: Map<number, KnowledgeBaseFolderItem>,
+  folderPublicId: string | null,
+  folderMap: Map<string, KnowledgeBaseFolderItem>,
 ): string {
-  const trail = bangunBreadcrumbFolder(folderId, folderMap);
+  const trail = bangunBreadcrumbFolder(folderPublicId, folderMap);
   if (trail.length === 0) return "";
   return trail.map((f) => f.nama).join(" / ");
 }
 
 /**
- * Mengembalikan Set berisi rootFolderId beserta seluruh ID subfolder turunannya secara rekursif.
+ * Mengembalikan Set berisi rootFolderPublicId beserta seluruh publicId subfolder turunannya secara rekursif.
  */
-export function kumpulkanSubFolderIds(
-  rootFolderId: number,
+export function kumpulkanSubFolderPublicIds(
+  rootFolderPublicId: string,
   allFolders: KnowledgeBaseFolderItem[],
-): Set<number> {
-  const result = new Set<number>([rootFolderId]);
+): Set<string> {
+  const result = new Set<string>([rootFolderPublicId]);
   let added = true;
   while (added) {
     added = false;
     for (const f of allFolders) {
-      if (f.parentId != null && result.has(f.parentId) && !result.has(f.id)) {
-        result.add(f.id);
+      if (
+        f.parentPublicId != null &&
+        result.has(f.parentPublicId) &&
+        !result.has(f.publicId)
+      ) {
+        result.add(f.publicId);
         added = true;
       }
     }
@@ -124,9 +191,9 @@ export function labelFormatFile(
       badgeClass: "border-indigo-200 bg-indigo-50 text-indigo-800",
     };
   }
-  if (ext === "txt" || mime.startsWith("text/")) {
+  if (ext === "txt" || ext === "csv" || mime.startsWith("text/")) {
     return {
-      label: "TXT",
+      label: ext === "csv" ? "CSV" : "TXT",
       badgeClass: "border-slate-200 bg-slate-100 text-slate-700",
     };
   }
@@ -170,4 +237,32 @@ export function formatTanggalJamWita(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(d);
+}
+
+export function buatDaftarHalaman(
+  current: number,
+  total: number,
+): Array<number | "ellipsis"> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | "ellipsis"> = [1];
+  if (current > 3) pages.push("ellipsis");
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (current < total - 2) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
+
+export const KB_SYNC_EVENT = "yhc:kb-sync";
+
+export type KbSyncEventDetail =
+  | { type: "doc"; data: KnowledgeBaseItem }
+  | { type: "folder"; data: KnowledgeBaseFolderItem };
+
+export function dispatchKbSyncEvent(detail: KbSyncEventDetail) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<KbSyncEventDetail>(KB_SYNC_EVENT, { detail }));
 }
