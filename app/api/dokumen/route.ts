@@ -32,6 +32,7 @@ const VISIBILITAS_VALID: VisibilitasDokumen[] = [
   "UNIT_KERJA",
   "KEPALA_UNIT",
   "EKSEKUTIF",
+  "ADMIN_ONLY",
 ];
 
 const ALLOWED_MIME_TYPES = new Set([

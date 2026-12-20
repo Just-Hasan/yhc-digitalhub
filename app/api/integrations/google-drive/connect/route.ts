@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       err instanceof Error
         ? err.message
         : "Konfigurasi Google Drive belum lengkap.";
-    const backUrl = new URL("/admin/karyawan", request.url);
+    const backUrl = new URL("/admin/pengaturan", request.url);
     backUrl.searchParams.set("tab", "drive");
     backUrl.searchParams.set("drive", "error");
     backUrl.searchParams.set("msg", msg);

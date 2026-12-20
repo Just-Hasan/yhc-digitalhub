@@ -13,10 +13,15 @@ import {
     Type,
 } from "lucide-react";
 import type {
+    StatusPengembalianPks,
     StatusSurat,
     TataLetakSurat,
     VisibilitasSurat,
 } from "@/generated/prisma/client";
+import {
+    SUB_KATEGORI_SK_LIST,
+    isPerihalPks,
+} from "@/lib/nomor-surat";
 import {
   Button,
   Checkbox,
@@ -57,6 +62,10 @@ export interface SuratEditFormProps {
     initialStatus: StatusSurat;
     initialVisibilitas: VisibilitasSurat;
     initialTargetUnitIds: number[];
+    perihalKode: string;
+    initialSubKategoriSk?: string | null;
+    initialStatusPengembalianPks?: StatusPengembalianPks;
+    initialCatatanPks?: string | null;
     unitList: MasterOpsi[];
     ekstrak: DataEditSuratTerekstrak;
 }
@@ -66,6 +75,7 @@ const OPSI_VISIBILITAS: Array<{ value: VisibilitasSurat; label: string }> = [
     { value: "UNIT_KERJA", label: "Unit Kerja Tertentu (Multi-Unit)" },
     { value: "KEPALA_UNIT", label: "Sesama Ketua Unit & Eksekutif" },
     { value: "EKSEKUTIF", label: "Khusus Eksekutif" },
+    { value: "ADMIN_ONLY", label: "Admin Only (Khusus Admin Utama)" },
 ];
 
 export function SuratEditForm({
@@ -76,9 +86,15 @@ export function SuratEditForm({
     initialStatus,
     initialVisibilitas,
     initialTargetUnitIds,
+    perihalKode,
+    initialSubKategoriSk = null,
+    initialStatusPengembalianPks = "TIDAK_PERLU",
+    initialCatatanPks = null,
     unitList,
     ekstrak,
 }: SuratEditFormProps) {
+    const isSk = perihalKode.trim().toUpperCase() === "SK";
+    const isPks = isPerihalPks(perihalKode);
     const [status, setStatus] = useState<StatusSurat>(
         initialStatus === "GAGAL_UPLOAD" ? "DRAFT" : initialStatus,
     );
@@ -86,6 +102,16 @@ export function SuratEditForm({
         useState<VisibilitasSurat>(initialVisibilitas);
     const [targetUnitIds, setTargetUnitIds] =
         useState<number[]>(initialTargetUnitIds);
+    const [subKategoriSk, setSubKategoriSk] = useState<string>(
+        initialSubKategoriSk || "LAINNYA",
+    );
+    const [statusPengembalianPks, setStatusPengembalianPks] =
+        useState<StatusPengembalianPks>(
+            isPks && initialStatusPengembalianPks === "TIDAK_PERLU"
+                ? "BELUM_KEMBALI"
+                : initialStatusPengembalianPks,
+        );
+    const [catatanPks, setCatatanPks] = useState<string>(initialCatatanPks ?? "");
     const [fontId, setFontId] = useState(ekstrak.fontId);
 
     // Header
@@ -169,6 +195,9 @@ export function SuratEditForm({
                 status,
                 visibilitas,
                 targetUnitIds: visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
+                subKategoriSk: isSk ? subKategoriSk : undefined,
+                statusPengembalianPks: isPks ? statusPengembalianPks : undefined,
+                catatanPks: isPks ? catatanPks : undefined,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -342,6 +371,80 @@ export function SuratEditForm({
                                         selectedIds={targetUnitIds}
                                         disabled={isPending}
                                         onChange={setTargetUnitIds}
+                                    />
+                                </div>
+                            )}
+
+                            {isSk && (
+                                <div className="space-y-1.5 rounded-lg border border-indigo-200/80 bg-indigo-50/40 p-3.5">
+                                    <Label className="font-medium text-indigo-950">
+                                        Sub-Kategori Surat Keputusan (SK)
+                                    </Label>
+                                    <Select
+                                        value={subKategoriSk}
+                                        onValueChange={setSubKategoriSk}
+                                        disabled={isPending}
+                                    >
+                                        <SelectTrigger className="bg-white sm:max-w-sm">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SUB_KATEGORI_SK_LIST.map((item) => (
+                                                <SelectItem
+                                                    key={item.kode}
+                                                    value={item.kode}
+                                                >
+                                                    {item.judul}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+
+                            {isPks && (
+                                <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200/90 bg-amber-50/50 p-3.5 md:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label className="font-medium text-amber-950">
+                                            Status Pengembalian Dokumen PKS
+                                        </Label>
+                                        <Select
+                                            value={
+                                                statusPengembalianPks ===
+                                                "SUDAH_KEMBALI"
+                                                    ? "SUDAH_KEMBALI"
+                                                    : "BELUM_KEMBALI"
+                                            }
+                                            onValueChange={(v) =>
+                                                setStatusPengembalianPks(
+                                                    v as StatusPengembalianPks,
+                                                )
+                                            }
+                                            disabled={isPending}
+                                        >
+                                            <SelectTrigger className="bg-white">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="BELUM_KEMBALI">
+                                                    Belum Dikembalikan
+                                                </SelectItem>
+                                                <SelectItem value="SUDAH_KEMBALI">
+                                                    Sudah Dikembalikan
+                                                </SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <FormField
+                                        id="edit-catatan-pks"
+                                        name="catatanPks"
+                                        label="Catatan Pelacakan PKS"
+                                        value={catatanPks}
+                                        disabled={isPending}
+                                        onChange={(e) =>
+                                            setCatatanPks(e.target.value)
+                                        }
+                                        className="h-9 bg-white"
                                     />
                                 </div>
                             )}

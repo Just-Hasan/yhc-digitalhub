@@ -54,6 +54,12 @@ export const auth = betterAuth({
         defaultValue: false,
         input: false,
       },
+      isAdminUnit: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
     },
   },
   socialProviders: {

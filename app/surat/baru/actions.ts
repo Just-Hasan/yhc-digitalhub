@@ -1,9 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { VisibilitasSurat } from "@/generated/prisma/client";
+import type {
+    StatusPengembalianPks,
+    VisibilitasSurat,
+} from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
-import { ambilNomor } from "@/lib/nomor-surat";
+import {
+    ambilNomor,
+    isPerihalPks,
+    SUB_KATEGORI_SK_LIST,
+} from "@/lib/nomor-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
@@ -21,6 +28,9 @@ export interface GenerateSuratInput {
     isBackdate: boolean;
     visibilitas: string;
     targetUnitIds?: number[];
+    subKategoriSk?: string | null;
+    statusPengembalianPks?: StatusPengembalianPks;
+    catatanPks?: string | null;
     fontId?: string;
     lampiran?: string;
     perihalTeks?: string;
@@ -54,7 +64,10 @@ const VISIBILITAS_VALID: VisibilitasSurat[] = [
     "UNIT_KERJA",
     "KEPALA_UNIT",
     "EKSEKUTIF",
+    "ADMIN_ONLY",
 ];
+
+const SUB_KATEGORI_SK_VALID = new Set(SUB_KATEGORI_SK_LIST.map((s) => s.kode));
 
 const TATA_LETAK_VALID: TataLetakSurat[] = [
     "SURAT_RESMI",
@@ -122,6 +135,23 @@ export async function generateSuratAction(
     const tanggalDate = new Date(`${input.tanggalSurat}T12:00:00+08:00`);
     const perihalTeksBersih = input.perihalTeks?.trim() || null;
 
+    const perihalAdalahSk = perihal.kode.trim().toUpperCase() === "SK";
+    const subKategoriSkBersih =
+        perihalAdalahSk &&
+        input.subKategoriSk &&
+        SUB_KATEGORI_SK_VALID.has(input.subKategoriSk)
+            ? input.subKategoriSk
+            : perihalAdalahSk
+              ? "LAINNYA"
+              : null;
+
+    const perihalAdalahPks = isPerihalPks(perihal.kode);
+    const statusPksFinal: StatusPengembalianPks = perihalAdalahPks
+        ? input.statusPengembalianPks === "SUDAH_KEMBALI"
+            ? "SUDAH_KEMBALI"
+            : "BELUM_KEMBALI"
+        : "TIDAK_PERLU";
+
     try {
         const hasilSimpan = await prisma.$transaction(async (tx) => {
             const hasilNomor = await ambilNomor(tx, {
@@ -159,6 +189,14 @@ export async function generateSuratAction(
                     isBackdate: Boolean(input.isBackdate),
                     nomorLengkap: hasilNomor.nomorLengkap,
                     periodeScope: hasilNomor.scope,
+                    kategoriPenomoran: hasilNomor.kategori,
+                    subKategoriSk: subKategoriSkBersih,
+                    statusPengembalianPks: statusPksFinal,
+                    tanggalKembaliPks:
+                        statusPksFinal === "SUDAH_KEMBALI" ? new Date() : null,
+                    catatanPks: perihalAdalahPks
+                        ? input.catatanPks?.trim() || null
+                        : null,
                     tanggalSurat: tanggalDate,
                     penerbitId: penerbit.id,
                     perihalId: perihal.id,

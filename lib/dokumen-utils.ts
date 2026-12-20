@@ -102,4 +102,9 @@ export const VISIBILITAS_DOKUMEN_META: Record<
     deskripsi: "Hanya dapat diakses oleh Eksekutif dan Admin.",
     className: "border-purple-200 bg-purple-50 text-purple-800",
   },
+  ADMIN_ONLY: {
+    label: "Admin Only (Rahasia Admin)",
+    deskripsi: "Hanya dapat dilihat dan diunduh oleh Admin Utama.",
+    className: "border-slate-900 bg-slate-900 text-white",
+  },
 };

@@ -26,6 +26,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
+import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import { SuratMetaFields, type MasterOpsi } from "@/features/persuratan";
 import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
@@ -90,6 +91,10 @@ export function SuratGeneratorForm({
     const [isBackdate, setIsBackdate] = useState(false);
     const [visibilitas, setVisibilitas] = useState("SEMUA_KARYAWAN");
     const [targetUnitIds, setTargetUnitIds] = useState<number[]>([]);
+    const [subKategoriSk, setSubKategoriSk] = useState("KEPEGAWAIAN");
+    const [statusPengembalianPks, setStatusPengembalianPks] =
+        useState<StatusPengembalianPks>("BELUM_KEMBALI");
+    const [catatanPks, setCatatanPks] = useState("");
     const [fontId, setFontId] = useState(
         defaultLayout.defaultFontId || DEFAULT_FONT_ID,
     );
@@ -228,6 +233,9 @@ export function SuratGeneratorForm({
                 isBackdate,
                 visibilitas,
                 targetUnitIds: visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
+                subKategoriSk,
+                statusPengembalianPks,
+                catatanPks,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -258,6 +266,9 @@ export function SuratGeneratorForm({
         setIsBackdate(false);
         setVisibilitas("SEMUA_KARYAWAN");
         setTargetUnitIds([]);
+        setSubKategoriSk("KEPEGAWAIAN");
+        setStatusPengembalianPks("BELUM_KEMBALI");
+        setCatatanPks("");
         setTataLetak(defaultLayout.id);
         setFontId(defaultLayout.defaultFontId || DEFAULT_FONT_ID);
         setEditorSeedHtml(defaultLayout.bodyAwalHtml);
@@ -419,6 +430,9 @@ export function SuratGeneratorForm({
                                 isBackdate={isBackdate}
                                 visibilitas={visibilitas}
                                 targetUnitIds={targetUnitIds}
+                                subKategoriSk={subKategoriSk}
+                                statusPengembalianPks={statusPengembalianPks}
+                                catatanPks={catatanPks}
                                 fontId={fontId}
                                 lampiran={lampiran}
                                 perihalTeks={perihalTeks}
@@ -437,6 +451,9 @@ export function SuratGeneratorForm({
                                 onBackdateChange={setIsBackdate}
                                 onVisibilitasChange={setVisibilitas}
                                 onTargetUnitIdsChange={setTargetUnitIds}
+                                onSubKategoriSkChange={setSubKategoriSk}
+                                onStatusPengembalianPksChange={setStatusPengembalianPks}
+                                onCatatanPksChange={setCatatanPks}
                                 onFontChange={setFontId}
                                 onLampiranChange={setLampiran}
                                 onPerihalTeksChange={setPerihalTeks}
