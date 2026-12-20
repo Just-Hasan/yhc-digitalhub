@@ -51,9 +51,11 @@ export function SuratGridCard({
     }, []);
 
     const targetHref = isAdmin ? `/surat/${item.id}/edit` : `/surat/${item.id}`;
-    const tanpaKop = item.tataLetak === "BLANK_CANVAS";
+    const tanpaKop = !item.pakaiKopDigital;
     const sudahMemuatNomorDiHtml =
-        tanpaKop || item.isiHtmlBersih.includes(item.nomorLengkap);
+        tanpaKop ||
+        item.tataLetak === "BLANK_CANVAS" ||
+        item.isiHtmlBersih.includes(item.nomorLengkap);
 
     const infoTargetUnit =
         item.visibilitas === "UNIT_KERJA"

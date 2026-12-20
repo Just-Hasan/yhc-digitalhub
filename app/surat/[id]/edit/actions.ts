@@ -8,10 +8,12 @@ import type {
 } from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
 import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
+import { sinkronkanMediaSurat } from "@/lib/media-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
     DEFAULT_FONT_ID,
+    KOTA_SURAT_DEFAULT,
     getFontCssById,
     rakitHtmlSuratLengkap,
     type SifatMemoKey,
@@ -25,6 +27,8 @@ export interface UpdateSuratInput {
     subKategoriSk?: string | null;
     statusPengembalianPks?: StatusPengembalianPks;
     catatanPks?: string | null;
+    pakaiKopDigital?: boolean;
+    kotaSurat?: string;
     fontId?: string;
     lampiran?: string;
     perihalTeks?: string;
@@ -108,6 +112,8 @@ export async function updateSuratAction(
             nomorLengkap: true,
             tanggalSurat: true,
             tataLetak: true,
+            pakaiKopDigital: true,
+            kotaSurat: true,
             unitKerjaId: true,
         },
     });
@@ -118,6 +124,14 @@ export async function updateSuratAction(
 
     const tanggalIso = suratLama.tanggalSurat.toISOString().slice(0, 10);
     const fontId = input.fontId ?? DEFAULT_FONT_ID;
+    const kotaSuratBersih =
+        input.kotaSurat?.trim().slice(0, 100) ||
+        suratLama.kotaSurat ||
+        KOTA_SURAT_DEFAULT;
+    const pakaiKopDigital =
+        input.pakaiKopDigital !== undefined
+            ? Boolean(input.pakaiKopDigital)
+            : suratLama.pakaiKopDigital;
 
     let isiLengkap: string;
     if (input.modeRawHtml) {
@@ -129,6 +143,7 @@ export async function updateSuratAction(
                 tataLetak: suratLama.tataLetak,
                 nomorTampil: suratLama.nomorLengkap,
                 tanggalIso,
+                kotaSurat: kotaSuratBersih,
                 fontId,
                 lampiran: input.lampiran,
                 perihalTeks: input.perihalTeks,
@@ -158,6 +173,8 @@ export async function updateSuratAction(
                 data: {
                     status: input.status,
                     visibilitas: input.visibilitas,
+                    pakaiKopDigital,
+                    kotaSurat: kotaSuratBersih,
                     perihalTeks: perihalTeksBersih,
                     isiHtml: isiTersimpan,
                     ...(input.subKategoriSk !== undefined
@@ -198,6 +215,9 @@ export async function updateSuratAction(
                 },
             });
         });
+
+        // Sinkronkan media gambar: hapus gambar lama yang di-replace/dihapus dari Drive & DB
+        await sinkronkanMediaSurat(suratLama.id, isiTersimpan).catch(() => {});
 
         revalidatePath("/");
         revalidatePath("/surat");

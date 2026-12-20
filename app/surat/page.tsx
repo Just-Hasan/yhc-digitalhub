@@ -94,6 +94,7 @@ async function DaftarSuratContent({
     status: row.status,
     visibilitas: row.visibilitas,
     tataLetak: row.tataLetak,
+    pakaiKopDigital: row.pakaiKopDigital,
     penerbitKode: row.penerbit.kode,
     penerbitNama: row.penerbit.nama,
     perihalKode: row.perihal.kode,

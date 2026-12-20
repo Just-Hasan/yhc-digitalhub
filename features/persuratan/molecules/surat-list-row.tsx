@@ -32,6 +32,7 @@ export interface SuratListItemData {
     status: StatusSurat;
     visibilitas: VisibilitasSurat;
     tataLetak: TataLetakSurat;
+    pakaiKopDigital: boolean;
     penerbitKode: string;
     penerbitNama: string;
     perihalKode: string;

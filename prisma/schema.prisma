@@ -106,6 +106,7 @@ model User {
   profilUnitDiperbarui   ProfilUnitKerja[]
   knowledgeBaseDiunggah  KnowledgeBaseDokumen[]
   kbFoldersDibuat        KnowledgeBaseFolder[]
+  mediaSuratDiunggah     MediaSurat[]
   driveIntegrations      GoogleDriveIntegration[]
 
   @@index([unitKerjaId])
@@ -242,7 +243,9 @@ model Surat {
   tanggalKembaliPks     DateTime?             @db.Date
   catatanPks            String?               @db.Text
   tataLetak             TataLetakSurat        @default(SURAT_RESMI)
-  sumberArsip   SumberArsipSurat @default(DIGITAL)
+  pakaiKopDigital       Boolean               @default(true)
+  kotaSurat             String                @default("Barito Kuala") @db.VarChar(100)
+  sumberArsip           SumberArsipSurat      @default(DIGITAL)
   perihalTeks   String?          @db.VarChar(255)
   isiHtml       String           @db.LongText
   status        StatusSurat      @default(DRAFT)
@@ -261,6 +264,7 @@ model Surat {
   unitKerja   UnitKerja?        @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
   pembuat     User?             @relation(fields: [pembuatId], references: [id], onDelete: SetNull)
   targetUnits SuratTargetUnit[]
+  mediaSurat  MediaSurat[]
 
   @@unique([periodeScope, nomorUrut, suffix])
   @@index([unitKerjaId])
@@ -282,6 +286,41 @@ model SuratTargetUnit {
   @@id([suratId, unitKerjaId])
   @@index([unitKerjaId])
   @@map("surat_target_unit")
+}
+
+// ---------- Media Gambar di Dalam Editor Surat ----------
+
+enum StatusMediaSurat {
+  TEMP
+  ATTACHED
+}
+
+enum StorageProvider {
+  GDRIVE
+  S3
+  LOCAL
+}
+
+model MediaSurat {
+  id              Int              @id @default(autoincrement())
+  publicId        String           @unique @default(cuid()) @db.VarChar(40)
+  storageProvider StorageProvider  @default(GDRIVE)
+  storageKey      String           @unique @db.VarChar(255)
+  namaFileAsli    String           @db.VarChar(255)
+  mimeType        String           @db.VarChar(150)
+  ukuranByte      Int
+  status          StatusMediaSurat @default(TEMP)
+  suratId         Int?
+  diunggahOlehId  String?
+  createdAt       DateTime         @default(now())
+
+  surat        Surat? @relation(fields: [suratId], references: [id], onDelete: SetNull)
+  diunggahOleh User?  @relation(fields: [diunggahOlehId], references: [id], onDelete: SetNull)
+
+  @@index([suratId])
+  @@index([status, createdAt])
+  @@index([diunggahOlehId])
+  @@map("media_surat")
 }
 
 // ---------- Surat Masuk (Khusus Admin) ----------

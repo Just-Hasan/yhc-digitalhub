@@ -47,6 +47,8 @@ export interface SuratMetaFieldsProps {
     subKategoriSk: string;
     statusPengembalianPks: StatusPengembalianPks;
     catatanPks: string;
+    pakaiKopDigital: boolean;
+    kotaSurat: string;
     fontId: string;
     // Header Surat Resmi / Internal Memo
     lampiran: string;
@@ -69,6 +71,8 @@ export interface SuratMetaFieldsProps {
     onSubKategoriSkChange: (val: string) => void;
     onStatusPengembalianPksChange: (val: StatusPengembalianPks) => void;
     onCatatanPksChange: (val: string) => void;
+    onPakaiKopDigitalChange: (val: boolean) => void;
+    onKotaSuratChange: (val: string) => void;
     onFontChange: (fontId: string) => void;
     onLampiranChange: (val: string) => void;
     onPerihalTeksChange: (val: string) => void;
@@ -103,6 +107,8 @@ export function SuratMetaFields({
     subKategoriSk,
     statusPengembalianPks,
     catatanPks,
+    pakaiKopDigital,
+    kotaSurat,
     fontId,
     lampiran,
     perihalTeks,
@@ -124,6 +130,8 @@ export function SuratMetaFields({
     onSubKategoriSkChange,
     onStatusPengembalianPksChange,
     onCatatanPksChange,
+    onPakaiKopDigitalChange,
+    onKotaSuratChange,
     onLampiranChange,
     onPerihalTeksChange,
     onJudulMemoChange,
@@ -552,22 +560,53 @@ export function SuratMetaFields({
                     </>
                 )}
 
-                <div className="flex items-start gap-2.5 pt-1">
-                    <Checkbox
-                        id="is-backdate"
-                        checked={isBackdate}
+                <div className="grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-3 md:grid-cols-2">
+                    <FormField
+                        id="kota-surat"
+                        name="kotaSurat"
+                        label="Kota Penetapan / Asal Surat"
+                        placeholder="Barito Kuala / Banjarmasin / Jakarta"
+                        value={kotaSurat}
                         disabled={disabled}
-                        onCheckedChange={(checked) =>
-                            onBackdateChange(checked === true)
-                        }
-                        className="mt-0.5"
+                        onChange={(e) => onKotaSuratChange(e.target.value)}
+                        className="h-9 bg-white"
                     />
-                    <Label
-                        htmlFor="is-backdate"
-                        className="cursor-pointer text-xs font-medium text-slate-700"
-                    >
-                        Surat Backdate (Bulan atau Tahun Sebelumnya — format akhiran titik, misal 412.A dengan bulan Romawi sesuai tanggal surat)
-                    </Label>
+                    <div className="flex flex-col justify-end gap-2">
+                        <div className="flex items-start gap-2.5">
+                            <Checkbox
+                                id="pakai-kop-digital"
+                                checked={pakaiKopDigital}
+                                disabled={disabled}
+                                onCheckedChange={(checked) =>
+                                    onPakaiKopDigitalChange(checked === true)
+                                }
+                                className="mt-0.5"
+                            />
+                            <Label
+                                htmlFor="pakai-kop-digital"
+                                className="cursor-pointer text-xs font-medium text-slate-700"
+                            >
+                                Pakai Kop Surat Digital YHC (nonaktifkan untuk mencetak di kertas kop fisik polos)
+                            </Label>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                            <Checkbox
+                                id="is-backdate"
+                                checked={isBackdate}
+                                disabled={disabled}
+                                onCheckedChange={(checked) =>
+                                    onBackdateChange(checked === true)
+                                }
+                                className="mt-0.5"
+                            />
+                            <Label
+                                htmlFor="is-backdate"
+                                className="cursor-pointer text-xs font-medium text-slate-700"
+                            >
+                                Surat Backdate (Bulan atau Tahun Sebelumnya — format akhiran titik, misal 412.A dengan bulan Romawi sesuai tanggal surat)
+                            </Label>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

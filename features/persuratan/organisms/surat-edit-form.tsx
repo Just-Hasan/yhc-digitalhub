@@ -43,6 +43,7 @@ import {
 } from "@/components/shared/molecules";
 import { type MasterOpsi } from "@/features/persuratan";
 import {
+    KOTA_SURAT_DEFAULT,
     OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
     getFontCssById,
@@ -66,6 +67,8 @@ export interface SuratEditFormProps {
     initialSubKategoriSk?: string | null;
     initialStatusPengembalianPks?: StatusPengembalianPks;
     initialCatatanPks?: string | null;
+    initialPakaiKopDigital?: boolean;
+    initialKotaSurat?: string;
     unitList: MasterOpsi[];
     ekstrak: DataEditSuratTerekstrak;
 }
@@ -90,6 +93,8 @@ export function SuratEditForm({
     initialSubKategoriSk = null,
     initialStatusPengembalianPks = "TIDAK_PERLU",
     initialCatatanPks = null,
+    initialPakaiKopDigital = true,
+    initialKotaSurat = KOTA_SURAT_DEFAULT,
     unitList,
     ekstrak,
 }: SuratEditFormProps) {
@@ -112,6 +117,12 @@ export function SuratEditForm({
                 : initialStatusPengembalianPks,
         );
     const [catatanPks, setCatatanPks] = useState<string>(initialCatatanPks ?? "");
+    const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
+        initialPakaiKopDigital,
+    );
+    const [kotaSurat, setKotaSurat] = useState<string>(
+        initialKotaSurat || KOTA_SURAT_DEFAULT,
+    );
     const [fontId, setFontId] = useState(ekstrak.fontId);
 
     // Header
@@ -136,7 +147,7 @@ export function SuratEditForm({
     const [isPending, startTransition] = useTransition();
 
     const fontFamilyCss = useMemo(() => getFontCssById(fontId), [fontId]);
-    const tanpaKop = tataLetak === "BLANK_CANVAS";
+    const tanpaKop = !pakaiKopDigital;
 
     const htmlPratinjauLengkap = useMemo(() => {
         if (ekstrak.modeRawHtml) {
@@ -148,6 +159,7 @@ export function SuratEditForm({
                 tataLetak,
                 nomorTampil: nomorLengkap,
                 tanggalIso,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -167,6 +179,7 @@ export function SuratEditForm({
         tataLetak,
         nomorLengkap,
         tanggalIso,
+        kotaSurat,
         fontId,
         lampiran,
         perihalTeks,
@@ -198,6 +211,8 @@ export function SuratEditForm({
                 subKategoriSk: isSk ? subKategoriSk : undefined,
                 statusPengembalianPks: isPks ? statusPengembalianPks : undefined,
                 catatanPks: isPks ? catatanPks : undefined,
+                pakaiKopDigital,
+                kotaSurat,
                 fontId,
                 lampiran,
                 perihalTeks,
@@ -358,6 +373,32 @@ export function SuratEditForm({
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 md:grid-cols-2">
+                                <FormField
+                                    id="edit-kota-surat"
+                                    name="kotaSurat"
+                                    label="Kota Penetapan / Asal Surat"
+                                    value={kotaSurat}
+                                    disabled={isPending}
+                                    onChange={(e) => setKotaSurat(e.target.value)}
+                                    className="h-9 bg-white"
+                                />
+                                <div className="flex items-end pb-1">
+                                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                                        <Checkbox
+                                            checked={pakaiKopDigital}
+                                            disabled={isPending}
+                                            onCheckedChange={(v) =>
+                                                setPakaiKopDigital(v === true)
+                                            }
+                                        />
+                                        <span>
+                                            Pakai Kop Surat Digital YHC (matikan untuk kop fisik)
+                                        </span>
+                                    </label>
                                 </div>
                             </div>
 

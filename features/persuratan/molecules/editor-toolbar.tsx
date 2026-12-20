@@ -11,6 +11,7 @@ import {
     Code,
     FileCode,
     Hash,
+    ImagePlus,
     Italic,
     Link,
     List,
@@ -34,9 +35,11 @@ import { OPSI_FONT_SURAT, TOKEN_NOMOR_SURAT } from "@/lib/template-surat";
 export function EditorToolbar({
     showInsertNomor = false,
     onOpenTableMenu,
+    onInsertImage,
 }: {
     showInsertNomor?: boolean;
     onOpenTableMenu?: (anchorRect: DOMRect) => void;
+    onInsertImage?: () => void;
 }) {
     const { editor } = useTiptap();
 
@@ -298,6 +301,16 @@ export function EditorToolbar({
             </EditorToolbarButton>
 
             <Separator orientation="vertical" className="mx-1 h-5" />
+
+            {/* Sisipkan Gambar (kompresi otomatis & mendukung langsung di dalam sel tabel) */}
+            {onInsertImage && (
+                <EditorToolbarButton
+                    tooltip="Sisipkan Gambar (otomatis dikompresi, bisa juga paste/drag langsung ke sel tabel)"
+                    onClick={onInsertImage}
+                >
+                    <ImagePlus className="size-4" />
+                </EditorToolbarButton>
+            )}
 
             {/* Tabel (aksi detail tersedia lewat klik kanan tabel) */}
             <EditorToolbarButton

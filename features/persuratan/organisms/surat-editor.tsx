@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type CSSProperties,
+    type MouseEvent,
+} from "react";
 import { Tiptap, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
@@ -14,6 +22,8 @@ import {
 } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { EditorToolbar, TableContextMenu } from "@/features/persuratan";
+import { CustomResizableImage } from "../extensions/custom-image";
+import { triggerImageUploadAtPos } from "../extensions/image-upload-plugin";
 
 const CustomTable = Table.extend({
     addAttributes() {
@@ -103,6 +113,7 @@ export function SuratEditor({
     onChangeHtml,
 }: SuratEditorProps) {
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+    const imageInputRef = useRef<HTMLInputElement | null>(null);
 
     const editor = useEditor({
         immediatelyRender: false,
@@ -133,9 +144,12 @@ export function SuratEditor({
             TableRow,
             CustomTableHeader,
             CustomTableCell,
+            CustomResizableImage.configure({
+                allowBase64: false,
+            }),
             Placeholder.configure({
                 placeholder:
-                    "Tuliskan isi surat di sini (tujuan, salam pembuka, paragraf isi, tabel, dan tanda tangan)...",
+                    "Tuliskan isi surat di sini (ketik teks, buat tabel, atau tempel/seret gambar langsung ke dokumen maupun ke dalam sel tabel)...",
             }),
         ],
         onUpdate({ editor: current }) {
@@ -158,6 +172,18 @@ export function SuratEditor({
     const tutupMenu = useCallback(() => {
         setContextMenu(null);
     }, []);
+
+    const handleTriggerPilihGambar = useCallback(() => {
+        if (!editable) return;
+        imageInputRef.current?.click();
+    }, [editable]);
+
+    function handleImageFilePicked(event: ChangeEvent<HTMLInputElement>) {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file || !editor || !editable) return;
+        triggerImageUploadAtPos(editor.view, file);
+    }
 
     function handleContextMenu(event: MouseEvent<HTMLDivElement>) {
         if (!editable || !editor) return;
@@ -220,8 +246,16 @@ export function SuratEditor({
                         <EditorToolbar
                             showInsertNomor={showInsertNomor}
                             onOpenTableMenu={handleBukaMenuTabelDariToolbar}
+                            onInsertImage={handleTriggerPilihGambar}
                         />
                     )}
+                    <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={handleImageFilePicked}
+                    />
                     <div
                         className="surat-editor-content px-5 py-4 sm:px-6 sm:py-5"
                         style={editorStyle}
@@ -237,6 +271,7 @@ export function SuratEditor({
                             y={contextMenu.y}
                             initialIsHeaderCell={contextMenu.isHeaderCell}
                             initialIsMultiCell={contextMenu.isMultiCell}
+                            onInsertImageInCell={handleTriggerPilihGambar}
                             onClose={tutupMenu}
                         />
                     )}

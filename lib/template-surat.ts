@@ -1,3 +1,16 @@
+import {
+  BODY_BAST,
+  BODY_PAKLARING_BILINGUAL,
+  BODY_PENUGASAN_BKO,
+  BODY_PKWT_OFFERING,
+  BODY_SK_KARYAWAN_TETAP,
+  BODY_SK_KEPANITIAAN,
+  BODY_SK_PENGANGKATAN,
+  BODY_SPK,
+  BODY_SPTJM,
+  BODY_SURAT_KUASA,
+} from "./template-surat-presets";
+
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 export const KOTA_SURAT_DEFAULT = "Barito Kuala";
@@ -51,6 +64,8 @@ export interface TemplateGaleriItem {
   defaultFontId: string;
   defaultPenerbitKode?: string;
   defaultPerihalKode?: string;
+  defaultSubKategoriSk?: string;
+  defaultPakaiKopDigital?: boolean;
   defaultLampiran?: string;
   defaultPerihalTeks?: string;
   bodyAwalHtml: string;
@@ -289,6 +304,139 @@ export const GALERI_TEMPLATE_SURAT: TemplateGaleriItem[] = [
     defaultPerihalTeks: "Pembaruan Informasi Ketentuan Kerja",
     bodyAwalHtml: BODY_INTERNAL_MEMO_DEFAULT,
   },
+  {
+    id: "sk-pengangkatan",
+    nama: "SK Pengangkatan Jabatan",
+    subjudul: "Counter SK • KU-SK",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "SK",
+    defaultSubKategoriSk: "KEPEMIMPINAN",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "SK Pengangkatan Jabatan",
+    bodyAwalHtml: BODY_SK_PENGANGKATAN,
+  },
+  {
+    id: "sk-tetap",
+    nama: "SK Karyawan Tetap",
+    subjudul: "Counter SK • PKWTT",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "SK",
+    defaultSubKategoriSk: "KEPEGAWAIAN",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "SK Pengangkatan Karyawan Tetap",
+    bodyAwalHtml: BODY_SK_KARYAWAN_TETAP,
+  },
+  {
+    id: "sk-kepanitiaan",
+    nama: "SK Kepanitiaan / Tim",
+    subjudul: "Counter SK • Tabel Tim",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-tugas",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "SK",
+    defaultSubKategoriSk: "KEPANITIAAN",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "SK Pembentukan Panitia / Tim Kerja",
+    bodyAwalHtml: BODY_SK_KEPANITIAAN,
+  },
+  {
+    id: "pkwt-offering",
+    nama: "PKWT + Offering",
+    subjudul: "Counter Kontrak • KU-PK",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "PK",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Perjanjian Kerja Waktu Tertentu (PKWT)",
+    bodyAwalHtml: BODY_PKWT_OFFERING,
+  },
+  {
+    id: "spk",
+    nama: "Surat Perintah Kerja",
+    subjudul: "Counter Kontrak • KU-SPK",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "SPK",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Surat Perintah Kerja (SPK)",
+    bodyAwalHtml: BODY_SPK,
+  },
+  {
+    id: "bast",
+    nama: "Berita Acara (BAST)",
+    subjudul: "Serah Terima • KU-BAST",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-tugas",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "BAST",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Berita Acara Serah Terima",
+    bodyAwalHtml: BODY_BAST,
+  },
+  {
+    id: "sptjm",
+    nama: "SPTJM / Pernyataan",
+    subjudul: "Materai 10rb • ADM-PYT",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "ADM",
+    defaultPerihalKode: "PYT",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Surat Pernyataan Tanggung Jawab Mutlak",
+    bodyAwalHtml: BODY_SPTJM,
+  },
+  {
+    id: "paklaring",
+    nama: "SKK / Paklaring (ID/EN)",
+    subjudul: "Keterangan Kerja • ADM-KET",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "ADM",
+    defaultPerihalKode: "KET",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Surat Keterangan Kerja (Paklaring)",
+    bodyAwalHtml: BODY_PAKLARING_BILINGUAL,
+  },
+  {
+    id: "penugasan-bko",
+    nama: "Penugasan / BKO",
+    subjudul: "Lintas Unit • SKUM-STG",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-tugas",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "SKUM",
+    defaultPerihalKode: "STG",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Surat Penugasan BKO Lintas Unit",
+    bodyAwalHtml: BODY_PENUGASAN_BKO,
+  },
+  {
+    id: "surat-kuasa",
+    nama: "Surat Kuasa",
+    subjudul: "Kendaraan / Program • KU-SKS",
+    tataLetak: "BLANK_CANVAS",
+    gayaPreview: "surat-resmi",
+    defaultFontId: "cambria",
+    defaultPenerbitKode: "KU",
+    defaultPerihalKode: "SKS",
+    defaultPakaiKopDigital: true,
+    defaultPerihalTeks: "Surat Kuasa",
+    bodyAwalHtml: BODY_SURAT_KUASA,
+  },
 ];
 
 export function getTemplateGaleriById(
@@ -363,6 +511,7 @@ export interface DataHeaderSurat {
   tataLetak: TataLetakSurat;
   nomorTampil: string;
   tanggalIso: string;
+  kotaSurat?: string;
   fontId?: string;
   lampiran?: string;
   perihalTeks?: string;
@@ -380,6 +529,7 @@ export function rakitHtmlSuratLengkap(
   bodyHtml: string,
 ): string {
   const tanggalLabel = formatTanggalSuratIndonesia(header.tanggalIso);
+  const kotaAman = escapeHtml(header.kotaSurat?.trim() || KOTA_SURAT_DEFAULT);
   const nomorAman = escapeHtml(header.nomorTampil);
   const fontCss = getFontCssById(header.fontId ?? DEFAULT_FONT_ID).replaceAll(
     '"',
@@ -391,7 +541,7 @@ export function rakitHtmlSuratLengkap(
       .replaceAll(TOKEN_NOMOR_SURAT, nomorAman)
       .replaceAll(
         TOKEN_TANGGAL_SURAT,
-        `${KOTA_SURAT_DEFAULT}, ${escapeHtml(tanggalLabel)}`,
+        `${kotaAman}, ${escapeHtml(tanggalLabel)}`,
       );
     return `<div style="font-family: ${fontCss};">${isiTerisi}</div>`;
   }
@@ -400,7 +550,7 @@ export function rakitHtmlSuratLengkap(
     .replaceAll(TOKEN_NOMOR_SURAT, nomorAman)
     .replaceAll(
       TOKEN_TANGGAL_SURAT,
-      `${KOTA_SURAT_DEFAULT}, ${escapeHtml(tanggalLabel)}`,
+      `${kotaAman}, ${escapeHtml(tanggalLabel)}`,
     );
 
   if (header.tataLetak === "INTERNAL_MEMO") {
@@ -493,7 +643,7 @@ export function rakitHtmlSuratLengkap(
   const perihal = escapeHtml(header.perihalTeks?.trim() || "-");
 
   const headerResmi = `
-<p style="text-align: right; margin-bottom: 1rem;">${KOTA_SURAT_DEFAULT}, ${escapeHtml(tanggalLabel)}</p>
+<p style="text-align: right; margin-bottom: 1rem;">${kotaAman}, ${escapeHtml(tanggalLabel)}</p>
 <table data-borderless="true" data-layout="meta">
   <tbody>
     <tr>
