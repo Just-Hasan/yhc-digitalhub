@@ -10,11 +10,13 @@ import {
   filterAksesDokumen,
   getCurrentUser,
   isAdmin,
+  isAdminUnit,
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/shared/atoms";
 import { DokumenManager } from "@/features/dokumen";
 import type {
+  DokumenAksesRequestItem,
   DokumenItem,
   DokumenKaryawanOption,
   DokumenUnitOption,
@@ -40,29 +42,61 @@ async function DokumenContent({
   }
 
   const admin = isAdmin(user);
-  const whereDokumen = filterAksesDokumen(user);
+  const canApproveRequests =
+    admin ||
+    isAdminUnit(user) ||
+    (user.jenjangJabatan === "KEPALA_UNIT" && user.unitKerjaId != null);
+
+  const resolvedParams = await searchParams;
+  const initialTab: "ALL" | "PERSONAL" | "ORG" | "MEDIA" =
+    resolvedParams.tab === "personal"
+      ? "PERSONAL"
+      : resolvedParams.tab === "org"
+        ? "ORG"
+        : resolvedParams.tab === "media"
+          ? "MEDIA"
+          : "ALL";
+
+  const whereAkses = filterAksesDokumen(user);
+  const whereTab =
+    initialTab === "PERSONAL"
+      ? { AND: [whereAkses, { visibilitas: "PERSONAL_KARYAWAN" as const }] }
+      : initialTab === "MEDIA"
+        ? { AND: [whereAkses, { kategori: "MEDIA" as const }] }
+        : initialTab === "ORG"
+          ? {
+              AND: [
+                whereAkses,
+                { visibilitas: { not: "PERSONAL_KARYAWAN" as const } },
+                { kategori: { not: "MEDIA" as const } },
+              ],
+            }
+          : whereAkses;
 
   const [
-    resolvedParams,
     unitUser,
+    totalDokumen,
     dokumenRows,
+    pendingRequestRows,
     driveRow,
     karyawanRows,
     unitRows,
   ] = await Promise.all([
-    searchParams,
     user.unitKerjaId
       ? prisma.unitKerja.findUnique({
           where: { id: user.unitKerjaId },
           select: { id: true, kode: true, nama: true },
         })
       : Promise.resolve(null),
+    prisma.dokumen.count({ where: whereTab }),
     prisma.dokumen.findMany({
-      where: whereDokumen,
+      where: whereTab,
       orderBy: { createdAt: "desc" },
+      take: 12,
       include: {
         pemilik: { select: { name: true, nrp: true } },
         diunggahOleh: { select: { name: true } },
+        unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
         targetUnits: {
           include: {
             unitKerja: { select: { id: true, kode: true, nama: true } },
@@ -70,6 +104,45 @@ async function DokumenContent({
         },
       },
     }),
+    canApproveRequests
+      ? prisma.dokumenAksesRequest.findMany({
+          where: {
+            status: "PENDING",
+            ...(admin
+              ? {}
+              : {
+                  dokumen: {
+                    OR: [
+                      { unitKerjaPemilikId: user.unitKerjaId! },
+                      {
+                        targetUnits: {
+                          some: { unitKerjaId: user.unitKerjaId! },
+                        },
+                      },
+                    ],
+                  },
+                }),
+          },
+          orderBy: { createdAt: "desc" },
+          take: 25,
+          include: {
+            dokumen: {
+              select: {
+                judul: true,
+                kategori: true,
+                unitKerjaPemilik: { select: { kode: true } },
+              },
+            },
+            pemohon: {
+              select: {
+                name: true,
+                unitKerja: { select: { kode: true } },
+              },
+            },
+            diprosesOleh: { select: { name: true } },
+          },
+        })
+      : Promise.resolve([]),
     prisma.googleDriveIntegration.findUnique({
       where: { id: 1 },
       select: { id: true },
@@ -102,6 +175,14 @@ async function DokumenContent({
     mimeType: d.mimeType,
     ukuranByte: d.ukuranByte,
     visibilitas: d.visibilitas,
+    isShareable: d.isShareable,
+    unitKerjaPemilikId: d.unitKerjaPemilikId,
+    unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
+    unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    tipeMedia: d.tipeMedia,
+    urlEksternal: d.urlEksternal,
+    thumbnailUrl: d.thumbnailUrl,
+    platformSosmed: d.platformSosmed,
     pemilikUserId: d.pemilikUserId,
     pemilikNama: d.pemilik?.name ?? null,
     pemilikNrp: d.pemilik?.nrp ?? null,
@@ -110,6 +191,24 @@ async function DokumenContent({
     targetUnits: d.targetUnits.map((t) => t.unitKerja),
     createdAtIso: d.createdAt.toISOString().slice(0, 10),
   }));
+
+  const pendingRequests: DokumenAksesRequestItem[] = pendingRequestRows.map(
+    (r) => ({
+      id: r.id,
+      dokumenId: r.dokumenId,
+      dokumenJudul: r.dokumen.judul,
+      dokumenKategori: r.dokumen.kategori,
+      dokumenUnitKode: r.dokumen.unitKerjaPemilik?.kode ?? null,
+      pemohonId: r.pemohonId,
+      pemohonNama: r.pemohon.name,
+      pemohonUnitKode: r.pemohon.unitKerja?.kode ?? null,
+      alasan: r.alasan,
+      status: r.status,
+      catatanKeputusan: r.catatanKeputusan,
+      diprosesOlehNama: r.diprosesOleh?.name ?? null,
+      createdAtIso: r.createdAt.toISOString().slice(0, 10),
+    }),
+  );
 
   const karyawanList: DokumenKaryawanOption[] = karyawanRows.map((k) => ({
     id: k.id,
@@ -120,12 +219,6 @@ async function DokumenContent({
 
   const unitList: DokumenUnitOption[] = unitRows;
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
-  const initialTab =
-    resolvedParams.tab === "personal"
-      ? "PERSONAL"
-      : resolvedParams.tab === "org"
-        ? "ORG"
-        : "ALL";
 
   return (
     <DashboardTemplate
@@ -140,11 +233,11 @@ async function DokumenContent({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Dokumen Karyawan &amp; Unit
+            Dokumen &amp; Media Arsip
           </h1>
           <p className="text-sm text-slate-500">
-            Arsip SPK, SK Kepegawaian, Kontrak, SOP, dan dokumen unit yang
-            dilindungi hak akses RBAC.
+            Arsip dokumen unit kerja, dokumen personal, dan galeri media lintas
+            unit Yayasan Hasnur Centre.
           </p>
         </div>
 
@@ -158,6 +251,8 @@ async function DokumenContent({
 
       <DokumenManager
         initialItems={items}
+        initialTotal={totalDokumen}
+        initialPendingRequests={pendingRequests}
         initialTab={initialTab}
         currentUserId={user.id}
         isAdminUser={admin}
