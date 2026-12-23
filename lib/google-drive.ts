@@ -1399,15 +1399,39 @@ async function copyDriveFileServerSide(params: {
   return uploaded.id;
 }
 
+export interface DriveMigrationProgressEvent {
+  phase: "scanning" | "syncing" | "updating_db" | "done";
+  percent: number;
+  message: string;
+  totalFolders: number;
+  totalFiles: number;
+  totalBytes: number;
+  processedFiles: number;
+  processedBytes: number;
+  currentFileName?: string;
+  currentFileBytes?: number;
+}
+
 export interface DriveMigrationReport {
   newRootFolderId: string;
   copiedFolders: number;
   copiedFiles: number;
   reusedFiles: number;
+  totalBytesProcessed: number;
   updatedDbRecords: number;
   usedDualToken: boolean;
   warning?: string;
   failedItems: Array<{ id: string; name: string; reason: string }>;
+}
+
+function formatBytesRingkas(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 /**
@@ -1424,6 +1448,7 @@ export async function migrateDriveTreeToCurrentAccount(params: {
   sourceAccessToken?: string;
   sourceRootFolderId: string;
   currentRootFolderId?: string | null;
+  onProgress?: (event: DriveMigrationProgressEvent) => void;
 }): Promise<DriveMigrationReport> {
   const sourceId = params.sourceRootFolderId.trim();
   if (!sourceId) {
@@ -1449,17 +1474,79 @@ export async function migrateDriveTreeToCurrentAccount(params: {
     );
   }
 
+  // Tahap 1: Pindai pohon folder sumber agar tahu total folder, file, & total ukuran (MB)
+  params.onProgress?.({
+    phase: "scanning",
+    percent: 4,
+    message: "Memindai struktur folder & menghitung total ukuran arsip...",
+    totalFolders: 0,
+    totalFiles: 0,
+    totalBytes: 0,
+    processedFiles: 0,
+    processedBytes: 0,
+  });
+
+  const childrenCache = new Map<string, DriveChildItem[]>();
+  let totalFolders = 0;
+  let totalFiles = 0;
+  let totalBytes = 0;
+
+  async function scanTree(folderId: string, depth: number) {
+    if (depth > 12) return;
+    const children = await listDriveFolderChildren(readToken, folderId);
+    childrenCache.set(folderId, children);
+
+    for (const item of children) {
+      if (item.mimeType === SHORTCUT_MIME) continue;
+      if (item.mimeType === FOLDER_MIME) {
+        totalFolders++;
+        await scanTree(item.id, depth + 1);
+      } else {
+        totalFiles++;
+        const sz = Number(item.size ?? "0");
+        if (Number.isFinite(sz) && sz > 0) totalBytes += sz;
+      }
+    }
+  }
+
+  await scanTree(sourceId, 0);
+
+  params.onProgress?.({
+    phase: "syncing",
+    percent: 10,
+    message: `Ditemukan ${totalFolders} folder & ${totalFiles} file (${formatBytesRingkas(totalBytes)}). Memulai sinkronisasi...`,
+    totalFolders,
+    totalFiles,
+    totalBytes,
+    processedFiles: 0,
+    processedBytes: 0,
+  });
+
   const idMap = new Map<string, string>();
   idMap.set(sourceId, targetRootId);
 
   let copiedFolders = 0;
   let copiedFiles = 0;
   let reusedFiles = 0;
+  let processedFiles = 0;
+  let processedBytes = 0;
   const failedItems: Array<{ id: string; name: string; reason: string }> = [];
+
+  const hitungPersenSync = () => {
+    if (totalBytes > 0) {
+      return Math.min(93, 10 + Math.round((processedBytes / totalBytes) * 83));
+    }
+    if (totalFiles > 0) {
+      return Math.min(93, 10 + Math.round((processedFiles / totalFiles) * 83));
+    }
+    return 90;
+  };
 
   async function walkAndClone(srcFolderId: string, dstFolderId: string, depth: number) {
     if (depth > 12) return;
-    const children = await listDriveFolderChildren(readToken, srcFolderId);
+    const children =
+      childrenCache.get(srcFolderId) ??
+      (await listDriveFolderChildren(readToken, srcFolderId));
 
     for (const item of children) {
       if (item.mimeType === SHORTCUT_MIME) {
@@ -1484,6 +1571,10 @@ export async function migrateDriveTreeToCurrentAccount(params: {
           });
         }
       } else {
+        const fileSize = Number(item.size ?? "0") || 0;
+        const sizeLabel = fileSize > 0 ? ` (${formatBytesRingkas(fileSize)})` : "";
+        const progressRingkas = `${processedFiles + 1}/${Math.max(1, totalFiles)} file • ${formatBytesRingkas(processedBytes)} / ${formatBytesRingkas(totalBytes)}`;
+
         try {
           // Idempoten: jika file dengan nama & ukuran sama sudah ada di akun tujuan, pakai ulang tanpa duplikasi
           const existingId = await findExistingFileInFolder({
@@ -1495,8 +1586,35 @@ export async function migrateDriveTreeToCurrentAccount(params: {
           if (existingId) {
             idMap.set(item.id, existingId);
             reusedFiles++;
+            processedFiles++;
+            processedBytes += fileSize;
+            params.onProgress?.({
+              phase: "syncing",
+              percent: hitungPersenSync(),
+              message: `Dipakai ulang "${item.name}"${sizeLabel} • ${processedFiles}/${totalFiles} file • ${formatBytesRingkas(processedBytes)} / ${formatBytesRingkas(totalBytes)}`,
+              totalFolders,
+              totalFiles,
+              totalBytes,
+              processedFiles,
+              processedBytes,
+              currentFileName: item.name,
+              currentFileBytes: fileSize,
+            });
             continue;
           }
+
+          params.onProgress?.({
+            phase: "syncing",
+            percent: hitungPersenSync(),
+            message: `Mengunduh & menyalin "${item.name}"${sizeLabel} • ${progressRingkas}`,
+            totalFolders,
+            totalFiles,
+            totalBytes,
+            processedFiles,
+            processedBytes,
+            currentFileName: item.name,
+            currentFileBytes: fileSize,
+          });
 
           const newFileId = await copyDriveFileServerSide({
             sourceAccessToken: readToken,
@@ -1508,7 +1626,24 @@ export async function migrateDriveTreeToCurrentAccount(params: {
           });
           idMap.set(item.id, newFileId);
           copiedFiles++;
+          processedFiles++;
+          processedBytes += fileSize;
+
+          params.onProgress?.({
+            phase: "syncing",
+            percent: hitungPersenSync(),
+            message: `Tersalin "${item.name}"${sizeLabel} • ${processedFiles}/${totalFiles} file • ${formatBytesRingkas(processedBytes)} / ${formatBytesRingkas(totalBytes)}`,
+            totalFolders,
+            totalFiles,
+            totalBytes,
+            processedFiles,
+            processedBytes,
+            currentFileName: item.name,
+            currentFileBytes: fileSize,
+          });
         } catch (err) {
+          processedFiles++;
+          processedBytes += fileSize;
           failedItems.push({
             id: item.id,
             name: item.name,
@@ -1520,6 +1655,17 @@ export async function migrateDriveTreeToCurrentAccount(params: {
   }
 
   await walkAndClone(sourceId, targetRootId, 0);
+
+  params.onProgress?.({
+    phase: "updating_db",
+    percent: 96,
+    message: `Memperbarui referensi database (${idMap.size} ID Drive)...`,
+    totalFolders,
+    totalFiles,
+    totalBytes,
+    processedFiles,
+    processedBytes,
+  });
 
   // Perbarui seluruh referensi driveFileId / driveFolderId di Prisma secara terstruktur
   let updatedDbRecords = 0;
@@ -1560,6 +1706,7 @@ export async function migrateDriveTreeToCurrentAccount(params: {
     copiedFolders,
     copiedFiles,
     reusedFiles,
+    totalBytesProcessed: processedBytes,
     updatedDbRecords,
     usedDualToken,
     warning,

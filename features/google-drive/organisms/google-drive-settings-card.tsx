@@ -44,6 +44,7 @@ import {
   CardTitle,
 } from "@/components/shared/molecules";
 import { putuskanGoogleDriveAction } from "@/app/admin/karyawan/actions";
+import { useTransferManager } from "@/components/shared/organisms";
 
 export interface DriveIntegrationInfo {
   googleEmail: string;
@@ -62,10 +63,30 @@ interface MigrationReport {
   copiedFolders: number;
   copiedFiles: number;
   reusedFiles: number;
+  totalBytesProcessed?: number;
   updatedDbRecords: number;
   usedDualToken: boolean;
   warning?: string;
   failedItems: Array<{ id: string; name: string; reason: string }>;
+}
+
+interface LiveSyncProgress {
+  percent: number;
+  message: string;
+  totalFiles: number;
+  processedFiles: number;
+  totalBytes: number;
+  processedBytes: number;
+}
+
+function formatUkuranRingkas(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function GoogleDriveSettingsCard({
@@ -80,6 +101,7 @@ export function GoogleDriveSettingsCard({
   initialPrevEmail?: string;
 }) {
   const router = useRouter();
+  const { enqueueCustomTask } = useTransferManager();
   const [isPending, startTransition] = useTransition();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
@@ -97,6 +119,7 @@ export function GoogleDriveSettingsCard({
     pendingMigration?.rootFolderId || initialPrevRootId,
   );
   const [cloning, setCloning] = useState(false);
+  const [liveSync, setLiveSync] = useState<LiveSyncProgress | null>(null);
   const [dismissingPending, setDismissingPending] = useState(false);
   const [migrationReport, setMigrationReport] =
     useState<MigrationReport | null>(null);
@@ -189,52 +212,134 @@ export function GoogleDriveSettingsCard({
     }
   }
 
-  async function handleCloneToNewAccount(overrideRootId?: string) {
+  function handleCloneToNewAccount(overrideRootId?: string) {
     const targetRoot = (overrideRootId ?? sourceRootId).trim();
     if (!targetRoot) {
       toast.error("Masukkan Folder ID sumber lama terlebih dahulu.");
       return;
     }
+
     setCloning(true);
     setMigrationReport(null);
-    try {
-      const res = await fetch("/api/integrations/google-drive/migrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "clone_to_new_account",
-          sourceRootFolderId: targetRoot,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok: boolean;
-        error?: string;
-        report?: MigrationReport;
-      };
+    setLiveSync({
+      percent: 3,
+      message: "Memulai sinkronisasi arsip di latar belakang...",
+      totalFiles: 0,
+      processedFiles: 0,
+      totalBytes: 0,
+      processedBytes: 0,
+    });
 
-      if (!res.ok || !data.ok || !data.report) {
-        toast.error(data.error || "Migrasi salin terstruktur gagal.");
-        return;
-      }
+    const labelSumber = pendingMigration?.googleEmail || initialPrevEmail || "Akun Lama";
+    const labelTujuan = integration?.googleEmail || "Akun Baru";
 
-      setMigrationReport(data.report);
-      if (data.report.warning) {
-        toast.warning(data.report.warning);
-      } else if (data.report.failedItems.length === 0) {
-        toast.success(
-          `Sinkronisasi selesai: ${data.report.copiedFolders} folder, ${data.report.copiedFiles} file baru disalin, ${data.report.reusedFiles} file sudah ada dipakai ulang.`,
-        );
-      } else {
-        toast.warning(
-          `Sinkronisasi selesai dengan ${data.report.failedItems.length} item gagal. Periksa ringkasan di bawah.`,
-        );
-      }
-      router.refresh();
-    } catch {
-      toast.error("Gangguan jaringan saat menjalankan migrasi folder.");
-    } finally {
-      setCloning(false);
-    }
+    toast.info(
+      "Sinkronisasi Drive berjalan di latar belakang — pantau progres & ukuran di pojok kanan bawah.",
+    );
+
+    enqueueCustomTask({
+      kind: "download",
+      name: "Sinkronisasi Arsip Google Drive",
+      subtitle: `${labelSumber} → ${labelTujuan}`,
+      run: async (onProgress) => {
+        try {
+          onProgress(3, "Menghubungi server untuk memindai folder sumber...");
+          const res = await fetch("/api/integrations/google-drive/migrate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "clone_to_new_account",
+              sourceRootFolderId: targetRoot,
+              stream: true,
+            }),
+          });
+
+          if (!res.ok) {
+            const errJson = (await res.json().catch(() => ({}))) as {
+              error?: string;
+            };
+            throw new Error(errJson.error || `Sinkronisasi gagal (HTTP ${res.status}).`);
+          }
+
+          if (!res.body) {
+            throw new Error("Stream progres migrasi tidak tersedia.");
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let finalReport: MigrationReport | null = null;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+
+            for (const rawLine of lines) {
+              const trimmed = rawLine.trim();
+              if (!trimmed) continue;
+              let payload: Record<string, unknown>;
+              try {
+                payload = JSON.parse(trimmed) as Record<string, unknown>;
+              } catch {
+                continue;
+              }
+
+              if (payload.type === "progress") {
+                const pct = Number(payload.percent ?? 0);
+                const msg = String(payload.message ?? "Menyinkronkan...");
+                onProgress(pct, msg);
+                setLiveSync({
+                  percent: pct,
+                  message: msg,
+                  totalFiles: Number(payload.totalFiles ?? 0),
+                  processedFiles: Number(payload.processedFiles ?? 0),
+                  totalBytes: Number(payload.totalBytes ?? 0),
+                  processedBytes: Number(payload.processedBytes ?? 0),
+                });
+              } else if (payload.type === "error") {
+                throw new Error(
+                  String(payload.error || "Sinkronisasi Google Drive gagal."),
+                );
+              } else if (payload.type === "done" && payload.report) {
+                finalReport = payload.report as MigrationReport;
+              }
+            }
+          }
+
+          if (!finalReport) {
+            throw new Error("Koneksi terputus sebelum sinkronisasi selesai.");
+          }
+
+          setMigrationReport(finalReport);
+          setLiveSync(null);
+
+          const totalUkuran = formatUkuranRingkas(
+            finalReport.totalBytesProcessed ?? 0,
+          );
+          const doneLabel = `Selesai • ${finalReport.copiedFiles} disalin, ${finalReport.reusedFiles} dipakai ulang (${totalUkuran})`;
+
+          if (finalReport.warning) {
+            toast.warning(finalReport.warning);
+          } else if (finalReport.failedItems.length === 0) {
+            toast.success(
+              `Sinkronisasi selesai: ${finalReport.copiedFolders} folder, ${finalReport.copiedFiles} file baru disalin, ${finalReport.reusedFiles} dipakai ulang (${totalUkuran}).`,
+            );
+          } else {
+            toast.warning(
+              `Sinkronisasi selesai dengan ${finalReport.failedItems.length} item gagal (${totalUkuran}).`,
+            );
+          }
+
+          router.refresh();
+          return doneLabel;
+        } finally {
+          setCloning(false);
+        }
+      },
+    });
   }
 
   function salinTeks(nilai: string) {
@@ -652,11 +757,48 @@ export function GoogleDriveSettingsCard({
               </Button>
             </div>
 
+            {cloning && liveSync && (
+              <div className="space-y-1.5 rounded-lg border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-800/60 dark:bg-blue-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#11284b] dark:text-blue-200">
+                  <span className="truncate">{liveSync.message}</span>
+                  <span className="shrink-0 font-mono font-semibold">
+                    {liveSync.percent}%
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900/50">
+                  <div
+                    className="h-full rounded-full bg-[#11284b] transition-all duration-300 dark:bg-blue-400"
+                    style={{ width: `${Math.max(4, liveSync.percent)}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                  <span>
+                    Anda bebas berpindah halaman — progres tetap tampil di panel
+                    transfer pojok kanan bawah.
+                  </span>
+                  {liveSync.totalFiles > 0 && (
+                    <span className="font-mono">
+                      {liveSync.processedFiles}/{liveSync.totalFiles} file •{" "}
+                      {formatUkuranRingkas(liveSync.processedBytes)} /{" "}
+                      {formatUkuranRingkas(liveSync.totalBytes)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {migrationReport && (
               <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3.5 text-xs">
-                <p className="font-semibold text-slate-900">
-                  Ringkasan Hasil Sinkronisasi &amp; Migrasi
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-slate-900">
+                    Ringkasan Hasil Sinkronisasi &amp; Migrasi
+                  </p>
+                  {typeof migrationReport.totalBytesProcessed === "number" && (
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      Total: {formatUkuranRingkas(migrationReport.totalBytesProcessed)}
+                    </Badge>
+                  )}
+                </div>
                 {migrationReport.warning && (
                   <Alert className="border-amber-200 bg-amber-50 text-amber-950">
                     <AlertTriangle className="size-4 text-amber-700" />
