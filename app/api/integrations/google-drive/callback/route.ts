@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getCurrentUser, isAdmin } from "@/lib/akses";
 import {
+  DRIVE_ACTIVE_ROW_ID,
+  DRIVE_MIGRATION_SOURCE_ROW_ID,
   ensureRootFolder,
   exchangeCodeForTokens,
   fetchGoogleAccountEmail,
@@ -55,11 +57,14 @@ export async function GET(request: Request) {
   try {
     const tokens = await exchangeCodeForTokens(code);
     const existing = await prisma.googleDriveIntegration.findUnique({
-      where: { id: 1 },
+      where: { id: DRIVE_ACTIVE_ROW_ID },
       select: {
         googleEmail: true,
+        accessToken: true,
         refreshToken: true,
+        tokenExpiresAt: true,
         rootFolderId: true,
+        connectedById: true,
       },
     });
 
@@ -81,8 +86,33 @@ export async function GET(request: Request) {
       Date.now() + (tokens.expires_in ?? 3500) * 1000,
     );
 
+    // Jika berganti ke akun Google berbeda, simpan sementara kredensial akun lama (id=2)
+    // agar Tahap 3 dapat membaca & menyalin seluruh file/folder tetap dengan scope minimal drive.file.
+    if (akunBerubah && existing) {
+      await prisma.googleDriveIntegration.upsert({
+        where: { id: DRIVE_MIGRATION_SOURCE_ROW_ID },
+        update: {
+          googleEmail: existing.googleEmail,
+          accessToken: existing.accessToken,
+          refreshToken: existing.refreshToken,
+          tokenExpiresAt: existing.tokenExpiresAt,
+          rootFolderId: existing.rootFolderId,
+          connectedById: existing.connectedById,
+        },
+        create: {
+          id: DRIVE_MIGRATION_SOURCE_ROW_ID,
+          googleEmail: existing.googleEmail,
+          accessToken: existing.accessToken,
+          refreshToken: existing.refreshToken,
+          tokenExpiresAt: existing.tokenExpiresAt,
+          rootFolderId: existing.rootFolderId,
+          connectedById: existing.connectedById,
+        },
+      });
+    }
+
     await prisma.googleDriveIntegration.upsert({
-      where: { id: 1 },
+      where: { id: DRIVE_ACTIVE_ROW_ID },
       update: {
         googleEmail,
         accessToken: tokens.access_token,

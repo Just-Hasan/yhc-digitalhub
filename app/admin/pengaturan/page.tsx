@@ -50,7 +50,7 @@ async function PengaturanAdminContent({
   const resolvedParams = await searchParams;
   const { tahun: tahunAktif } = periodeWITA();
 
-  const [unitUser, counterRows, maxPerScope, logRows, driveRow] =
+  const [unitUser, counterRows, maxPerScope, logRows, driveRow, pendingDriveRow] =
     await Promise.all([
       user.unitKerjaId
         ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
@@ -69,6 +69,10 @@ async function PengaturanAdminContent({
       prisma.googleDriveIntegration.findUnique({
         where: { id: 1 },
         include: { connectedBy: { select: { name: true } } },
+      }),
+      prisma.googleDriveIntegration.findUnique({
+        where: { id: 2 },
+        select: { googleEmail: true, rootFolderId: true },
       }),
     ]);
 
@@ -131,6 +135,18 @@ async function PengaturanAdminContent({
       }
     : null;
 
+  const pendingMigration =
+    pendingDriveRow &&
+    driveRow &&
+    pendingDriveRow.googleEmail.toLowerCase() !==
+      driveRow.googleEmail.toLowerCase() &&
+    pendingDriveRow.rootFolderId
+      ? {
+          googleEmail: pendingDriveRow.googleEmail,
+          rootFolderId: pendingDriveRow.rootFolderId,
+        }
+      : null;
+
   const driveStatus = resolvedParams.drive;
   const driveNotice:
     | {
@@ -191,6 +207,7 @@ async function PengaturanAdminContent({
         counters={counters}
         logs={logs}
         driveIntegration={driveIntegration}
+        pendingMigration={pendingMigration}
         driveNotice={driveNotice}
       />
     </DashboardTemplate>

@@ -52,20 +52,30 @@ export interface DriveIntegrationInfo {
   updatedAtIso: string;
 }
 
+export interface PendingDriveMigrationInfo {
+  googleEmail: string;
+  rootFolderId: string;
+}
+
 interface MigrationReport {
   newRootFolderId: string;
   copiedFolders: number;
   copiedFiles: number;
+  reusedFiles: number;
   updatedDbRecords: number;
+  usedDualToken: boolean;
+  warning?: string;
   failedItems: Array<{ id: string; name: string; reason: string }>;
 }
 
 export function GoogleDriveSettingsCard({
   integration,
+  pendingMigration = null,
   initialPrevRootId = "",
   initialPrevEmail = "",
 }: {
   integration: DriveIntegrationInfo | null;
+  pendingMigration?: PendingDriveMigrationInfo | null;
   initialPrevRootId?: string;
   initialPrevEmail?: string;
 }) {
@@ -83,8 +93,11 @@ export function GoogleDriveSettingsCard({
     targetEmail: string;
   } | null>(null);
 
-  const [sourceRootId, setSourceRootId] = useState(initialPrevRootId);
+  const [sourceRootId, setSourceRootId] = useState(
+    pendingMigration?.rootFolderId || initialPrevRootId,
+  );
   const [cloning, setCloning] = useState(false);
+  const [dismissingPending, setDismissingPending] = useState(false);
   const [migrationReport, setMigrationReport] =
     useState<MigrationReport | null>(null);
 
@@ -159,8 +172,26 @@ export function GoogleDriveSettingsCard({
     }
   }
 
-  async function handleCloneToNewAccount() {
-    if (!sourceRootId.trim()) {
+  async function handleDismissPending() {
+    setDismissingPending(true);
+    try {
+      const res = await fetch("/api/integrations/google-drive/migrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "dismiss_pending_migration" }),
+      });
+      if (res.ok) {
+        toast.info("Sesi sinkronisasi akun lama telah dibersihkan.");
+        router.refresh();
+      }
+    } finally {
+      setDismissingPending(false);
+    }
+  }
+
+  async function handleCloneToNewAccount(overrideRootId?: string) {
+    const targetRoot = (overrideRootId ?? sourceRootId).trim();
+    if (!targetRoot) {
       toast.error("Masukkan Folder ID sumber lama terlebih dahulu.");
       return;
     }
@@ -172,7 +203,7 @@ export function GoogleDriveSettingsCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "clone_to_new_account",
-          sourceRootFolderId: sourceRootId.trim(),
+          sourceRootFolderId: targetRoot,
         }),
       });
       const data = (await res.json()) as {
@@ -187,13 +218,15 @@ export function GoogleDriveSettingsCard({
       }
 
       setMigrationReport(data.report);
-      if (data.report.failedItems.length === 0) {
+      if (data.report.warning) {
+        toast.warning(data.report.warning);
+      } else if (data.report.failedItems.length === 0) {
         toast.success(
-          `Migrasi selesai: ${data.report.copiedFolders} folder & ${data.report.copiedFiles} file berhasil disalin.`,
+          `Sinkronisasi selesai: ${data.report.copiedFolders} folder, ${data.report.copiedFiles} file baru disalin, ${data.report.reusedFiles} file sudah ada dipakai ulang.`,
         );
       } else {
         toast.warning(
-          `Migrasi selesai dengan ${data.report.failedItems.length} item gagal. Periksa ringkasan di bawah.`,
+          `Sinkronisasi selesai dengan ${data.report.failedItems.length} item gagal. Periksa ringkasan di bawah.`,
         );
       }
       router.refresh();
@@ -381,18 +414,83 @@ export function GoogleDriveSettingsCard({
         </CardHeader>
 
         <CardContent className="space-y-5 pt-5">
-          {initialPrevRootId && (
-            <Alert className="border-blue-200 bg-blue-50/70 text-blue-950">
-              <ArrowRightLeft className="size-4 text-blue-700" />
-              <AlertTitle>Akun Google Drive Baru Terdeteksi</AlertTitle>
-              <AlertDescription className="text-xs">
-                Anda baru beralih dari akun{" "}
-                <strong>{initialPrevEmail || "lama"}</strong>. Folder ID sumber
-                lama sudah otomatis diisi di Tahap 3 di bawah—klik{" "}
-                <strong>Salin &amp; Migrasikan Semua File</strong> untuk
-                memindahkan seluruh arsip dan memperbarui referensi database.
-              </AlertDescription>
-            </Alert>
+          {pendingMigration && integration ? (
+            <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-800/60 dark:bg-blue-950/30">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge className="bg-blue-700 text-white hover:bg-blue-700">
+                      Dual-Token Aktif
+                    </Badge>
+                    <p className="text-sm font-semibold text-blue-950 dark:text-blue-100">
+                      Sinkronisasi File &amp; Folder Siap Dijalankan
+                    </p>
+                  </div>
+                  <p className="text-xs text-blue-900/85 dark:text-blue-200/90">
+                    Beralih dari <strong>{pendingMigration.googleEmail}</strong>{" "}
+                    → <strong>{integration.googleEmail}</strong>. Sistem akan
+                    membaca arsip langsung dari akun sumber lalu menyalin ke akun
+                    aktif (tetap memakai scope minimal{" "}
+                    <code className="rounded bg-blue-100 px-1 dark:bg-blue-900/60">
+                      drive.file
+                    </code>
+                    ). File yang sudah ada di akun tujuan otomatis dipakai ulang
+                    tanpa duplikasi — aman untuk pindah Akun 1 → 2 → 3 maupun
+                    kembali ke akun sebelumnya.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={cloning || dismissingPending}
+                    onClick={() =>
+                      void handleCloneToNewAccount(pendingMigration.rootFolderId)
+                    }
+                    className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                  >
+                    {cloning ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Menyinkronkan File &amp; Folder...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="size-4" />
+                        Sinkronkan Semua File &amp; Folder
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={cloning || dismissingPending}
+                    onClick={() => void handleDismissPending()}
+                    className="text-xs text-slate-600"
+                  >
+                    Abaikan
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            initialPrevRootId && (
+              <Alert className="border-amber-200 bg-amber-50/70 text-amber-950">
+                <AlertTriangle className="size-4 text-amber-700" />
+                <AlertTitle>Token Akun Sumber Belum Tersimpan</AlertTitle>
+                <AlertDescription className="text-xs">
+                  Anda beralih dari <strong>{initialPrevEmail || "akun lama"}</strong>{" "}
+                  sebelum fitur Dual-Token aktif. Untuk menyalin seluruh file
+                  dengan scope minimal <code>drive.file</code>, klik{" "}
+                  <strong>Hubungkan Ulang / Ganti Akun</strong> ke akun lama
+                  sebentar lalu beralih kembali ke akun tujuan agar tombol{" "}
+                  <strong>Sinkronkan Semua File &amp; Folder</strong> muncul
+                  otomatis.
+                </AlertDescription>
+              </Alert>
+            )
           )}
 
           {/* Tahap 1 */}
@@ -537,18 +635,18 @@ export function GoogleDriveSettingsCard({
               <Button
                 type="button"
                 disabled={!integration || cloning || !sourceRootId.trim()}
-                onClick={handleCloneToNewAccount}
+                onClick={() => void handleCloneToNewAccount()}
                 className="shrink-0 bg-[#11284b] text-white hover:bg-[#1a3b70]"
               >
                 {cloning ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Menyalin &amp; Migrasi...
+                    Menyinkronkan &amp; Migrasi...
                   </>
                 ) : (
                   <>
                     <ArrowRightLeft className="size-4" />
-                    Salin &amp; Migrasikan Semua File
+                    Sinkronkan &amp; Salin Semua File
                   </>
                 )}
               </Button>
@@ -557,19 +655,33 @@ export function GoogleDriveSettingsCard({
             {migrationReport && (
               <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3.5 text-xs">
                 <p className="font-semibold text-slate-900">
-                  Ringkasan Hasil Migrasi
+                  Ringkasan Hasil Sinkronisasi &amp; Migrasi
                 </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {migrationReport.warning && (
+                  <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+                    <AlertTriangle className="size-4 text-amber-700" />
+                    <AlertDescription className="text-xs">
+                      {migrationReport.warning}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <div className="rounded-md bg-slate-50 p-2">
-                    <p className="text-slate-500">Folder Disalin</p>
+                    <p className="text-slate-500">Folder Disinkron</p>
                     <p className="text-base font-bold text-slate-900">
                       {migrationReport.copiedFolders}
                     </p>
                   </div>
                   <div className="rounded-md bg-slate-50 p-2">
-                    <p className="text-slate-500">File Disalin</p>
+                    <p className="text-slate-500">File Baru Disalin</p>
                     <p className="text-base font-bold text-slate-900">
                       {migrationReport.copiedFiles}
+                    </p>
+                  </div>
+                  <div className="rounded-md bg-blue-50 p-2">
+                    <p className="text-blue-700">Dipakai Ulang</p>
+                    <p className="text-base font-bold text-blue-900">
+                      {migrationReport.reusedFiles}
                     </p>
                   </div>
                   <div className="rounded-md bg-emerald-50 p-2">
