@@ -13,7 +13,10 @@ import {
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/shared/atoms";
 import { SuratGeneratorForm } from "@/features/persuratan";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  SuratEditorSkeleton,
+} from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -102,13 +105,7 @@ export default function BuatSuratPage({
   searchParams: Promise<{ template?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat editor surat...
-        </div>
-      }
-    >
+    <Suspense fallback={<SuratEditorSkeleton />}>
       <BuatSuratContent searchParams={searchParams} />
     </Suspense>
   );

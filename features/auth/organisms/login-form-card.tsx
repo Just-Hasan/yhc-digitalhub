@@ -12,7 +12,12 @@ import {
   Mail,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { Button, LogoBrand, Separator } from "@/components/shared/atoms";
+import {
+  Button,
+  DigitalHubLogo,
+  LogoBrand,
+  Separator,
+} from "@/components/shared/atoms";
 import {
   Alert,
   AlertDescription,
@@ -106,31 +111,36 @@ export function LoginFormCard() {
   }
 
   return (
-    <div className="w-full max-w-md space-y-6">
-      {/* Logo Hasnur Centre di atas form login */}
-      <div className="flex justify-center">
-        <LogoBrand size="md" />
+    <div className="w-full max-w-[420px] space-y-4 sm:space-y-6">
+      {/* Logo Hasnur Centre berdampingan dengan Logo DigitalHub (hanya di halaman Login) */}
+      <div className="flex items-center justify-center gap-3.5 sm:gap-4">
+        <LogoBrand size="sm" />
+        <span
+          aria-hidden="true"
+          className="h-8 w-px shrink-0 bg-slate-300/90 dark:bg-slate-700/80"
+        />
+        <DigitalHubLogo size="md" />
       </div>
 
-      <Card className="border-slate-200/90 shadow-xl shadow-blue-950/[0.06] overflow-hidden pt-0">
+      <Card className="border-slate-200/90 shadow-xl shadow-blue-950/[0.06] dark:border-slate-800 dark:shadow-black/30 overflow-hidden pt-0">
         {/* Pita Aksen Biru & Emas di Puncak Card */}
         <div className="h-1.5 w-full bg-gradient-to-r from-[#0e2447] via-[#1d4ed8] to-amber-400" />
 
-        <CardHeader className="pt-7 pb-2">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#17396e] uppercase tracking-wider">
+        <CardHeader className="px-5 pt-5 pb-1 sm:px-6 sm:pt-7 sm:pb-2">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#17396e] dark:text-blue-300">
             <Lock className="size-3.5" />
             Autentikasi Karyawan
           </div>
-          <CardTitle className="mt-1.5 text-2xl text-slate-900">
+          <CardTitle className="mt-1 text-xl sm:text-2xl text-slate-900 dark:text-slate-100">
             Masuk ke YHC Digitalhub
           </CardTitle>
-          <CardDescription className="text-slate-600 leading-relaxed">
+          <CardDescription className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Masukkan kredensial email karyawan yang telah terdaftar oleh
             Sekretariat Yayasan Hasnur Centre.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-2">
+        <CardContent className="space-y-4 px-5 pb-6 pt-2 sm:space-y-5 sm:px-6">
           {resetSuccess && !pesanErrorAktif && (
             <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
               <CheckCircle2 className="size-4 text-emerald-600" />

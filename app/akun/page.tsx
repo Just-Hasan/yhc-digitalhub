@@ -31,7 +31,10 @@ import {
   CardTitle,
 } from "@/components/shared/molecules";
 import { GantiPasswordCard } from "@/features/auth";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  AkunSkeleton,
+  DashboardTemplate,
+} from "@/components/shared/templates";
 import { KATEGORI_DOKUMEN_META } from "@/lib/dokumen-utils";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 
@@ -296,13 +299,7 @@ async function AkunContent() {
 
 export default function AkunPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat pengaturan akun...
-        </div>
-      }
-    >
+    <Suspense fallback={<AkunSkeleton />}>
       <AkunContent />
     </Suspense>
   );

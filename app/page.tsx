@@ -28,12 +28,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  BerandaSkeleton,
+  DashboardTemplate,
+} from "@/components/shared/templates";
 import { NilaiYhcShowcase } from "@/features/dashboard";
 import {
   PksWarningBanner,
-  type PksBelumKembaliItem,
 } from "@/features/persuratan";
+import { ambilDaftarPksBelumKembali } from "@/lib/pks-helper";
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf",
   KEPALA_UNIT: "Ketua Unit",
@@ -59,7 +62,7 @@ async function HomeContent() {
     totalUnit,
     totalKerjaSama,
     totalDokumen,
-    pksBelumKembaliRows,
+    pksBelumKembali,
   ] = await Promise.all([
     user.unitKerjaId
       ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
@@ -78,36 +81,8 @@ async function HomeContent() {
     admin ? prisma.unitKerja.count() : Promise.resolve(0),
     lihatKerjaSama ? prisma.kerjaSama.count() : Promise.resolve(0),
     prisma.dokumen.count({ where: filterAksesDokumen(user) }),
-    admin
-      ? prisma.surat.findMany({
-          where: {
-            statusPengembalianPks: "BELUM_KEMBALI",
-            status: { not: "BATAL" },
-          },
-          orderBy: { createdAt: "desc" },
-          select: {
-            id: true,
-            nomorLengkap: true,
-            perihalTeks: true,
-            tanggalSurat: true,
-            catatanPks: true,
-            perihal: { select: { nama: true } },
-          },
-        })
-      : Promise.resolve([]),
+    admin ? ambilDaftarPksBelumKembali() : Promise.resolve([]),
   ]);
-
-  const pksBelumKembali: PksBelumKembaliItem[] = pksBelumKembaliRows.map(
-    (row) => ({
-      id: row.id,
-      nomorLengkap: row.nomorLengkap,
-      perihalTeks: row.perihalTeks || row.perihal.nama,
-      tanggalLabel: formatTanggalSuratIndonesia(
-        row.tanggalSurat.toISOString().slice(0, 10),
-      ),
-      catatanPks: row.catatanPks,
-    }),
-  );
 
   const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
 
@@ -302,13 +277,7 @@ async function HomeContent() {
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat beranda...
-        </div>
-      }
-    >
+    <Suspense fallback={<BerandaSkeleton />}>
       <HomeContent />
     </Suspense>
   );

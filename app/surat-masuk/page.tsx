@@ -10,8 +10,10 @@ import {
 } from "@/lib/akses";
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Skeleton } from "@/components/shared/atoms";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  SuratMasukSkeleton,
+} from "@/components/shared/templates";
 import { SuratMasukManager } from "@/features/persuratan";
 import type { SuratMasukItem } from "@/features/persuratan";
 
@@ -77,15 +79,7 @@ async function SuratMasukContent() {
 
 export default function SuratMasukPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-56" />
-          <Skeleton className="h-14 w-full rounded-xl" />
-          <Skeleton className="h-64 w-full rounded-xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<SuratMasukSkeleton />}>
       <SuratMasukContent />
     </Suspense>
   );

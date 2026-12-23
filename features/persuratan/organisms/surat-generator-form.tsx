@@ -118,6 +118,7 @@ function SuratGeneratorFormInner({
     const [statusPengembalianPks, setStatusPengembalianPks] =
         useState<StatusPengembalianPks>("BELUM_KEMBALI");
     const [catatanPks, setCatatanPks] = useState("");
+    const [pksUnitKerjaId, setPksUnitKerjaId] = useState("");
     const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
         galeriTerpilih?.defaultPakaiKopDigital ??
             defaultLayout.id !== "BLANK_CANVAS",
@@ -305,6 +306,7 @@ function SuratGeneratorFormInner({
                 subKategoriSk,
                 statusPengembalianPks,
                 catatanPks,
+                pksUnitKerjaId: pksUnitKerjaId ? Number(pksUnitKerjaId) : null,
                 pakaiKopDigital,
                 kotaSurat,
                 fontId,
@@ -340,6 +342,7 @@ function SuratGeneratorFormInner({
         setSubKategoriSk("KEPEGAWAIAN");
         setStatusPengembalianPks("BELUM_KEMBALI");
         setCatatanPks("");
+        setPksUnitKerjaId("");
         setPakaiKopDigital(defaultLayout.id !== "BLANK_CANVAS");
         setKotaSurat(KOTA_SURAT_DEFAULT);
         setTataLetak(defaultLayout.id);
@@ -578,6 +581,7 @@ function SuratGeneratorFormInner({
                             subKategoriSk={subKategoriSk}
                             statusPengembalianPks={statusPengembalianPks}
                             catatanPks={catatanPks}
+                            pksUnitKerjaId={pksUnitKerjaId}
                             pakaiKopDigital={pakaiKopDigital}
                             kotaSurat={kotaSurat}
                             lampiran={lampiran}
@@ -600,6 +604,7 @@ function SuratGeneratorFormInner({
                             onSubKategoriSkChange={setSubKategoriSk}
                             onStatusPengembalianPksChange={setStatusPengembalianPks}
                             onCatatanPksChange={setCatatanPks}
+                            onPksUnitKerjaIdChange={setPksUnitKerjaId}
                             onPakaiKopDigitalChange={setPakaiKopDigital}
                             onKotaSuratChange={setKotaSurat}
                             onLampiranChange={setLampiran}

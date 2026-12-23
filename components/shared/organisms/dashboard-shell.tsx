@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -29,6 +28,7 @@ import {
 import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
 import {
   Button,
+  DigitalHubLogo,
   Separator,
   Sheet,
   SheetContent,
@@ -47,6 +47,7 @@ export interface DashboardShellProps {
   unitKerjaNama?: string | null;
   avatarUrl?: string | null;
   isAdmin?: boolean;
+  bisaLihatGaleriTemplate?: boolean;
   bisaLihatKerjaSama?: boolean;
   bisaLihatKaryawan?: boolean;
   bisaKelolaInventaris?: boolean;
@@ -112,6 +113,7 @@ export function DashboardShell({
   unitKerjaNama,
   avatarUrl,
   isAdmin = false,
+  bisaLihatGaleriTemplate = false,
   bisaLihatKerjaSama = false,
   bisaLihatKaryawan = false,
   bisaKelolaInventaris = false,
@@ -131,13 +133,28 @@ export function DashboardShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [railTooltip, setRailTooltip] = useState<{
+    label: string;
+    top: number;
+  } | null>(null);
 
   const subLabel = unitKerjaNama || jabatanLabel || "";
   const showAvatarPhoto = Boolean(avatarUrl && !avatarError);
   const initials = getInitials(userName);
   const pageTitle = getPageSectionTitle(pathname);
 
+  function showRailHint(label: string, el: HTMLElement) {
+    if (!collapsed) return;
+    const rect = el.getBoundingClientRect();
+    setRailTooltip({ label, top: rect.top + rect.height / 2 });
+  }
+
+  function hideRailHint() {
+    setRailTooltip(null);
+  }
+
   function toggleCollapsed() {
+    setRailTooltip(null);
     const next = !collapsed;
     try {
       window.localStorage.setItem(STORAGE_SIDEBAR_COLLAPSED, String(next));
@@ -168,7 +185,7 @@ export function DashboardShell({
   const navItemClass = (active: boolean, isCompact = false) =>
     cn(
       "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
-      isCompact && "justify-center px-2",
+      isCompact && "mx-auto size-10 justify-center p-0",
       active
         ? "bg-[#11284b] text-white shadow-xs dark:bg-blue-500/18 dark:text-blue-200 dark:ring-1 dark:ring-blue-400/25"
         : "text-slate-700 hover:bg-slate-100 hover:text-[#11284b] dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
@@ -183,7 +200,12 @@ export function DashboardShell({
     );
 
   const renderNavSections = (compact: boolean, onNavigate?: () => void) => (
-    <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+    <div
+      className={cn(
+        "flex-1 overflow-y-auto py-4",
+        compact ? "space-y-3 px-2" : "space-y-5 px-2.5",
+      )}
+    >
       {/* UTAMA */}
       <div className="space-y-1">
         {!compact && (
@@ -193,7 +215,9 @@ export function DashboardShell({
         )}
         <Link
           href="/"
-          title={compact ? "Beranda" : undefined}
+          aria-label="Beranda"
+          onMouseEnter={(e) => compact && showRailHint("Beranda", e.currentTarget)}
+          onMouseLeave={hideRailHint}
           onClick={onNavigate}
           className={navItemClass(isRouteActive("/", true), compact)}
         >
@@ -201,6 +225,10 @@ export function DashboardShell({
           {!compact && <span className="truncate">Beranda</span>}
         </Link>
       </div>
+
+      {compact && (
+        <div className="mx-2 border-t border-slate-200/80 dark:border-slate-800/80" />
+      )}
 
       {/* PERSURATAN */}
       <div className="space-y-1">
@@ -211,17 +239,55 @@ export function DashboardShell({
         )}
 
         {compact ? (
-          <Link
-            href="/surat"
-            title="Surat Keluar"
-            onClick={onNavigate}
-            className={navItemClass(
-              isRouteActive("/surat") && !isRouteActive("/surat-masuk"),
-              true,
+          <>
+            <Link
+              href="/surat"
+              aria-label="Surat Keluar"
+              onMouseEnter={(e) => showRailHint("Surat Keluar", e.currentTarget)}
+              onMouseLeave={hideRailHint}
+              onClick={onNavigate}
+              className={navItemClass(
+                pathname === "/surat" ||
+                  (isRouteActive("/surat") &&
+                    pathname !== "/surat/template" &&
+                    pathname !== "/surat/baru" &&
+                    !isRouteActive("/surat-masuk")),
+                true,
+              )}
+            >
+              <Send className="size-[18px] shrink-0" />
+            </Link>
+
+            {bisaLihatGaleriTemplate && (
+              <Link
+                href="/surat/template"
+                aria-label="Galeri Template"
+                onMouseEnter={(e) =>
+                  showRailHint("Galeri Template", e.currentTarget)
+                }
+                onMouseLeave={hideRailHint}
+                onClick={onNavigate}
+                className={navItemClass(pathname === "/surat/template", true)}
+              >
+                <LayoutTemplate className="size-[18px] shrink-0" />
+              </Link>
             )}
-          >
-            <Send className="size-[18px] shrink-0" />
-          </Link>
+
+            {isAdmin && (
+              <Link
+                href="/surat/baru"
+                aria-label="Buat Surat Baru"
+                onMouseEnter={(e) =>
+                  showRailHint("Buat Surat Baru", e.currentTarget)
+                }
+                onMouseLeave={hideRailHint}
+                onClick={onNavigate}
+                className={navItemClass(pathname === "/surat/baru", true)}
+              >
+                <FilePlus2 className="size-[18px] shrink-0" />
+              </Link>
+            )}
+          </>
         ) : (
           <div className="space-y-0.5">
             <button
@@ -258,14 +324,16 @@ export function DashboardShell({
                   Semua Surat Keluar
                 </Link>
 
-                <Link
-                  href="/surat/template"
-                  onClick={onNavigate}
-                  className={subNavItemClass(pathname === "/surat/template")}
-                >
-                  <LayoutTemplate className="size-3.5 shrink-0 opacity-75" />
-                  Galeri Template
-                </Link>
+                {bisaLihatGaleriTemplate && (
+                  <Link
+                    href="/surat/template"
+                    onClick={onNavigate}
+                    className={subNavItemClass(pathname === "/surat/template")}
+                  >
+                    <LayoutTemplate className="size-3.5 shrink-0 opacity-75" />
+                    Galeri Template
+                  </Link>
+                )}
 
                 {isAdmin && (
                   <Link
@@ -345,7 +413,11 @@ export function DashboardShell({
         {isAdmin && (
           <Link
             href="/surat-masuk"
-            title={compact ? "Surat Masuk" : undefined}
+            aria-label="Surat Masuk"
+            onMouseEnter={(e) =>
+              compact && showRailHint("Surat Masuk", e.currentTarget)
+            }
+            onMouseLeave={hideRailHint}
             onClick={onNavigate}
             className={navItemClass(isRouteActive("/surat-masuk"), compact)}
           >
@@ -354,6 +426,10 @@ export function DashboardShell({
           </Link>
         )}
       </div>
+
+      {compact && (
+        <div className="mx-2 border-t border-slate-200/80 dark:border-slate-800/80" />
+      )}
 
       {/* ARSIP & PENGETAHUAN */}
       <div className="space-y-1">
@@ -364,7 +440,11 @@ export function DashboardShell({
         )}
         <Link
           href="/dokumen"
-          title={compact ? "Dokumen & Media" : undefined}
+          aria-label="Dokumen & Media"
+          onMouseEnter={(e) =>
+            compact && showRailHint("Dokumen & Media", e.currentTarget)
+          }
+          onMouseLeave={hideRailHint}
           onClick={onNavigate}
           className={navItemClass(isRouteActive("/dokumen"), compact)}
         >
@@ -374,7 +454,11 @@ export function DashboardShell({
 
         <Link
           href="/knowledge-base"
-          title={compact ? "Knowledge Base" : undefined}
+          aria-label="Knowledge Base"
+          onMouseEnter={(e) =>
+            compact && showRailHint("Knowledge Base", e.currentTarget)
+          }
+          onMouseLeave={hideRailHint}
           onClick={onNavigate}
           className={navItemClass(isRouteActive("/knowledge-base"), compact)}
         >
@@ -385,7 +469,11 @@ export function DashboardShell({
         {bisaLihatKerjaSama && (
           <Link
             href="/kerja-sama"
-            title={compact ? "Kerja Sama" : undefined}
+            aria-label="Kerja Sama"
+            onMouseEnter={(e) =>
+              compact && showRailHint("Kerja Sama", e.currentTarget)
+            }
+            onMouseLeave={hideRailHint}
             onClick={onNavigate}
             className={navItemClass(isRouteActive("/kerja-sama"), compact)}
           >
@@ -394,6 +482,10 @@ export function DashboardShell({
           </Link>
         )}
       </div>
+
+      {compact && (
+        <div className="mx-2 border-t border-slate-200/80 dark:border-slate-800/80" />
+      )}
 
       {/* ORGANISASI */}
       <div className="space-y-1">
@@ -404,7 +496,11 @@ export function DashboardShell({
         )}
         <Link
           href="/profil-unit"
-          title={compact ? "Company Profile Unit" : undefined}
+          aria-label="Company Profile Unit"
+          onMouseEnter={(e) =>
+            compact && showRailHint("Company Profile Unit", e.currentTarget)
+          }
+          onMouseLeave={hideRailHint}
           onClick={onNavigate}
           className={navItemClass(isRouteActive("/profil-unit"), compact)}
         >
@@ -417,7 +513,15 @@ export function DashboardShell({
         {bisaLihatKaryawan && (
           <Link
             href="/karyawan"
-            title={compact ? "Direktori Karyawan" : undefined}
+            aria-label={isAdmin ? "Karyawan & Unit" : "Direktori Karyawan"}
+            onMouseEnter={(e) =>
+              compact &&
+              showRailHint(
+                isAdmin ? "Karyawan & Unit" : "Direktori Karyawan",
+                e.currentTarget,
+              )
+            }
+            onMouseLeave={hideRailHint}
             onClick={onNavigate}
             className={navItemClass(isRouteActive("/karyawan"), compact)}
           >
@@ -433,7 +537,11 @@ export function DashboardShell({
         {bisaKelolaInventaris && (
           <Link
             href="/inventaris"
-            title={compact ? "Inventaris & Aset" : undefined}
+            aria-label="Inventaris & Aset"
+            onMouseEnter={(e) =>
+              compact && showRailHint("Inventaris & Aset", e.currentTarget)
+            }
+            onMouseLeave={hideRailHint}
             onClick={onNavigate}
             className={navItemClass(isRouteActive("/inventaris"), compact)}
           >
@@ -445,22 +553,34 @@ export function DashboardShell({
 
       {/* SISTEM (ADMIN UTAMA) */}
       {isAdmin && (
-        <div className="space-y-1">
-          {!compact && (
-            <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              Sistem
-            </p>
+        <>
+          {compact && (
+            <div className="mx-2 border-t border-slate-200/80 dark:border-slate-800/80" />
           )}
-          <Link
-            href="/admin/pengaturan"
-            title={compact ? "Pengaturan Admin" : undefined}
-            onClick={onNavigate}
-            className={navItemClass(isRouteActive("/admin/pengaturan"), compact)}
-          >
-            <Settings className="size-[18px] shrink-0" />
-            {!compact && <span className="truncate">Pengaturan Admin</span>}
-          </Link>
-        </div>
+          <div className="space-y-1">
+            {!compact && (
+              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Sistem
+              </p>
+            )}
+            <Link
+              href="/admin/pengaturan"
+              aria-label="Pengaturan Admin"
+              onMouseEnter={(e) =>
+                compact && showRailHint("Pengaturan Admin", e.currentTarget)
+              }
+              onMouseLeave={hideRailHint}
+              onClick={onNavigate}
+              className={navItemClass(
+                isRouteActive("/admin/pengaturan"),
+                compact,
+              )}
+            >
+              <Settings className="size-[18px] shrink-0" />
+              {!compact && <span className="truncate">Pengaturan Admin</span>}
+            </Link>
+          </div>
+        </>
       )}
     </div>
   );
@@ -474,7 +594,7 @@ export function DashboardShell({
           collapsed ? "w-[68px]" : "w-64",
         )}
       >
-        {/* Brand Header Sidebar */}
+        {/* Brand Header Sidebar — khusus logo DigitalHub */}
         <div
           className={cn(
             "flex h-14 shrink-0 items-center border-b border-slate-200/80 px-3 dark:border-slate-800/80",
@@ -483,66 +603,54 @@ export function DashboardShell({
         >
           <Link
             href="/"
+            aria-label="DigitalHub — Beranda"
             className={cn(
-              "flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-90",
+              "flex min-w-0 items-center transition-opacity hover:opacity-90",
               collapsed && "justify-center",
             )}
           >
-            {collapsed ? (
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#11284b] text-[11px] font-bold tracking-tight text-white shadow-2xs dark:bg-blue-600">
-                YHC
-              </div>
-            ) : (
-              <>
-                <div className="flex h-9 shrink-0 items-center rounded-lg px-1 dark:bg-white/95 dark:px-2">
-                  <Image
-                    src="/logo.png"
-                    alt="Yayasan Hasnur Centre"
-                    width={96}
-                    height={36}
-                    className="h-7 w-auto object-contain"
-                    priority
-                  />
-                </div>
-                <span className="truncate border-l border-slate-200 pl-2 text-xs font-bold tracking-tight text-[#11284b] dark:border-slate-700 dark:text-slate-100">
-                  Digitalhub
-                </span>
-              </>
-            )}
+            <DigitalHubLogo size="sm" iconOnly={collapsed} />
           </Link>
         </div>
 
         {/* Menu Navigasi */}
         {renderNavSections(collapsed)}
-
-        {/* Footer Collapse Toggle */}
-        <div className="shrink-0 border-t border-slate-200/80 p-2.5 dark:border-slate-800/80">
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            title={collapsed ? "Perluas Sidebar" : "Ciutkan Sidebar"}
-            className={cn(
-              "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100",
-              collapsed && "justify-center px-2",
-            )}
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="size-4 shrink-0" />
-            ) : (
-              <>
-                <PanelLeftClose className="size-4 shrink-0" />
-                <span>Ciutkan Menu</span>
-              </>
-            )}
-          </button>
-        </div>
       </aside>
+
+      {/* Tooltip Mengambang Khusus Mode Sidebar Ikon Minimalis (tidak terpotong overflow) */}
+      {collapsed && railTooltip && (
+        <div
+          role="tooltip"
+          style={{ top: `${railTooltip.top}px` }}
+          className="print:hidden pointer-events-none fixed left-[76px] z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-md dark:border dark:border-slate-700 dark:bg-slate-800"
+        >
+          {railTooltip.label}
+        </div>
+      )}
 
       {/* ==================== AREA KONTEN + SLIM TOP HEADER ==================== */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="print:hidden sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-white/85 sm:px-6 dark:border-slate-800/80 dark:bg-[#0f172a]/90 dark:supports-[backdrop-filter]:bg-[#0f172a]/80">
-          {/* Kiri: Hamburger Mobile + Judul Halaman Aktif */}
-          <div className="flex min-w-0 items-center gap-3">
+          {/* Kiri: Tombol Collapse Sidebar (Desktop) / Hamburger (Mobile) + Judul Halaman Aktif */}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar ke mode ikon"}
+              title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar ke mode ikon"}
+              className="hidden size-8 text-slate-600 hover:bg-slate-100 hover:text-[#11284b] md:inline-flex dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="size-[18px]" />
+              ) : (
+                <PanelLeftClose className="size-[18px]" />
+              )}
+            </Button>
+
+            <span className="hidden h-4 w-px bg-slate-200 md:inline-block dark:bg-slate-700/80" />
+
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <Button
@@ -560,19 +668,8 @@ export function DashboardShell({
                 className="flex w-72 flex-col p-0 dark:border-slate-800 dark:bg-[#0d1526]"
               >
                 <SheetHeader className="border-b border-slate-200/80 px-4 py-3.5 text-left dark:border-slate-800">
-                  <SheetTitle className="flex items-center gap-2.5 text-sm text-[#11284b] dark:text-slate-100">
-                    <span className="flex h-8 items-center rounded-md px-1 dark:bg-white/95 dark:px-2">
-                      <Image
-                        src="/logo.png"
-                        alt="Yayasan Hasnur Centre"
-                        width={96}
-                        height={36}
-                        className="h-6 w-auto object-contain"
-                      />
-                    </span>
-                    <span className="border-l border-slate-200 pl-2 text-xs font-bold dark:border-slate-700">
-                      Digitalhub
-                    </span>
+                  <SheetTitle className="flex items-center">
+                    <DigitalHubLogo size="sm" />
                   </SheetTitle>
                 </SheetHeader>
                 {renderNavSections(false, () => setMobileOpen(false))}

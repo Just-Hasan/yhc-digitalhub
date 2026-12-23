@@ -299,6 +299,9 @@ export function DokumenUploadDialog({
       toast.error(
         "Centang persetujuan panduan unggah Media terlebih dahulu sebelum melanjutkan.",
       );
+      document
+        .getElementById("dok-media-ack")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
@@ -502,7 +505,7 @@ export function DokumenUploadDialog({
         if (!submitting) onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Unggah Dokumen / Media Baru</DialogTitle>
           <DialogDescription>
@@ -511,7 +514,7 @@ export function DokumenUploadDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-1">
+        <form onSubmit={handleSubmit} className="min-w-0 max-w-full space-y-4 py-1">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="dok-kategori">Kategori Dokumen</Label>
@@ -944,15 +947,18 @@ export function DokumenUploadDialog({
               </div>
 
               {files.length > 0 && (
-                <div className="max-h-36 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                <div className="max-h-36 max-w-full divide-y divide-slate-100 overflow-x-hidden overflow-y-auto rounded-lg border border-slate-200 bg-white">
                   {files.map((item, idx) => (
                     <div
                       key={`${item.name}-${item.size}-${item.lastModified}`}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      className="flex min-w-0 items-center justify-between gap-2 px-3 py-2 text-xs"
                     >
-                      <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                         <FileText className="size-3.5 shrink-0 text-slate-400" />
-                        <span className="truncate font-medium text-slate-800">
+                        <span
+                          title={item.name}
+                          className="min-w-0 flex-1 truncate font-medium text-slate-800"
+                        >
                           {item.name}
                         </span>
                         <span className="shrink-0 text-[11px] text-slate-400">
@@ -963,7 +969,7 @@ export function DokumenUploadDialog({
                         type="button"
                         onClick={() => hapusFileAt(idx)}
                         aria-label={`Hapus ${item.name}`}
-                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                        className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
                       >
                         <X className="size-3.5" />
                       </button>
@@ -1007,6 +1013,12 @@ export function DokumenUploadDialog({
             />
           </div>
 
+          {isMedia && !mediaGuidelineAck && (
+            <p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-900">
+              Centang persetujuan panduan unggah Media di atas terlebih dahulu sebelum mengunggah.
+            </p>
+          )}
+
           <DialogFooter className="gap-2 pt-2 sm:gap-0">
             <Button
               type="button"
@@ -1020,7 +1032,6 @@ export function DokumenUploadDialog({
               type="submit"
               disabled={
                 submitting ||
-                (isMedia && !mediaGuidelineAck) ||
                 (!(isMedia && tipeMedia === "TAUTAN_SOSMED") && files.length === 0)
               }
               className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
@@ -1037,7 +1048,9 @@ export function DokumenUploadDialog({
                     ? "Simpan Tautan Media"
                     : files.length > 1
                       ? `Unggah ${files.length} File`
-                      : "Unggah Dokumen"}
+                      : isMedia
+                        ? "Unggah Media"
+                        : "Unggah Dokumen"}
                 </>
               )}
             </Button>

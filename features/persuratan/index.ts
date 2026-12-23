@@ -2,6 +2,8 @@ export * from "./atoms/editor-toolbar-button";
 export * from "./atoms/surat-status-badge";
 export * from "./molecules/editor-toolbar";
 export * from "./molecules/pks-warning-banner";
+export * from "./molecules/pks-return-card";
+export * from "./molecules/pks-tandai-kembali-dialog";
 export * from "./molecules/table-context-menu";
 export * from "./molecules/text-bubble-toolbar";
 export * from "./molecules/surat-grid-card";

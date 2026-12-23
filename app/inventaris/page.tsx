@@ -9,8 +9,10 @@ import {
 } from "@/lib/akses";
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Skeleton } from "@/components/shared/atoms";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  InventarisSkeleton,
+} from "@/components/shared/templates";
 import { InventarisManager } from "@/features/inventaris";
 import type { InventarisItem } from "@/features/inventaris/types";
 
@@ -79,20 +81,7 @@ async function InventarisContent() {
 
 export default function InventarisPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-72" />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-24 rounded-xl" />
-          </div>
-          <Skeleton className="h-72 w-full rounded-xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<InventarisSkeleton />}>
       <InventarisContent />
     </Suspense>
   );

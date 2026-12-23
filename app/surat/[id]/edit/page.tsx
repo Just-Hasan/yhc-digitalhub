@@ -17,7 +17,10 @@ import { ekstrakDataEditSurat } from "@/lib/template-surat";
 import { Button } from "@/components/shared/atoms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/shared/molecules";
 import { SuratEditForm } from "@/features/persuratan";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  SuratEditorSkeleton,
+} from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -156,6 +159,7 @@ async function EditSuratContent({
         initialSubKategoriSk={surat.subKategoriSk}
         initialStatusPengembalianPks={surat.statusPengembalianPks}
         initialCatatanPks={surat.catatanPks}
+        initialUnitKerjaId={surat.unitKerjaId}
         initialPakaiKopDigital={surat.pakaiKopDigital}
         initialKotaSurat={surat.kotaSurat}
         unitList={unitList}
@@ -171,13 +175,7 @@ export default function EditSuratPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat editor surat...
-        </div>
-      }
-    >
+    <Suspense fallback={<SuratEditorSkeleton />}>
       <EditSuratContent params={params} />
     </Suspense>
   );

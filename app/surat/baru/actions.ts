@@ -33,6 +33,7 @@ export interface GenerateSuratInput {
     subKategoriSk?: string | null;
     statusPengembalianPks?: StatusPengembalianPks;
     catatanPks?: string | null;
+    pksUnitKerjaId?: number | null;
     pakaiKopDigital?: boolean;
     kotaSurat?: string;
     fontId?: string;
@@ -219,9 +220,14 @@ export async function generateSuratAction(
                     status: "DRAFT",
                     visibilitas: input.visibilitas as VisibilitasSurat,
                     unitKerjaId:
-                        input.visibilitas === "UNIT_KERJA"
-                            ? (targetUnitIds[0] ?? null)
-                            : (user.unitKerjaId ?? null),
+                        perihalAdalahPks &&
+                        input.pksUnitKerjaId &&
+                        Number.isInteger(input.pksUnitKerjaId) &&
+                        input.pksUnitKerjaId > 0
+                            ? input.pksUnitKerjaId
+                            : input.visibilitas === "UNIT_KERJA"
+                              ? (targetUnitIds[0] ?? null)
+                              : (user.unitKerjaId ?? null),
                     pembuatId: user.id,
                     ...(input.visibilitas === "UNIT_KERJA"
                         ? {

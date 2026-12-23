@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { getCurrentUser } from "@/lib/akses";
+import { bolehAksesGaleriTemplate, getCurrentUser } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
 import {
   DashboardShell,
@@ -20,27 +20,35 @@ export async function DashboardTemplate({
   avatarUrl,
   children,
   isAdmin,
+  bisaLihatGaleriTemplate,
   bisaLihatKerjaSama,
   bisaLihatKaryawan,
   bisaKelolaInventaris,
 }: DashboardTemplateProps) {
   let resolvedAvatarUrl = avatarUrl ?? null;
+  let resolvedGaleriTemplate = bisaLihatGaleriTemplate;
 
-  if (avatarUrl === undefined) {
+  if (avatarUrl === undefined || bisaLihatGaleriTemplate === undefined) {
     const currentUser = await getCurrentUser();
-    if (currentUser?.id) {
-      const fotoRow = await prisma.user.findUnique({
-        where: { id: currentUser.id },
-        select: { fotoProfilDriveId: true },
-      });
-      if (fotoRow?.fotoProfilDriveId) {
-        resolvedAvatarUrl = `/api/karyawan/${currentUser.id}/foto?v=${encodeURIComponent(fotoRow.fotoProfilDriveId)}`;
+    if (currentUser) {
+      if (bisaLihatGaleriTemplate === undefined) {
+        resolvedGaleriTemplate = bolehAksesGaleriTemplate(currentUser);
+      }
+      if (avatarUrl === undefined && currentUser.id) {
+        const fotoRow = await prisma.user.findUnique({
+          where: { id: currentUser.id },
+          select: { fotoProfilDriveId: true },
+        });
+        if (fotoRow?.fotoProfilDriveId) {
+          resolvedAvatarUrl = `/api/karyawan/${currentUser.id}/foto?v=${encodeURIComponent(fotoRow.fotoProfilDriveId)}`;
+        }
       }
     }
   }
 
   return (
     <DashboardShell
+      bisaLihatGaleriTemplate={resolvedGaleriTemplate ?? Boolean(isAdmin)}
       bisaLihatKerjaSama={bisaLihatKerjaSama}
       bisaLihatKaryawan={bisaLihatKaryawan}
       bisaKelolaInventaris={bisaKelolaInventaris}

@@ -46,6 +46,7 @@ export interface SuratMetaFieldsProps {
     subKategoriSk: string;
     statusPengembalianPks: StatusPengembalianPks;
     catatanPks: string;
+    pksUnitKerjaId: string;
     pakaiKopDigital: boolean;
     kotaSurat: string;
     // Header Surat Resmi / Internal Memo
@@ -69,6 +70,7 @@ export interface SuratMetaFieldsProps {
     onSubKategoriSkChange: (val: string) => void;
     onStatusPengembalianPksChange: (val: StatusPengembalianPks) => void;
     onCatatanPksChange: (val: string) => void;
+    onPksUnitKerjaIdChange: (val: string) => void;
     onPakaiKopDigitalChange: (val: boolean) => void;
     onKotaSuratChange: (val: string) => void;
     onLampiranChange: (val: string) => void;
@@ -104,6 +106,7 @@ export function SuratMetaFields({
     subKategoriSk,
     statusPengembalianPks,
     catatanPks,
+    pksUnitKerjaId,
     pakaiKopDigital,
     kotaSurat,
     lampiran,
@@ -125,6 +128,7 @@ export function SuratMetaFields({
     onSubKategoriSkChange,
     onStatusPengembalianPksChange,
     onCatatanPksChange,
+    onPksUnitKerjaIdChange,
     onPakaiKopDigitalChange,
     onKotaSuratChange,
     onLampiranChange,
@@ -309,6 +313,35 @@ export function SuratMetaFields({
             {isPks && (
                 <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200/90 bg-amber-50/50 p-3.5 md:grid-cols-2">
                     <div className="space-y-1.5">
+                        <Label htmlFor="pks-unit-pic" className="font-medium text-amber-950">
+                            Unit Kerja Pemohon / PIC PKS
+                        </Label>
+                        <Select
+                            value={pksUnitKerjaId || "NONE"}
+                            onValueChange={(v) =>
+                                onPksUnitKerjaIdChange(v === "NONE" ? "" : v)
+                            }
+                            disabled={disabled}
+                        >
+                            <SelectTrigger id="pks-unit-pic" className="bg-white">
+                                <SelectValue placeholder="Pilih unit kerja penanggung jawab PKS" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="NONE">
+                                    Pusat / Belum ditentukan
+                                </SelectItem>
+                                {unitList.map((u) => (
+                                    <SelectItem key={u.id} value={String(u.id)}>
+                                        <span className="font-mono font-semibold text-[#11284b]">
+                                            {u.kode}
+                                        </span>{" "}
+                                        — {u.nama}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1.5">
                         <Label htmlFor="status-pks" className="font-medium text-amber-950">
                             Status Pengembalian Dokumen PKS
                         </Label>
@@ -336,16 +369,18 @@ export function SuratMetaFields({
                             </SelectContent>
                         </Select>
                     </div>
-                    <FormField
-                        id="catatan-pks"
-                        name="catatanPks"
-                        label="Catatan Pelacakan PKS (Opsional)"
-                        placeholder="Contoh: Dikirim ke pihak mitra via kurir / PIC..."
-                        value={catatanPks}
-                        disabled={disabled}
-                        onChange={(e) => onCatatanPksChange(e.target.value)}
-                        className="h-9 bg-white"
-                    />
+                    <div className="md:col-span-2">
+                        <FormField
+                            id="catatan-pks"
+                            name="catatanPks"
+                            label="Catatan Pelacakan PKS (Opsional)"
+                            placeholder="Contoh: Dikirim ke pihak mitra via kurir / PIC..."
+                            value={catatanPks}
+                            disabled={disabled}
+                            onChange={(e) => onCatatanPksChange(e.target.value)}
+                            className="h-9 bg-white"
+                        />
+                    </div>
                 </div>
             )}
 

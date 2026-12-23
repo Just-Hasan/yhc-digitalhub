@@ -14,7 +14,10 @@ import {
 import { KATEGORI_PENOMORAN_LIST, periodeWITA } from "@/lib/nomor-surat";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/shared/atoms";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  PengaturanAdminSkeleton,
+} from "@/components/shared/templates";
 import {
   AdminPengaturanTabs,
   type CounterLogItem,
@@ -200,13 +203,7 @@ export default function PengaturanAdminPage({
   searchParams: PengaturanSearchParams;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat pengaturan admin utama...
-        </div>
-      }
-    >
+    <Suspense fallback={<PengaturanAdminSkeleton />}>
       <PengaturanAdminContent searchParams={searchParams} />
     </Suspense>
   );

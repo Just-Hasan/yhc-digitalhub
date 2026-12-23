@@ -66,6 +66,7 @@ export interface SuratEditFormProps {
     initialSubKategoriSk?: string | null;
     initialStatusPengembalianPks?: StatusPengembalianPks;
     initialCatatanPks?: string | null;
+    initialUnitKerjaId?: number | null;
     initialPakaiKopDigital?: boolean;
     initialKotaSurat?: string;
     unitList: MasterOpsi[];
@@ -92,6 +93,7 @@ export function SuratEditForm({
     initialSubKategoriSk = null,
     initialStatusPengembalianPks = "TIDAK_PERLU",
     initialCatatanPks = null,
+    initialUnitKerjaId = null,
     initialPakaiKopDigital = true,
     initialKotaSurat = KOTA_SURAT_DEFAULT,
     unitList,
@@ -116,6 +118,9 @@ export function SuratEditForm({
                 : initialStatusPengembalianPks,
         );
     const [catatanPks, setCatatanPks] = useState<string>(initialCatatanPks ?? "");
+    const [pksUnitKerjaId, setPksUnitKerjaId] = useState<string>(
+        initialUnitKerjaId ? String(initialUnitKerjaId) : "",
+    );
     const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
         initialPakaiKopDigital,
     );
@@ -246,6 +251,11 @@ export function SuratEditForm({
                 subKategoriSk: isSk ? subKategoriSk : undefined,
                 statusPengembalianPks: isPks ? statusPengembalianPks : undefined,
                 catatanPks: isPks ? catatanPks : undefined,
+                pksUnitKerjaId: isPks
+                    ? pksUnitKerjaId
+                        ? Number(pksUnitKerjaId)
+                        : null
+                    : undefined,
                 pakaiKopDigital,
                 kotaSurat,
                 fontId,
@@ -506,6 +516,40 @@ export function SuratEditForm({
                                 <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200/90 bg-amber-50/50 p-3.5 md:grid-cols-2">
                                     <div className="space-y-1.5">
                                         <Label className="font-medium text-amber-950">
+                                            Unit Kerja Pemohon / PIC PKS
+                                        </Label>
+                                        <Select
+                                            value={pksUnitKerjaId || "NONE"}
+                                            onValueChange={(v) =>
+                                                setPksUnitKerjaId(
+                                                    v === "NONE" ? "" : v,
+                                                )
+                                            }
+                                            disabled={isPending}
+                                        >
+                                            <SelectTrigger className="bg-white">
+                                                <SelectValue placeholder="Pilih unit kerja PIC PKS" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="NONE">
+                                                    Pusat / Belum ditentukan
+                                                </SelectItem>
+                                                {unitList.map((u) => (
+                                                    <SelectItem
+                                                        key={u.id}
+                                                        value={String(u.id)}
+                                                    >
+                                                        <span className="font-mono font-semibold text-[#11284b]">
+                                                            {u.kode}
+                                                        </span>{" "}
+                                                        — {u.nama}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label className="font-medium text-amber-950">
                                             Status Pengembalian Dokumen PKS
                                         </Label>
                                         <Select
@@ -535,17 +579,19 @@ export function SuratEditForm({
                                             </SelectContent>
                                         </Select>
                                     </div>
-                                    <FormField
-                                        id="edit-catatan-pks"
-                                        name="catatanPks"
-                                        label="Catatan Pelacakan PKS"
-                                        value={catatanPks}
-                                        disabled={isPending}
-                                        onChange={(e) =>
-                                            setCatatanPks(e.target.value)
-                                        }
-                                        className="h-9 bg-white"
-                                    />
+                                    <div className="md:col-span-2">
+                                        <FormField
+                                            id="edit-catatan-pks"
+                                            name="catatanPks"
+                                            label="Catatan Pelacakan PKS"
+                                            value={catatanPks}
+                                            disabled={isPending}
+                                            onChange={(e) =>
+                                                setCatatanPks(e.target.value)
+                                            }
+                                            className="h-9 bg-white"
+                                        />
+                                    </div>
                                 </div>
                             )}
 

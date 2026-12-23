@@ -25,8 +25,11 @@ export function normalisasiNomorWhatsApp(
 
 export function buildWhatsAppUrl(
   phone: string | null | undefined,
+  text?: string | null,
 ): string | null {
   const normalized = normalisasiNomorWhatsApp(phone);
   if (!normalized) return null;
-  return `https://wa.me/${normalized}`;
+  const pesan = text?.trim();
+  if (!pesan) return `https://wa.me/${normalized}`;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(pesan)}`;
 }

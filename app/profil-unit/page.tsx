@@ -10,8 +10,10 @@ import {
 } from "@/lib/akses";
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Skeleton } from "@/components/shared/atoms";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  ProfilUnitSkeleton,
+} from "@/components/shared/templates";
 import { CompanyProfileView } from "@/features/company-profile";
 import type {
   KontakSosmedItem,
@@ -117,15 +119,7 @@ async function CompanyProfileContent() {
 
 export default function CompanyProfilePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-12 w-full rounded-xl" />
-          <Skeleton className="h-56 w-full rounded-xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<ProfilUnitSkeleton />}>
       <CompanyProfileContent />
     </Suspense>
   );
