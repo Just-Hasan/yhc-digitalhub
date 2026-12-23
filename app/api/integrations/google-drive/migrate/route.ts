@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     targetEmail?: string;
     cobaTransferOwnership?: boolean;
     sourceRootFolderId?: string;
+    stream?: boolean;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -116,6 +117,70 @@ export async function POST(request: Request) {
         pendingSource &&
         pendingSource.googleEmail.toLowerCase() !==
           drive.googleEmail.toLowerCase();
+
+      if (body.stream) {
+        const encoder = new TextEncoder();
+        const encodeLine = (payload: Record<string, unknown>) =>
+          encoder.encode(`${JSON.stringify(payload)}\n`);
+
+        const stream = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            try {
+              const report = await migrateDriveTreeToCurrentAccount({
+                accessToken: drive.accessToken,
+                sourceAccessToken: pakaiDualToken
+                  ? pendingSource.accessToken
+                  : undefined,
+                sourceRootFolderId,
+                currentRootFolderId: drive.rootFolderId,
+                onProgress: (ev) => {
+                  controller.enqueue(encodeLine({ type: "progress", ...ev }));
+                },
+              });
+
+              if (
+                pakaiDualToken &&
+                report.failedItems.length === 0 &&
+                (report.copiedFolders > 0 ||
+                  report.copiedFiles > 0 ||
+                  report.reusedFiles > 0)
+              ) {
+                await clearPendingMigrationDriveSource();
+              }
+
+              revalidatePath("/admin/pengaturan");
+              revalidatePath("/dokumen");
+              revalidatePath("/knowledge-base");
+              revalidatePath("/kerja-sama");
+              revalidatePath("/surat");
+              revalidatePath("/profil-unit");
+              revalidatePath("/karyawan");
+
+              controller.enqueue(
+                encodeLine({ type: "done", ok: true, report }),
+              );
+            } catch (streamErr) {
+              const errMsg =
+                streamErr instanceof Error
+                  ? streamErr.message
+                  : "Terjadi kesalahan saat menyinkronkan Google Drive.";
+              controller.enqueue(
+                encodeLine({ type: "error", ok: false, error: errMsg }),
+              );
+            } finally {
+              controller.close();
+            }
+          },
+        });
+
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/x-ndjson; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
 
       const report = await migrateDriveTreeToCurrentAccount({
         accessToken: drive.accessToken,
