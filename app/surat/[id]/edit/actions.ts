@@ -113,6 +113,7 @@ export async function updateSuratAction(
             nomorLengkap: true,
             tanggalSurat: true,
             tataLetak: true,
+            sumberArsip: true,
             pakaiKopDigital: true,
             kotaSurat: true,
             unitKerjaId: true,
@@ -121,6 +122,12 @@ export async function updateSuratAction(
 
     if (!suratLama) {
         return { ok: false, error: "Surat tidak ditemukan." };
+    }
+    if (suratLama.sumberArsip === "UPLOAD_EKSISTING") {
+        return {
+            ok: false,
+            error: "Arsip surat eksisting hasil unggahan tidak dapat diedit.",
+        };
     }
 
     const tanggalIso = suratLama.tanggalSurat.toISOString().slice(0, 10);

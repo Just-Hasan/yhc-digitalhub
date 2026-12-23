@@ -249,7 +249,9 @@ async function HomeContent() {
                   <Link
                     key={item.id}
                     href={
-                      admin ? `/surat/${item.id}/edit` : `/surat/${item.id}`
+                      admin && item.sumberArsip !== "UPLOAD_EKSISTING"
+                        ? `/surat/${item.id}/edit`
+                        : `/surat/${item.id}`
                     }
                     className="flex items-center justify-between gap-4 px-6 py-3.5 transition-colors hover:bg-slate-50/80"
                   >

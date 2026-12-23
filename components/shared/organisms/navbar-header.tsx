@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,6 +16,8 @@ import {
 import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
 import {
   Button,
+  DigitalHubLogo,
+  LogoBrand,
   NavigationMenu,
   NavigationMenuContent,
   NavigationMenuItem,
@@ -145,13 +146,13 @@ export function NavbarHeader({
     judul: string;
     deskripsi: string;
   }> = [
-    {
-      href: "/profil-unit",
-      judul: "Company Profile Unit",
-      deskripsi: "Visi, misi, struktur organisasi, galeri & PDF unit kerja.",
-    },
-    ...(bisaLihatKaryawan
-      ? [
+      {
+        href: "/profil-unit",
+        judul: "Company Profile Unit",
+        deskripsi: "Visi, misi, struktur organisasi, galeri & PDF unit kerja.",
+      },
+      ...(bisaLihatKaryawan
+        ? [
           {
             href: "/karyawan",
             judul: isAdmin
@@ -162,17 +163,17 @@ export function NavbarHeader({
               : "Direktori personel, kontak WA, status kepegawaian & dokumen personal.",
           },
         ]
-      : []),
-    ...(bisaKelolaInventaris
-      ? [
+        : []),
+      ...(bisaKelolaInventaris
+        ? [
           {
             href: "/inventaris",
             judul: "Inventaris & Aset Sekretariat",
             deskripsi: "Daftar kendaraan, perangkat IT & aset (khusus HC).",
           },
         ]
-      : []),
-  ];
+        : []),
+    ];
 
   return (
     <header className="print:hidden sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
@@ -323,18 +324,9 @@ export function NavbarHeader({
             href="/"
             className="flex items-center gap-2.5 transition-opacity hover:opacity-85 sm:gap-3"
           >
-            <Image
-              src="/logo.png"
-              alt="Hasnur Centre"
-              width={112}
-              height={32}
-              className="h-7 w-auto object-contain sm:h-8"
-              priority
-            />
+            <LogoBrand size="sm" />
             <Separator orientation="vertical" className="h-5" />
-            <span className="text-sm font-semibold tracking-tight text-[#11284b]">
-              Digitalhub
-            </span>
+            <DigitalHubLogo size="sm" />
           </Link>
 
           {/* Navigasi Desktop (viewport=false agar tiap submenu menempel tepat di bawah trigger-nya) */}
@@ -582,120 +574,120 @@ export function NavbarHeader({
             onMouseEnter={() => setProfileMenuOpen(true)}
             onMouseLeave={() => setProfileMenuOpen(false)}
           >
-          <button
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={profileMenuOpen}
-            onClick={() => setProfileMenuOpen((v) => !v)}
-            className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 text-left transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#11284b]/30"
-          >
-            <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-[#11284b]/10 text-xs font-semibold text-[#11284b]">
-              {showAvatarPhoto ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={avatarUrl!}
-                  alt={userName}
-                  onError={() => setAvatarError(true)}
-                  className="size-full object-cover"
-                />
-              ) : initials ? (
-                <span>{initials}</span>
-              ) : (
-                <UserRound className="size-4 text-[#11284b]" />
-              )}
-            </div>
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={profileMenuOpen}
+              onClick={() => setProfileMenuOpen((v) => !v)}
+              className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 text-left transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#11284b]/30"
+            >
+              <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-[#11284b]/10 text-xs font-semibold text-[#11284b]">
+                {showAvatarPhoto ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl!}
+                    alt={userName}
+                    onError={() => setAvatarError(true)}
+                    className="size-full object-cover"
+                  />
+                ) : initials ? (
+                  <span>{initials}</span>
+                ) : (
+                  <UserRound className="size-4 text-[#11284b]" />
+                )}
+              </div>
 
-            <div className="hidden max-w-[160px] leading-tight sm:block">
-              <p className="truncate text-sm font-medium text-slate-900">
-                {userName}
-              </p>
-              {subLabel && (
-                <p className="truncate text-[11px] text-slate-500">{subLabel}</p>
-              )}
-            </div>
+              <div className="hidden max-w-[160px] leading-tight sm:block">
+                <p className="truncate text-sm font-medium text-slate-900">
+                  {userName}
+                </p>
+                {subLabel && (
+                  <p className="truncate text-[11px] text-slate-500">{subLabel}</p>
+                )}
+              </div>
 
-            <ChevronDown
-              className={cn(
-                "hidden size-3.5 text-slate-400 transition-transform sm:block",
-                profileMenuOpen && "rotate-180 text-slate-700",
-              )}
-            />
-          </button>
+              <ChevronDown
+                className={cn(
+                  "hidden size-3.5 text-slate-400 transition-transform sm:block",
+                  profileMenuOpen && "rotate-180 text-slate-700",
+                )}
+              />
+            </button>
 
-          {profileMenuOpen && (
-            <div className="absolute right-0 top-full z-50 w-56 pt-1.5">
-              <div
-                role="menu"
-                aria-label="Menu akun pengguna"
-                className="rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-lg ring-1 ring-slate-900/5"
-              >
-                <div className="flex items-center gap-2.5 border-b border-slate-100 px-2.5 py-2">
-                  <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-[#11284b]/10 text-xs font-semibold text-[#11284b]">
-                    {showAvatarPhoto ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={avatarUrl!}
-                        alt={userName}
-                        onError={() => setAvatarError(true)}
-                        className="size-full object-cover"
-                      />
-                    ) : initials ? (
-                      <span>{initials}</span>
-                    ) : (
-                      <UserRound className="size-4 text-[#11284b]" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-slate-900">
-                      {userName}
-                    </p>
-                    {subLabel && (
-                      <p className="truncate text-[11px] text-slate-500">
-                        {subLabel}
+            {profileMenuOpen && (
+              <div className="absolute right-0 top-full z-50 w-56 pt-1.5">
+                <div
+                  role="menu"
+                  aria-label="Menu akun pengguna"
+                  className="rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-lg ring-1 ring-slate-900/5"
+                >
+                  <div className="flex items-center gap-2.5 border-b border-slate-100 px-2.5 py-2">
+                    <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-[#11284b]/10 text-xs font-semibold text-[#11284b]">
+                      {showAvatarPhoto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatarUrl!}
+                          alt={userName}
+                          onError={() => setAvatarError(true)}
+                          className="size-full object-cover"
+                        />
+                      ) : initials ? (
+                        <span>{initials}</span>
+                      ) : (
+                        <UserRound className="size-4 text-[#11284b]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {userName}
                       </p>
-                    )}
+                      {subLabel && (
+                        <p className="truncate text-[11px] text-slate-500">
+                          {subLabel}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="mt-1 space-y-0.5">
-                  <Link
-                    href="/akun"
-                    role="menuitem"
-                    onClick={() => setProfileMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#11284b]"
-                  >
-                    <UserRound className="size-3.5 text-slate-500" />
-                    Profil &amp; Pengaturan Akun
-                  </Link>
-
-                  {isAdmin && (
+                  <div className="mt-1 space-y-0.5">
                     <Link
-                      href="/admin/pengaturan"
+                      href="/akun"
                       role="menuitem"
                       onClick={() => setProfileMenuOpen(false)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#11284b] transition-colors hover:bg-slate-100"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-[#11284b]"
                     >
-                      <Settings className="size-3.5 text-[#11284b]" />
-                      Pengaturan Admin Utama
+                      <UserRound className="size-3.5 text-slate-500" />
+                      Profil &amp; Pengaturan Akun
                     </Link>
-                  )}
 
-                  <Separator className="my-1" />
+                    {isAdmin && (
+                      <Link
+                        href="/admin/pengaturan"
+                        role="menuitem"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#11284b] transition-colors hover:bg-slate-100"
+                      >
+                        <Settings className="size-3.5 text-[#11284b]" />
+                        Pengaturan Admin Utama
+                      </Link>
+                    )}
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={loading}
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
-                  >
-                    <LogOut className="size-3.5" />
-                    {loading ? "Keluar..." : "Keluar"}
-                  </button>
+                    <Separator className="my-1" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={loading}
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
+                    >
+                      <LogOut className="size-3.5" />
+                      {loading ? "Keluar..." : "Keluar"}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
           </div>
         </div>
       </div>

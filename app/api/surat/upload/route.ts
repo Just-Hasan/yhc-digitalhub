@@ -6,6 +6,7 @@ import type {
   VisibilitasSurat,
 } from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
+import { ekstrakSuffixBackdateDariNomor } from "@/lib/deteksi-surat-eksisting";
 import {
   isPerihalPks,
   SUB_KATEGORI_SK_LIST,
@@ -264,11 +265,13 @@ export async function POST(request: Request) {
           ? tataLetakRaw
           : defaultTataLetak;
 
+        const infoBackdate = ekstrakSuffixBackdateDariNomor(nomorLengkap);
+
         const created = await prisma.surat.create({
           data: {
             nomorUrut: nextUrut,
-            suffix: "",
-            isBackdate: true,
+            suffix: infoBackdate.suffix,
+            isBackdate: infoBackdate.isBackdate,
             nomorLengkap: nomorLengkap.slice(0, 100),
             periodeScope,
             kategoriPenomoran,

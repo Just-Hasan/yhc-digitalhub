@@ -3,6 +3,7 @@ import { ArrowUpRight, Building2, Calendar, History } from "lucide-react";
 import type {
     StatusPengembalianPks,
     StatusSurat,
+    SumberArsipSurat,
     TataLetakSurat,
     VisibilitasSurat,
 } from "@/generated/prisma/client";
@@ -32,6 +33,7 @@ export interface SuratListItemData {
     status: StatusSurat;
     visibilitas: VisibilitasSurat;
     tataLetak: TataLetakSurat;
+    sumberArsip: SumberArsipSurat;
     pakaiKopDigital: boolean;
     penerbitKode: string;
     penerbitNama: string;
@@ -88,7 +90,8 @@ export function SuratListRow({
     item: SuratListItemData;
     isAdmin?: boolean;
 }) {
-    const targetHref = isAdmin ? `/surat/${item.id}/edit` : `/surat/${item.id}`;
+    const bisaEdit = isAdmin && item.sumberArsip !== "UPLOAD_EKSISTING";
+    const targetHref = bisaEdit ? `/surat/${item.id}/edit` : `/surat/${item.id}`;
     const infoTargetUnit =
         item.visibilitas === "UNIT_KERJA"
             ? ringkasTargetUnit(item.targetUnits, item.unitKerjaNama)
@@ -163,7 +166,7 @@ export function SuratListRow({
             <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
                 <SuratVisibilitasBadge visibilitas={item.visibilitas} />
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#11284b] opacity-80 group-hover:opacity-100">
-                    {isAdmin ? "Edit" : "Lihat"}
+                    {bisaEdit ? "Edit" : "Lihat"}
                     <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </span>
             </div>

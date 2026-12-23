@@ -15,8 +15,8 @@ export function PageSkeletonShell({
       {/* Sidebar Desktop Skeleton */}
       <aside className="hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200/90 bg-white md:flex dark:border-slate-800/90 dark:bg-[#0d1526]">
         <div className="flex h-14 items-center gap-2.5 border-b border-slate-200/80 px-4 dark:border-slate-800/80">
-          <Skeleton className="h-7 w-24 rounded-md" />
-          <Skeleton className="h-4 w-16 rounded" />
+          <Skeleton className="size-7 rounded-lg" />
+          <Skeleton className="h-5 w-24 rounded" />
         </div>
 
         <div className="flex-1 space-y-6 px-3 py-4">

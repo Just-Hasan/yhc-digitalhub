@@ -50,7 +50,8 @@ export function SuratGridCard({
         return () => observer.disconnect();
     }, []);
 
-    const targetHref = isAdmin ? `/surat/${item.id}/edit` : `/surat/${item.id}`;
+    const bisaEdit = isAdmin && item.sumberArsip !== "UPLOAD_EKSISTING";
+    const targetHref = bisaEdit ? `/surat/${item.id}/edit` : `/surat/${item.id}`;
     const tanpaKop = !item.pakaiKopDigital;
     const sudahMemuatNomorDiHtml =
         tanpaKop ||
