@@ -5,6 +5,7 @@ import {
   ensureRootFolder,
   exchangeCodeForTokens,
   fetchGoogleAccountEmail,
+  klasifikasiErrorUploadDrive,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
 
@@ -116,9 +117,15 @@ export async function GET(request: Request) {
     return redirectAdminDrive(request, "connected");
   } catch (err) {
     const msg =
-      err instanceof Error
+      err instanceof Error && err.message.startsWith("Gagal")
         ? err.message
-        : "Terjadi kesalahan saat menghubungkan Google Drive.";
+        : err instanceof Error
+          ? `${klasifikasiErrorUploadDrive(err)} Detail teknis: ${err.message}${
+              (err as { cause?: { code?: string } }).cause?.code
+                ? ` [${(err as { cause?: { code?: string } }).cause?.code}]`
+                : ""
+            }. Penghubungan dibatalkan; klik Hubungkan Google Drive untuk mengulang.`
+          : "Terjadi kesalahan saat menghubungkan Google Drive.";
     return redirectAdminDrive(request, "error", { msg });
   }
 }

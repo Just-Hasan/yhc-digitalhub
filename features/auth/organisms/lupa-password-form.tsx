@@ -12,7 +12,13 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
-import { Button, Input, Label } from "@/components/shared/atoms";
+import {
+  Button,
+  DigitalHubLogo,
+  Input,
+  Label,
+  LogoBrand,
+} from "@/components/shared/atoms";
 import {
   Alert,
   AlertDescription,
@@ -136,7 +142,17 @@ export function LupaPasswordForm() {
   }
 
   return (
-    <Card className="w-full max-w-md border-slate-200/90 shadow-sm">
+    <div className="w-full max-w-[420px] space-y-4 sm:space-y-6">
+      <div className="flex items-center justify-center gap-3.5 sm:gap-4">
+        <LogoBrand size="sm" />
+        <span
+          aria-hidden="true"
+          className="h-8 w-px shrink-0 bg-slate-300/90 dark:bg-slate-700/80"
+        />
+        <DigitalHubLogo size="md" />
+      </div>
+
+      <Card className="w-full border-slate-200/90 shadow-sm">
       <CardHeader className="space-y-1.5">
         <div className="mb-1 flex size-10 items-center justify-center rounded-lg bg-[#11284b]/10 text-[#11284b]">
           {step === "email" ? (
@@ -313,5 +329,6 @@ export function LupaPasswordForm() {
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }

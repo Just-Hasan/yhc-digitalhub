@@ -15,6 +15,8 @@ export type SumberDeteksiSurat =
 
 export interface HasilDeteksiSuratEksisting {
   nomorLengkap: string | null;
+  isBackdate: boolean;
+  suffixBackdate: string;
   penerbitId: number | null;
   penerbitKode: string | null;
   penerbitNama: string | null;
@@ -249,6 +251,26 @@ function normalisasiNomorResmi(raw: string): string {
     .replace(/\s+/g, " ")
     .replace(/[.,;:\s]+$/, "")
     .trim();
+}
+
+/**
+ * Surat backdate ditandai dengan pola titik + huruf setelah nomor urut pada nomor surat,
+ * contoh: `011.A/HC/KU-SK/IV/2024` atau `412.AB/HC/SKUM-PMH/X/2026`.
+ * Jika tidak memiliki pola `.{HURUF}` sebelum `/`, bukan surat backdate.
+ */
+export function ekstrakSuffixBackdateDariNomor(nomorLengkap: string | null | undefined): {
+  isBackdate: boolean;
+  suffix: string;
+} {
+  const norm = (nomorLengkap ?? "").trim();
+  const match = norm.match(/^\d+\.([A-Za-z]{1,5})\s*\//);
+  if (!match) {
+    return { isBackdate: false, suffix: "" };
+  }
+  return {
+    isBackdate: true,
+    suffix: match[1].toUpperCase(),
+  };
 }
 
 function apakahPlaceholderNomor(nomor: string): boolean {
@@ -716,8 +738,12 @@ export function deteksiMetadataSuratEksisting(params: {
     ekstrakNomorDariNamaFile(params.fileName);
 
   const nomorLengkap = hasilNomor?.nomor ?? null;
+  const infoBackdate = ekstrakSuffixBackdateDariNomor(nomorLengkap);
   if (hasilNomor?.nomor) {
     fieldTerdeteksi.push("Nomor Surat");
+    if (infoBackdate.isBackdate) {
+      fieldTerdeteksi.push("Backdate");
+    }
     if (hasilNomor.sumber === "ISI_DOKUMEN") pakaiIsi = true;
     else pakaiNamaFile = true;
   } else if (hasilNomor?.nomorPlaceholder) {
@@ -856,6 +882,8 @@ export function deteksiMetadataSuratEksisting(params: {
 
   return {
     nomorLengkap,
+    isBackdate: infoBackdate.isBackdate,
+    suffixBackdate: infoBackdate.suffix,
     penerbitId: penerbitMatched?.id ?? null,
     penerbitKode: penerbitMatched?.kode ?? null,
     penerbitNama: penerbitMatched?.nama ?? null,

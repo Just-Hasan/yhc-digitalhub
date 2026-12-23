@@ -95,6 +95,10 @@ async function EditSuratContent({
     );
   }
 
+  if (surat.sumberArsip === "UPLOAD_EKSISTING") {
+    redirect(`/surat/${surat.id}`);
+  }
+
   const tanggalIso = surat.tanggalSurat.toISOString().slice(0, 10);
   const isiHtmlBersih = sanitizeSuratHtml(surat.isiHtml);
   const ekstrak = ekstrakDataEditSurat({

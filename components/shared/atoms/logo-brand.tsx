@@ -14,7 +14,7 @@ const SIZE_MAP = {
 
 /**
  * Atom: Logo resmi Yayasan Hasnur Centre yang otomatis berganti antara
- * versi Mode Terang (/logo.png) dan Mode Gelap (/logo_dark_mode.png).
+ * versi Mode Terang (/logo/logo.png) dan Mode Gelap (/logo/logo_dark_mode.png).
  */
 export function LogoBrand({ size = "md", className }: LogoBrandProps) {
   const cfg = SIZE_MAP[size];
@@ -22,7 +22,7 @@ export function LogoBrand({ size = "md", className }: LogoBrandProps) {
   return (
     <span className={cn("inline-flex shrink-0 items-center", className)}>
       <Image
-        src="/logo.png"
+        src="/logo/logo.png"
         alt="Hasnur Centre - Bakti untuk Banua, Bakti untuk Bangsa"
         width={cfg.width}
         height={cfg.height}
@@ -30,7 +30,7 @@ export function LogoBrand({ size = "md", className }: LogoBrandProps) {
         priority
       />
       <Image
-        src="/logo_dark_mode.png"
+        src="/logo/logo_dark_mode.png"
         alt="Hasnur Centre - Bakti untuk Banua, Bakti untuk Bangsa"
         width={cfg.width}
         height={cfg.height}
