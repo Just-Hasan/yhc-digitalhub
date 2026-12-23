@@ -12,6 +12,7 @@ import {
 import {
   GoogleDriveSettingsCard,
   type DriveIntegrationInfo,
+  type PendingDriveMigrationInfo,
 } from "@/features/google-drive";
 import {
   CounterSettingsPanel,
@@ -25,6 +26,7 @@ export interface AdminPengaturanTabsProps {
   counters: CounterRowItem[];
   logs: CounterLogItem[];
   driveIntegration: DriveIntegrationInfo | null;
+  pendingMigration?: PendingDriveMigrationInfo | null;
   driveNotice?: {
     status: "connected" | "switched" | "error";
     msg?: string;
@@ -39,6 +41,7 @@ export function AdminPengaturanTabs({
   counters,
   logs,
   driveIntegration,
+  pendingMigration = null,
   driveNotice,
 }: AdminPengaturanTabsProps) {
   useEffect(() => {
@@ -78,8 +81,13 @@ export function AdminPengaturanTabs({
       <TabsContent value="drive">
         <GoogleDriveSettingsCard
           integration={driveIntegration}
-          initialPrevRootId={driveNotice?.prevRootId ?? ""}
-          initialPrevEmail={driveNotice?.prevEmail ?? ""}
+          pendingMigration={pendingMigration}
+          initialPrevRootId={
+            pendingMigration?.rootFolderId || driveNotice?.prevRootId || ""
+          }
+          initialPrevEmail={
+            pendingMigration?.googleEmail || driveNotice?.prevEmail || ""
+          }
         />
       </TabsContent>
     </Tabs>

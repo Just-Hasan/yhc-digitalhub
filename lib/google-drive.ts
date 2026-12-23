@@ -196,21 +196,27 @@ async function refreshAccessToken(
   };
 }
 
+export const DRIVE_ACTIVE_ROW_ID = 1;
+export const DRIVE_MIGRATION_SOURCE_ROW_ID = 2;
+
 /**
- * Mengambil access token valid dari database (otomatis refresh jika mendekati kedaluwarsa).
+ * Mengambil access token valid dari database untuk baris tertentu
+ * (id=1 akun aktif, id=2 akun sumber migrasi sementara).
  */
-export async function getValidDriveAccess(): Promise<{
+export async function getValidDriveAccessByRowId(rowId: number): Promise<{
   accessToken: string;
   rootFolderId: string | null;
   googleEmail: string;
 }> {
   const integration = await prisma.googleDriveIntegration.findUnique({
-    where: { id: 1 },
+    where: { id: rowId },
   });
 
   if (!integration) {
     throw new Error(
-      "Google Drive belum dihubungkan. Minta Admin menghubungkannya di menu Karyawan & Unit → Integrasi Drive.",
+      rowId === DRIVE_ACTIVE_ROW_ID
+        ? "Google Drive belum dihubungkan. Minta Admin menghubungkannya di menu Pengaturan Admin → Google Drive."
+        : "Token akun sumber migrasi tidak tersedia.",
     );
   }
 
@@ -229,7 +235,7 @@ export async function getValidDriveAccess(): Promise<{
 
   const refreshed = await refreshAccessToken(integration.refreshToken);
   await prisma.googleDriveIntegration.update({
-    where: { id: 1 },
+    where: { id: rowId },
     data: {
       accessToken: refreshed.accessToken,
       tokenExpiresAt: refreshed.expiresAt,
@@ -241,6 +247,46 @@ export async function getValidDriveAccess(): Promise<{
     rootFolderId: integration.rootFolderId,
     googleEmail: integration.googleEmail,
   };
+}
+
+/**
+ * Mengambil access token valid akun Google Drive aktif (id=1).
+ */
+export async function getValidDriveAccess(): Promise<{
+  accessToken: string;
+  rootFolderId: string | null;
+  googleEmail: string;
+}> {
+  return getValidDriveAccessByRowId(DRIVE_ACTIVE_ROW_ID);
+}
+
+/**
+ * Mengambil access token valid akun sumber migrasi sementara (id=2), bila ada.
+ */
+export async function getPendingMigrationDriveAccess(): Promise<{
+  accessToken: string;
+  rootFolderId: string | null;
+  googleEmail: string;
+} | null> {
+  const row = await prisma.googleDriveIntegration.findUnique({
+    where: { id: DRIVE_MIGRATION_SOURCE_ROW_ID },
+    select: { id: true },
+  });
+  if (!row) return null;
+  try {
+    return await getValidDriveAccessByRowId(DRIVE_MIGRATION_SOURCE_ROW_ID);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Menghapus kredensial sementara akun lama (id=2) setelah migrasi selesai atau dibatalkan.
+ */
+export async function clearPendingMigrationDriveSource(): Promise<void> {
+  await prisma.googleDriveIntegration.deleteMany({
+    where: { id: DRIVE_MIGRATION_SOURCE_ROW_ID },
+  });
 }
 
 function sanitizeDriveName(raw: string): string {
@@ -1217,6 +1263,7 @@ interface DriveChildItem {
   id: string;
   name: string;
   mimeType: string;
+  size?: string;
 }
 
 async function listDriveFolderChildren(
@@ -1229,7 +1276,7 @@ async function listDriveFolderChildren(
   do {
     const query = new URLSearchParams({
       q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed=false`,
-      fields: "nextPageToken,files(id,name,mimeType)",
+      fields: "nextPageToken,files(id,name,mimeType,size)",
       pageSize: "100",
       includeItemsFromAllDrives: "true",
       supportsAllDrives: "true",
@@ -1260,53 +1307,90 @@ async function listDriveFolderChildren(
   return results;
 }
 
-async function copyDriveFileServerSide(params: {
+async function findExistingFileInFolder(params: {
   accessToken: string;
+  parentFolderId: string;
+  fileName: string;
+  expectedSize?: string;
+}): Promise<string | null> {
+  const escapedName = params.fileName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const query = new URLSearchParams({
+    q: `'${params.parentFolderId.replace(/'/g, "\\'")}' in parents and name='${escapedName}' and mimeType!='${FOLDER_MIME}' and trashed=false`,
+    fields: "files(id,name,size)",
+    pageSize: "5",
+    includeItemsFromAllDrives: "true",
+    supportsAllDrives: "true",
+  });
+
+  const res = await fetch(`${DRIVE_API_BASE}/files?${query.toString()}`, {
+    headers: { Authorization: `Bearer ${params.accessToken}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) return null;
+
+  const data = (await res.json()) as {
+    files?: Array<{ id: string; name: string; size?: string }>;
+  };
+  const files = data.files ?? [];
+  if (files.length === 0) return null;
+
+  if (params.expectedSize) {
+    const exact = files.find((f) => f.size === params.expectedSize);
+    if (exact) return exact.id;
+  }
+  return files[0].id;
+}
+
+async function copyDriveFileServerSide(params: {
+  sourceAccessToken: string;
+  targetAccessToken: string;
   sourceFileId: string;
   targetParentId: string;
   fileName: string;
   mimeType: string;
 }): Promise<string> {
-  // Coba copy server-to-server di Google Drive (paling cepat & tanpa beban bandwidth)
-  const copyRes = await fetch(
-    `${DRIVE_API_BASE}/files/${encodeURIComponent(params.sourceFileId)}/copy?fields=id&supportsAllDrives=true`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${params.accessToken}`,
-        "Content-Type": "application/json",
+  if (params.sourceAccessToken === params.targetAccessToken) {
+    const copyRes = await fetch(
+      `${DRIVE_API_BASE}/files/${encodeURIComponent(params.sourceFileId)}/copy?fields=id&supportsAllDrives=true`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${params.targetAccessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: params.fileName,
+          parents: [params.targetParentId],
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(30_000),
       },
-      body: JSON.stringify({
-        name: params.fileName,
-        parents: [params.targetParentId],
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(30_000),
-    },
-  );
+    );
 
-  if (copyRes.ok) {
-    const data = (await copyRes.json()) as { id?: string };
-    if (data.id) return data.id;
+    if (copyRes.ok) {
+      const data = (await copyRes.json()) as { id?: string };
+      if (data.id) return data.id;
+    }
   }
 
-  // Fallback: unduh byte file lalu unggah ulang ke folder tujuan
+  // Dual-Token (atau fallback): unduh byte file pakai token Akun Sumber, lalu unggah ke Akun Tujuan
   const dlRes = await fetch(
     `${DRIVE_API_BASE}/files/${encodeURIComponent(params.sourceFileId)}?alt=media&supportsAllDrives=true`,
     {
-      headers: { Authorization: `Bearer ${params.accessToken}` },
+      headers: { Authorization: `Bearer ${params.sourceAccessToken}` },
       cache: "no-store",
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(60_000),
     },
   );
   if (!dlRes.ok) {
     throw new Error(
-      `Gagal menyalin maupun mengunduh file sumber (HTTP ${dlRes.status}).`,
+      `Gagal mengunduh file sumber untuk disalin (HTTP ${dlRes.status}).`,
     );
   }
   const buffer = Buffer.from(await dlRes.arrayBuffer());
   const uploaded = await uploadFileToDrive({
-    accessToken: params.accessToken,
+    accessToken: params.targetAccessToken,
     parentFolderId: params.targetParentId,
     fileName: params.fileName,
     mimeType: params.mimeType || "application/octet-stream",
@@ -1319,17 +1403,25 @@ export interface DriveMigrationReport {
   newRootFolderId: string;
   copiedFolders: number;
   copiedFiles: number;
+  reusedFiles: number;
   updatedDbRecords: number;
+  usedDualToken: boolean;
+  warning?: string;
   failedItems: Array<{ id: string; name: string; reason: string }>;
 }
 
 /**
- * Menyalin seluruh struktur folder & file dari `sourceRootFolderId` (yang sudah dibagikan
- * dari akun lama) ke folder induk `YHC Digitalhub` milik akun Google yang sedang terhubung,
+ * Menyalin & menyinkronkan seluruh struktur folder & file dari `sourceRootFolderId`
+ * ke folder induk `YHC Digitalhub` milik akun Google yang sedang aktif,
  * lalu memperbarui seluruh referensi ID Drive di database secara otomatis.
+ *
+ * Menggunakan Dual-Token (`sourceAccessToken` = Akun Lama, `accessToken` = Akun Baru)
+ * sehingga tetap 100% mematuhi scope minimal `drive.file` dan idempoten (file yang sudah
+ * ada di akun tujuan dipakai ulang tanpa duplikasi).
  */
 export async function migrateDriveTreeToCurrentAccount(params: {
   accessToken: string;
+  sourceAccessToken?: string;
   sourceRootFolderId: string;
   currentRootFolderId?: string | null;
 }): Promise<DriveMigrationReport> {
@@ -1337,6 +1429,11 @@ export async function migrateDriveTreeToCurrentAccount(params: {
   if (!sourceId) {
     throw new Error("Folder ID sumber lama wajib diisi.");
   }
+
+  const readToken = params.sourceAccessToken || params.accessToken;
+  const usedDualToken = Boolean(
+    params.sourceAccessToken && params.sourceAccessToken !== params.accessToken,
+  );
 
   // Pastikan akun aktif punya folder root sendiri (jangan reuse ID lama jika sama)
   const targetRootId = await ensureRootFolder(
@@ -1348,7 +1445,7 @@ export async function migrateDriveTreeToCurrentAccount(params: {
 
   if (targetRootId === sourceId) {
     throw new Error(
-      "Folder sumber dan folder tujuan identik. Pastikan Anda sudah menghubungkan akun Google baru di Tahap 2.",
+      "Folder sumber dan folder tujuan identik. Pastikan Anda sudah menghubungkan akun Google tujuan.",
     );
   }
 
@@ -1357,15 +1454,15 @@ export async function migrateDriveTreeToCurrentAccount(params: {
 
   let copiedFolders = 0;
   let copiedFiles = 0;
+  let reusedFiles = 0;
   const failedItems: Array<{ id: string; name: string; reason: string }> = [];
 
   async function walkAndClone(srcFolderId: string, dstFolderId: string, depth: number) {
     if (depth > 12) return;
-    const children = await listDriveFolderChildren(params.accessToken, srcFolderId);
+    const children = await listDriveFolderChildren(readToken, srcFolderId);
 
     for (const item of children) {
       if (item.mimeType === SHORTCUT_MIME) {
-        // Shortcut tidak disalin sebagai file biner
         continue;
       }
 
@@ -1388,8 +1485,22 @@ export async function migrateDriveTreeToCurrentAccount(params: {
         }
       } else {
         try {
-          const newFileId = await copyDriveFileServerSide({
+          // Idempoten: jika file dengan nama & ukuran sama sudah ada di akun tujuan, pakai ulang tanpa duplikasi
+          const existingId = await findExistingFileInFolder({
             accessToken: params.accessToken,
+            parentFolderId: dstFolderId,
+            fileName: item.name,
+            expectedSize: item.size,
+          });
+          if (existingId) {
+            idMap.set(item.id, existingId);
+            reusedFiles++;
+            continue;
+          }
+
+          const newFileId = await copyDriveFileServerSide({
+            sourceAccessToken: readToken,
+            targetAccessToken: params.accessToken,
             sourceFileId: item.id,
             targetParentId: dstFolderId,
             fileName: item.name,
@@ -1437,11 +1548,21 @@ export async function migrateDriveTreeToCurrentAccount(params: {
     updatedDbRecords += counts.reduce((acc, r) => acc + r.count, 0);
   }
 
+  let warning: string | undefined;
+  if (copiedFolders === 0 && copiedFiles === 0 && reusedFiles === 0) {
+    warning = usedDualToken
+      ? "Folder sumber lama ditemukan kosong (tidak ada file atau subfolder di dalamnya)."
+      : "0 file terbaca karena sesi token akun lama belum tersimpan (batasan scope drive.file). Hubungkan akun lama sebentar lalu beralih ke akun tujuan agar Dual-Token sinkronisasi aktif otomatis.";
+  }
+
   return {
     newRootFolderId: targetRootId,
     copiedFolders,
     copiedFiles,
+    reusedFiles,
     updatedDbRecords,
+    usedDualToken,
+    warning,
     failedItems,
   };
 }

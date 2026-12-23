@@ -1,25 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  AlertTriangle,
   CheckCircle2,
-  ExternalLink,
+  FolderUp,
   Loader2,
-  Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
-import type {
-  StatusPengembalianPks,
-  TataLetakSurat,
-  VisibilitasSurat,
-} from "@/generated/prisma/client";
+import type { VisibilitasSurat } from "@/generated/prisma/client";
 import {
-  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -28,7 +28,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  Input,
   Label,
   Select,
   SelectContent,
@@ -41,17 +40,20 @@ import {
   AlertDescription,
   UnitMultiSelect,
 } from "@/components/shared/molecules";
-import type { HasilDeteksiSuratEksisting } from "@/lib/deteksi-surat-eksisting";
-import {
-  isPerihalPks,
-  KATEGORI_PENOMORAN_META,
-  SUB_KATEGORI_SK_LIST,
-} from "@/lib/nomor-surat";
+import { useTransferManager } from "@/components/shared/organisms";
+import { cekPolaNomorSuratYhc } from "@/lib/deteksi-surat-eksisting";
+import { isPerihalPks } from "@/lib/nomor-surat";
 import { tanggalHariIniWITA } from "@/lib/template-surat";
+import { cn } from "@/lib/utils";
 import {
-  uploadFormDataWithRealisticProgress,
-  type UploadStage,
-} from "@/features/google-drive/client-upload";
+  UploadSuratEksistingItemCard,
+  type DeteksiSuratApiResponse,
+  type SuratUploadQueueItem,
+} from "../molecules/upload-surat-eksisting-item-card";
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const ALLOWED_EXT = new Set(["pdf", "doc", "docx", "jpg", "jpeg", "png", "webp"]);
+const DETECT_CONCURRENCY = 3;
 
 export interface UploadSuratEksistingDialogProps {
   penerbitList: Array<{ id: number; kode: string; nama: string }>;
@@ -60,19 +62,12 @@ export interface UploadSuratEksistingDialogProps {
   driveConnected: boolean;
 }
 
-interface DeteksiResponse extends HasilDeteksiSuratEksisting {
-  duplikatSurat: { id: number; nomorLengkap: string } | null;
+function buatIdLokal(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `se-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
-
-const LABEL_SUMBER_DETEKSI: Record<
-  HasilDeteksiSuratEksisting["sumberDeteksi"],
-  string
-> = {
-  ISI_DOKUMEN: "Isi Dokumen",
-  NAMA_FILE: "Nama File",
-  GABUNGAN: "Isi Dokumen & Nama File",
-  TIDAK_TERDETEKSI: "Manual",
-};
 
 export function UploadSuratEksistingDialog({
   penerbitList,
@@ -81,80 +76,47 @@ export function UploadSuratEksistingDialog({
   driveConnected,
 }: UploadSuratEksistingDialogProps) {
   const router = useRouter();
+  const { enqueueUpload, reportRejectedFiles } = useTransferManager();
+
   const [open, setOpen] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const [nomorLengkap, setNomorLengkap] = useState("");
-  const [penerbitId, setPenerbitId] = useState(
-    penerbitList[0] ? String(penerbitList[0].id) : "",
-  );
-  const [perihalId, setPerihalId] = useState(
-    perihalList[0] ? String(perihalList[0].id) : "",
-  );
-  const [subKategoriSk, setSubKategoriSk] = useState("LAINNYA");
-  const [statusPengembalianPks, setStatusPengembalianPks] =
-    useState<StatusPengembalianPks>("SUDAH_KEMBALI");
-  const [pksUnitKerjaId, setPksUnitKerjaId] = useState("NONE");
-  const [tataLetak, setTataLetak] = useState<TataLetakSurat>("SURAT_RESMI");
-  const [tanggalSurat, setTanggalSurat] = useState(() => tanggalHariIniWITA());
-  const [perihalTeks, setPerihalTeks] = useState("");
+  const [items, setItems] = useState<SuratUploadQueueItem[]>([]);
   const [visibilitas, setVisibilitas] =
     useState<VisibilitasSurat>("SEMUA_KARYAWAN");
   const [targetUnitIds, setTargetUnitIds] = useState<number[]>([]);
-
-  const [detecting, setDetecting] = useState(false);
-  const [deteksi, setDeteksi] = useState<DeteksiResponse | null>(null);
-  const detectAbortRef = useRef<AbortController | null>(null);
-
-  const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [stageLabel, setStageLabel] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const perihalTerpilih = useMemo(
-    () => perihalList.find((p) => String(p.id) === perihalId) ?? null,
-    [perihalList, perihalId],
-  );
-  const isSkTerpilih = perihalTerpilih?.kode.toUpperCase() === "SK";
-  const isPksTerpilih = perihalTerpilih
-    ? isPerihalPks(perihalTerpilih.kode)
-    : false;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
+
+  const defaultPenerbitId = penerbitList[0] ? String(penerbitList[0].id) : "";
+  const defaultPerihalId = perihalList[0] ? String(perihalList[0].id) : "";
 
   useEffect(() => {
+    const controllers = abortControllersRef.current;
     return () => {
-      detectAbortRef.current?.abort();
+      for (const ctrl of controllers.values()) ctrl.abort();
+      controllers.clear();
     };
   }, []);
 
-  function resetForm() {
-    detectAbortRef.current?.abort();
-    setFile(null);
-    setNomorLengkap("");
-    setPenerbitId(penerbitList[0] ? String(penerbitList[0].id) : "");
-    setPerihalId(perihalList[0] ? String(perihalList[0].id) : "");
-    setSubKategoriSk("LAINNYA");
-    setStatusPengembalianPks("SUDAH_KEMBALI");
-    setPksUnitKerjaId("NONE");
-    setTataLetak("SURAT_RESMI");
-    setTanggalSurat(tanggalHariIniWITA());
-    setPerihalTeks("");
+  function resetSemua() {
+    for (const ctrl of abortControllersRef.current.values()) ctrl.abort();
+    abortControllersRef.current.clear();
+    setItems([]);
     setTargetUnitIds([]);
-    setDetecting(false);
-    setDeteksi(null);
     setError(null);
+    setDragOver(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  async function jalankanDeteksiOtomatis(selectedFile: File) {
-    detectAbortRef.current?.abort();
+  async function deteksiSatuItem(itemId: string, file: File) {
     const controller = new AbortController();
-    detectAbortRef.current = controller;
-
-    setDetecting(true);
-    setDeteksi(null);
-    setError(null);
+    abortControllersRef.current.set(itemId, controller);
 
     try {
       const fd = new FormData();
-      fd.append("file", selectedFile);
+      fd.append("file", file);
 
       const res = await fetch("/api/surat/deteksi", {
         method: "POST",
@@ -163,54 +125,258 @@ export function UploadSuratEksistingDialog({
       });
 
       if (!res.ok) {
+        if (!controller.signal.aborted) {
+          setItems((prev) =>
+            prev.map((it) =>
+              it.id === itemId
+                ? { ...it, detecting: false, expanded: true }
+                : it,
+            ),
+          );
+        }
         return;
       }
 
-      const data = (await res.json()) as DeteksiResponse;
+      const data = (await res.json()) as DeteksiSuratApiResponse;
       if (controller.signal.aborted) return;
 
-      setDeteksi(data);
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== itemId) return it;
+          const nextNomor = data.nomorLengkap ?? it.nomorLengkap;
+          const nextPenerbitId = data.penerbitId
+            ? String(data.penerbitId)
+            : it.penerbitId;
+          const nextPerihalId = data.perihalId
+            ? String(data.perihalId)
+            : it.perihalId;
+          const nextTanggal = data.tanggalSurat ?? it.tanggalSurat;
 
-      if (data.nomorLengkap) {
-        setNomorLengkap(data.nomorLengkap);
-      }
-      if (data.penerbitId) {
-        setPenerbitId(String(data.penerbitId));
-      }
-      if (data.perihalId) {
-        setPerihalId(String(data.perihalId));
-      }
-      if (data.subKategoriSk) {
-        setSubKategoriSk(data.subKategoriSk);
-      }
-      if (data.tataLetak) {
-        setTataLetak(data.tataLetak);
-      }
-      if (data.tanggalSurat) {
-        setTanggalSurat(data.tanggalSurat);
-      }
-      if (data.perihalTeks) {
-        setPerihalTeks(data.perihalTeks);
-      }
+          const pKode = penerbitList.find(
+            (p) => String(p.id) === nextPenerbitId,
+          )?.kode;
+          const hKode = perihalList.find(
+            (p) => String(p.id) === nextPerihalId,
+          )?.kode;
+          const cek = cekPolaNomorSuratYhc({
+            nomorLengkap: nextNomor,
+            penerbitKode: pKode,
+            perihalKode: hKode,
+            tanggalIso: nextTanggal,
+          });
+          const perluPerhatian =
+            cek.status !== "SESUAI_POLA" || Boolean(data.duplikatSurat);
+
+          return {
+            ...it,
+            detecting: false,
+            deteksi: data,
+            nomorLengkap: nextNomor,
+            penerbitId: nextPenerbitId,
+            perihalId: nextPerihalId,
+            subKategoriSk: data.subKategoriSk ?? it.subKategoriSk,
+            tataLetak: data.tataLetak ?? it.tataLetak,
+            tanggalSurat: nextTanggal,
+            perihalTeks: data.perihalTeks ?? it.perihalTeks,
+            expanded: prev.length === 1 || perluPerhatian,
+          };
+        }),
+      );
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return;
-      }
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === itemId ? { ...it, detecting: false, expanded: true } : it,
+        ),
+      );
     } finally {
-      if (!controller.signal.aborted) {
-        setDetecting(false);
-      }
+      abortControllersRef.current.delete(itemId);
     }
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  function tambahkanFile(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    const valid: SuratUploadQueueItem[] = [];
+    const rejected: Array<{ fileName: string; reason: string }> = [];
+    const today = tanggalHariIniWITA();
+
+    for (const f of incoming) {
+      const ext = f.name.toLowerCase().split(".").pop() ?? "";
+      if (!ALLOWED_EXT.has(ext)) {
+        rejected.push({
+          fileName: f.name,
+          reason: "Format tidak didukung (gunakan PDF, DOC/DOCX, atau gambar).",
+        });
+        continue;
+      }
+      if (f.size === 0) {
+        rejected.push({ fileName: f.name, reason: "File kosong (0 byte)." });
+        continue;
+      }
+      if (f.size > MAX_FILE_BYTES) {
+        rejected.push({
+          fileName: f.name,
+          reason: `Ukuran ${(f.size / (1024 * 1024)).toFixed(1)} MB melebihi batas 15 MB.`,
+        });
+        continue;
+      }
+
+      valid.push({
+        id: buatIdLokal(),
+        file: f,
+        detecting: true,
+        deteksi: null,
+        nomorLengkap: "",
+        penerbitId: defaultPenerbitId,
+        perihalId: defaultPerihalId,
+        subKategoriSk: "LAINNYA",
+        statusPengembalianPks: "SUDAH_KEMBALI",
+        pksUnitKerjaId: "NONE",
+        tataLetak: "SURAT_RESMI",
+        tanggalSurat: today,
+        perihalTeks: f.name.replace(/\.[^/.]+$/, "").replace(/[_]+/g, " "),
+        expanded: false,
+      });
+    }
+
+    if (rejected.length > 0) {
+      reportRejectedFiles(rejected);
+      toast.error(
+        `${rejected.length} file dilewati karena format/ukuran tidak memenuhi syarat.`,
+      );
+    }
+
+    if (valid.length === 0) return;
+
+    setError(null);
+    setItems((prev) => [...prev, ...valid]);
+
+    // Jalankan deteksi paralel terbatas (maks 3 bersamaan)
+    void (async () => {
+      let cursor = 0;
+      const workers = Array.from(
+        { length: Math.min(DETECT_CONCURRENCY, valid.length) },
+        async () => {
+          while (cursor < valid.length) {
+            const idx = cursor++;
+            const target = valid[idx];
+            await deteksiSatuItem(target.id, target.file);
+          }
+        },
+      );
+      await Promise.all(workers);
+    })();
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
-    if (!file) {
-      setError("Pilih file surat terlebih dahulu.");
+    setDragOver(false);
+    if (e.dataTransfer.files?.length) {
+      tambahkanFile(e.dataTransfer.files);
+    }
+  }
+
+  // Hitung nomor duplikat antar file di dalam antrean
+  const duplicateNomorSet = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const it of items) {
+      const key = it.nomorLengkap.trim().toUpperCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [k, c] of counts) {
+      if (c > 1) dups.add(k);
+    }
+    return dups;
+  }, [items]);
+
+  // Ringkasan kesiapan setiap item
+  const analisisBatch = useMemo(() => {
+    let masihMenganalisis = 0;
+    let siapUnggah = 0;
+    let diblokir = 0;
+    let perluPeriksa = 0;
+
+    const statusPerId = new Map<string, "detecting" | "ready" | "blocked">();
+
+    for (const it of items) {
+      if (it.detecting) {
+        masihMenganalisis++;
+        statusPerId.set(it.id, "detecting");
+        continue;
+      }
+
+      const normNomor = it.nomorLengkap.trim().toUpperCase();
+      const duplikatBatch = normNomor ? duplicateNomorSet.has(normNomor) : false;
+      const duplikatDb =
+        it.deteksi?.duplikatSurat &&
+        it.deteksi.duplikatSurat.nomorLengkap.toUpperCase() === normNomor;
+
+      const pKode = penerbitList.find(
+        (p) => String(p.id) === it.penerbitId,
+      )?.kode;
+      const hKode = perihalList.find(
+        (p) => String(p.id) === it.perihalId,
+      )?.kode;
+      const cek = cekPolaNomorSuratYhc({
+        nomorLengkap: it.nomorLengkap,
+        penerbitKode: pKode,
+        perihalKode: hKode,
+        tanggalIso: it.tanggalSurat,
+      });
+
+      if (cek.status === "KOSONG" || duplikatBatch || duplikatDb) {
+        diblokir++;
+        statusPerId.set(it.id, "blocked");
+      } else {
+        siapUnggah++;
+        if (cek.status === "PERLU_PERIKSA") perluPeriksa++;
+        statusPerId.set(it.id, "ready");
+      }
+    }
+
+    return {
+      masihMenganalisis,
+      siapUnggah,
+      diblokir,
+      perluPeriksa,
+      statusPerId,
+    };
+  }, [items, duplicateNomorSet, penerbitList, perihalList]);
+
+  function hapusItem(id: string) {
+    const ctrl = abortControllersRef.current.get(id);
+    if (ctrl) {
+      ctrl.abort();
+      abortControllersRef.current.delete(id);
+    }
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  }
+
+  function hapusSemuaDiblokir() {
+    const blockedIds = items
+      .filter((it) => analisisBatch.statusPerId.get(it.id) === "blocked")
+      .map((it) => it.id);
+    for (const id of blockedIds) {
+      abortControllersRef.current.get(id)?.abort();
+      abortControllersRef.current.delete(id);
+    }
+    setItems((prev) =>
+      prev.filter((it) => analisisBatch.statusPerId.get(it.id) !== "blocked"),
+    );
+  }
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (items.length === 0) {
+      setError("Pilih minimal satu file surat terlebih dahulu.");
       return;
     }
-    if (!nomorLengkap.trim()) {
-      setError("Nomor surat wajib diisi.");
+    if (analisisBatch.masihMenganalisis > 0) {
+      setError("Tunggu analisis deteksi otomatis selesai terlebih dahulu.");
       return;
     }
     if (visibilitas === "UNIT_KERJA" && targetUnitIds.length === 0) {
@@ -218,66 +384,84 @@ export function UploadSuratEksistingDialog({
       return;
     }
 
-    setUploading(true);
-    setError(null);
-    setProgress(5);
-    setStageLabel("Mengirim file...");
-
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("nomorLengkap", nomorLengkap.trim());
-    fd.append("penerbitId", penerbitId);
-    fd.append("perihalId", perihalId);
-    fd.append("tanggalSurat", tanggalSurat);
-    fd.append("perihalTeks", perihalTeks.trim());
-    fd.append("visibilitas", visibilitas);
-    fd.append("tataLetak", tataLetak);
-    if (isSkTerpilih) {
-      fd.append("subKategoriSk", subKategoriSk);
-    }
-    if (isPksTerpilih) {
-      fd.append("statusPengembalianPks", statusPengembalianPks);
-      if (pksUnitKerjaId !== "NONE") {
-        fd.append("pksUnitKerjaId", pksUnitKerjaId);
-      }
-    }
-    for (const id of targetUnitIds) {
-      fd.append("targetUnitIds", String(id));
-    }
-
-    const res = await uploadFormDataWithRealisticProgress<{
-      id: number;
-      nomorLengkap: string;
-    }>({
-      url: "/api/surat/upload",
-      formData: fd,
-      onProgress: (pct: number, _st: UploadStage, lbl?: string) => {
-        setProgress(pct);
-        if (lbl) setStageLabel(lbl);
-      },
-    });
-
-    setUploading(false);
-    if (!res.ok) {
-      setError(res.error);
-      toast.error(res.error);
+    const readyItems = items.filter(
+      (it) => analisisBatch.statusPerId.get(it.id) === "ready",
+    );
+    if (readyItems.length === 0) {
+      setError(
+        "Belum ada file yang siap diunggah. Lengkapi nomor surat atau hapus file duplikat.",
+      );
       return;
     }
 
-    toast.success(`Arsip surat ${res.data.nomorLengkap} berhasil diunggah.`);
+    let selesaiCount = 0;
+    const totalBatch = readyItems.length;
+
+    for (const it of readyItems) {
+      const perihalKode =
+        perihalList.find((p) => String(p.id) === it.perihalId)?.kode ?? "";
+      const isSk = perihalKode.toUpperCase() === "SK";
+      const isPks = isPerihalPks(perihalKode);
+
+      enqueueUpload({
+        name: it.nomorLengkap.trim() || it.file.name,
+        subtitle: `Arsip Surat Eksisting • ${it.file.name}`,
+        url: "/api/surat/upload",
+        buildFormData: () => {
+          const fd = new FormData();
+          fd.append("file", it.file);
+          fd.append("nomorLengkap", it.nomorLengkap.trim());
+          fd.append("penerbitId", it.penerbitId);
+          fd.append("perihalId", it.perihalId);
+          fd.append("tanggalSurat", it.tanggalSurat);
+          fd.append("perihalTeks", it.perihalTeks.trim());
+          fd.append("visibilitas", visibilitas);
+          fd.append("tataLetak", it.tataLetak);
+          if (isSk) {
+            fd.append("subKategoriSk", it.subKategoriSk);
+          }
+          if (isPks) {
+            fd.append("statusPengembalianPks", it.statusPengembalianPks);
+            if (it.pksUnitKerjaId !== "NONE") {
+              fd.append("pksUnitKerjaId", it.pksUnitKerjaId);
+            }
+          }
+          for (const uid of targetUnitIds) {
+            fd.append("targetUnitIds", String(uid));
+          }
+          return fd;
+        },
+        onSuccess: () => {
+          selesaiCount++;
+          if (selesaiCount === totalBatch || selesaiCount === 1) {
+            router.refresh();
+          }
+        },
+      });
+    }
+
+    toast.success(
+      totalBatch === 1
+        ? `1 arsip surat masuk antrean unggah di latar belakang.`
+        : `${totalBatch} arsip surat masuk antrean unggah di latar belakang.`,
+    );
+
+    if (analisisBatch.diblokir > 0) {
+      toast.info(
+        `${analisisBatch.diblokir} file bermasalah/duplikat dilewati dan tidak ikut diunggah.`,
+      );
+    }
+
     setOpen(false);
-    resetForm();
-    router.refresh();
+    resetSemua();
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!uploading) {
-          setOpen(v);
-          if (!v) resetForm();
-        }
+        setOpen(v);
+        if (!v) resetSemua();
       }}
     >
       <DialogTrigger asChild>
@@ -287,7 +471,7 @@ export function UploadSuratEksistingDialog({
           disabled={!driveConnected}
           title={
             driveConnected
-              ? "Unggah file surat keluar yang sudah terbit sebelumnya"
+              ? "Unggah satu atau banyak file surat keluar eksisting sekaligus"
               : "Hubungkan Google Drive terlebih dahulu"
           }
         >
@@ -295,12 +479,13 @@ export function UploadSuratEksistingDialog({
           Upload Surat Eksisting
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Upload Arsip Surat Keluar Eksisting</DialogTitle>
           <DialogDescription>
-            Pilih file PDF/DOCX/scan surat keluar yang sudah terbit — sistem
-            otomatis membaca nomor surat, tipe/perihal, penerbit, dan tanggalnya.
+            Pilih satu atau banyak file (PDF, DOCX, scan) sekaligus. Sistem
+            otomatis membaca nomor surat, memvalidasi pola resmi YHC, mendeteksi
+            duplikat, lalu mengunggahnya di latar belakang.
           </DialogDescription>
         </DialogHeader>
 
@@ -312,335 +497,195 @@ export function UploadSuratEksistingDialog({
             </Alert>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="se-file">
-              File Surat (PDF, DOCX, Gambar — maks. 15 MB)
-            </Label>
-            <Input
-              id="se-file"
+          {/* Area Dropzone Multi-File */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            className={cn(
+              "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors",
+              dragOver
+                ? "border-blue-500 bg-blue-50/70 dark:border-blue-400 dark:bg-blue-950/30"
+                : "border-slate-300/90 bg-slate-50/60 hover:border-[#11284b]/50 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/40 dark:hover:border-blue-500/50",
+            )}
+          >
+            <FolderUp className="size-6 text-[#11284b] dark:text-blue-400" />
+            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+              Seret &amp; lepas banyak file surat ke sini, atau klik untuk memilih
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              PDF, DOC/DOCX, JPG/PNG/WEBP • Maks. 15 MB per file • Bisa tambah
+              bertahap
+            </p>
+            <input
+              ref={fileInputRef}
               type="file"
-              disabled={uploading}
+              multiple
               accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
+              className="hidden"
               onChange={(e) => {
-                const f = e.target.files?.[0] ?? null;
-                setFile(f);
-                if (f) {
-                  setPerihalTeks(
-                    f.name.replace(/\.[^/.]+$/, "").replace(/[_]+/g, " "),
-                  );
-                  void jalankanDeteksiOtomatis(f);
-                } else {
-                  setDeteksi(null);
-                  setDetecting(false);
+                if (e.target.files?.length) {
+                  tambahkanFile(e.target.files);
+                  e.target.value = "";
                 }
               }}
             />
           </div>
 
-          {detecting && (
-            <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs font-medium text-[#11284b] dark:border-blue-800/60 dark:bg-blue-950/30 dark:text-blue-200">
-              <Loader2 className="size-3.5 shrink-0 animate-spin" />
-              <span>Menganalisis isi dokumen untuk mendeteksi nomor &amp; tipe surat...</span>
-            </div>
-          )}
-
-          {!detecting && deteksi && (
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/50">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                  {deteksi.fieldTerdeteksi.length > 0 ? (
-                    <Sparkles className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <AlertCircle className="size-3.5 text-amber-600 dark:text-amber-400" />
-                  )}
-                  <span>
-                    {deteksi.fieldTerdeteksi.length > 0
-                      ? "Metadata Terdeteksi Otomatis"
-                      : "Deteksi Otomatis Tidak Menemukan Pola"}
+          {/* Ringkasan & Daftar Antrean File */}
+          {items.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {items.length} file dipilih
                   </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {deteksi.kategoriPenomoran && (
-                    <Badge
-                      variant="secondary"
-                      className="text-[10px] font-medium"
-                    >
-                      {KATEGORI_PENOMORAN_META[deteksi.kategoriPenomoran].label}
-                    </Badge>
+                  {analisisBatch.masihMenganalisis > 0 && (
+                    <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-300">
+                      <Loader2 className="size-3 animate-spin" />
+                      Menganalisis {analisisBatch.masihMenganalisis}...
+                    </span>
                   )}
-                  <Badge variant="outline" className="text-[10px]">
-                    Sumber: {LABEL_SUMBER_DETEKSI[deteksi.sumberDeteksi]}
-                  </Badge>
+                  {analisisBatch.siapUnggah > 0 && (
+                    <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="size-3" />
+                      {analisisBatch.siapUnggah} siap unggah
+                    </span>
+                  )}
+                  {analisisBatch.diblokir > 0 && (
+                    <span className="inline-flex items-center gap-1 font-medium text-rose-700 dark:text-rose-300">
+                      <AlertCircle className="size-3" />
+                      {analisisBatch.diblokir} perlu diperbaiki / duplikat
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {analisisBatch.diblokir > 0 && (
+                    <button
+                      type="button"
+                      onClick={hapusSemuaDiblokir}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline dark:text-rose-400"
+                    >
+                      <Trash2 className="size-3" />
+                      Hapus yg Bermasalah
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetSemua}
+                    className="text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:underline dark:text-slate-400 dark:hover:text-slate-200"
+                  >
+                    Kosongkan
+                  </button>
                 </div>
               </div>
 
-              {deteksi.fieldTerdeteksi.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  {deteksi.fieldTerdeteksi.map((f) => (
-                    <span
-                      key={f}
-                      className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                    >
-                      <CheckCircle2 className="size-3" />
-                      {f}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {deteksi.catatanDeteksi.length > 0 && (
-                <ul className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                  {deteksi.catatanDeteksi.map((note, idx) => (
-                    <li key={idx}>• {note}</li>
-                  ))}
-                </ul>
-              )}
-
-              {deteksi.duplikatSurat &&
-                deteksi.duplikatSurat.nomorLengkap === nomorLengkap.trim() && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
-                    <span className="flex items-center gap-1.5">
-                      <AlertTriangle className="size-3.5 shrink-0" />
-                      Nomor surat ini sudah terdaftar di arsip.
-                    </span>
-                    <Link
-                      href={`/surat/${deteksi.duplikatSurat.id}`}
-                      target="_blank"
-                      className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
-                    >
-                      Lihat Surat
-                      <ExternalLink className="size-3" />
-                    </Link>
-                  </div>
-                )}
+              <div className="max-h-[340px] space-y-2 overflow-y-auto pr-0.5">
+                {items.map((item) => {
+                  const norm = item.nomorLengkap.trim().toUpperCase();
+                  return (
+                    <UploadSuratEksistingItemCard
+                      key={item.id}
+                      item={item}
+                      isDuplicateInBatch={
+                        Boolean(norm) && duplicateNomorSet.has(norm)
+                      }
+                      penerbitList={penerbitList}
+                      perihalList={perihalList}
+                      unitKerjaList={unitKerjaList}
+                      onUpdate={(patch) =>
+                        setItems((prev) =>
+                          prev.map((it) =>
+                            it.id === item.id ? { ...it, ...patch } : it,
+                          ),
+                        )
+                      }
+                      onRemove={() => hapusItem(item.id)}
+                    />
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Pengaturan Visibilitas Bersama untuk Batch */}
+          <div className="space-y-2.5 rounded-lg border border-slate-200/80 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-900/40">
             <div className="space-y-1.5">
-              <Label htmlFor="se-nomor">Nomor Surat *</Label>
-              <Input
-                id="se-nomor"
-                required
-                disabled={uploading}
-                value={nomorLengkap}
-                onChange={(e) => setNomorLengkap(e.target.value)}
-                placeholder="102/HC/SKUM-PMH/XI/2026"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="se-tgl">Tanggal Surat *</Label>
-              <Input
-                id="se-tgl"
-                type="date"
-                required
-                disabled={uploading}
-                value={tanggalSurat}
-                onChange={(e) => setTanggalSurat(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Penerbit *</Label>
+              <Label className="text-xs">
+                Visibilitas Arsip {items.length > 1 ? "(Berlaku untuk Semua File)" : ""}
+              </Label>
               <Select
-                value={penerbitId}
-                onValueChange={setPenerbitId}
-                disabled={uploading}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Pilih penerbit" />
-                </SelectTrigger>
-                <SelectContent>
-                  {penerbitList.map((p) => (
-                    <SelectItem key={p.id} value={String(p.id)}>
-                      {p.kode} — {p.nama}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Kategori Perihal / Tipe *</Label>
-              <Select
-                value={perihalId}
-                onValueChange={(val) => {
-                  setPerihalId(val);
-                  const found = perihalList.find((p) => String(p.id) === val);
-                  const kode = found?.kode.toUpperCase() ?? "";
-                  if (kode === "STG") setTataLetak("SURAT_TUGAS");
-                  else if (kode === "IM") setTataLetak("INTERNAL_MEMO");
-                  else setTataLetak("SURAT_RESMI");
-                }}
-                disabled={uploading}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Pilih perihal" />
-                </SelectTrigger>
-                <SelectContent>
-                  {perihalList.map((p) => (
-                    <SelectItem key={p.id} value={String(p.id)}>
-                      {p.kode} — {p.nama}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {isSkTerpilih && (
-            <div className="space-y-1.5">
-              <Label>Sub-Kategori SK</Label>
-              <Select
-                value={subKategoriSk}
-                onValueChange={setSubKategoriSk}
-                disabled={uploading}
+                value={visibilitas}
+                onValueChange={(v) => setVisibilitas(v as VisibilitasSurat)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {SUB_KATEGORI_SK_LIST.map((sub) => (
-                    <SelectItem key={sub.kode} value={sub.kode}>
-                      {sub.judul}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="SEMUA_KARYAWAN">Semua Karyawan</SelectItem>
+                  <SelectItem value="UNIT_KERJA">Unit Kerja Tertentu</SelectItem>
+                  <SelectItem value="KEPALA_UNIT">Khusus Kepala Unit</SelectItem>
+                  <SelectItem value="EKSEKUTIF">Khusus Eksekutif</SelectItem>
+                  <SelectItem value="ADMIN_ONLY">
+                    Admin Only (Khusus Admin Utama)
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          )}
 
-          {isPksTerpilih && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {visibilitas === "UNIT_KERJA" && (
               <div className="space-y-1.5">
-                <Label>Status Pengembalian PKS</Label>
-                <Select
-                  value={statusPengembalianPks}
-                  onValueChange={(v) =>
-                    setStatusPengembalianPks(v as StatusPengembalianPks)
-                  }
-                  disabled={uploading}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="SUDAH_KEMBALI">
-                      Sudah Kembali (Final)
-                    </SelectItem>
-                    <SelectItem value="BELUM_KEMBALI">
-                      Belum Kembali (Perlu Dipantau)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Unit Pemohon / PIC PKS</Label>
-                <Select
-                  value={pksUnitKerjaId}
-                  onValueChange={setPksUnitKerjaId}
-                  disabled={uploading}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Pilih unit PIC" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="NONE">— Tidak ditentukan —</SelectItem>
-                    {unitKerjaList.map((u) => (
-                      <SelectItem key={u.id} value={String(u.id)}>
-                        {u.kode} — {u.nama}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="se-perihal">Judul / Perihal Surat</Label>
-            <Input
-              id="se-perihal"
-              disabled={uploading}
-              value={perihalTeks}
-              onChange={(e) => setPerihalTeks(e.target.value)}
-              placeholder="Contoh: Surat Tugas Kunjungan Kerja"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Visibilitas Dokumen</Label>
-            <Select
-              value={visibilitas}
-              defaultValue="ADMIN_ONLY"
-              onValueChange={(v) => setVisibilitas(v as VisibilitasSurat)}
-              disabled={uploading}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="SEMUA_KARYAWAN">Semua Karyawan</SelectItem>
-                <SelectItem value="UNIT_KERJA">Unit Kerja Tertentu</SelectItem>
-                <SelectItem value="KEPALA_UNIT">Khusus Kepala Unit</SelectItem>
-                <SelectItem value="EKSEKUTIF">Khusus Eksekutif</SelectItem>
-                <SelectItem value="ADMIN_ONLY">
-                  Admin Only (Khusus Admin Utama)
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {visibilitas === "UNIT_KERJA" && (
-            <div className="space-y-1.5">
-              <Label>Unit Kerja Tujuan</Label>
-              <UnitMultiSelect
-                unitList={unitKerjaList}
-                selectedIds={targetUnitIds}
-                onChange={setTargetUnitIds}
-              />
-            </div>
-          )}
-
-          {uploading && (
-            <div className="space-y-1.5 rounded-lg border border-blue-100 bg-blue-50/60 p-3 dark:border-blue-900/50 dark:bg-blue-950/30">
-              <div className="flex items-center justify-between text-xs font-medium text-[#11284b] dark:text-blue-200">
-                <span className="truncate">{stageLabel}</span>
-                <span>{progress}%</span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900/50">
-                <div
-                  className="h-full rounded-full bg-[#11284b] transition-all duration-300 dark:bg-blue-400"
-                  style={{ width: `${progress}%` }}
+                <Label className="text-xs">Unit Kerja Tujuan</Label>
+                <UnitMultiSelect
+                  unitList={unitKerjaList}
+                  selectedIds={targetUnitIds}
+                  onChange={setTargetUnitIds}
                 />
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"
-              disabled={uploading}
               onClick={() => setOpen(false)}
             >
               Batal
             </Button>
             <Button
               type="submit"
-              disabled={uploading || detecting || !file}
-              className="bg-[#11284b] hover:bg-[#1a3b70] text-white"
+              disabled={
+                analisisBatch.masihMenganalisis > 0 ||
+                analisisBatch.siapUnggah === 0
+              }
+              className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
             >
-              {uploading ? (
+              {analisisBatch.masihMenganalisis > 0 ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Mengunggah...
+                  Menganalisis ({analisisBatch.masihMenganalisis})...
                 </>
               ) : (
                 <>
                   <Upload className="size-4" />
-                  Simpan Arsip
+                  Unggah{" "}
+                  {analisisBatch.siapUnggah > 0
+                    ? `${analisisBatch.siapUnggah} Arsip`
+                    : "Arsip"}
                 </>
               )}
             </Button>

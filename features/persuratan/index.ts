@@ -13,6 +13,7 @@ export * from "./molecules/surat-paper-header";
 export * from "./molecules/surat-print-button";
 export * from "./molecules/template-preview-card";
 export * from "./molecules/template-gallery-strip";
+export * from "./molecules/upload-surat-eksisting-item-card";
 export * from "./organisms/surat-editor";
 export * from "./organisms/surat-generator-form";
 export * from "./organisms/surat-edit-form";
