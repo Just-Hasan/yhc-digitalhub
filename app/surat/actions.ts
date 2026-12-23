@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import { bolehBuatSurat, bolehHapusSurat, getCurrentUser } from "@/lib/akses";
+import { kirimNotifikasiBanyak } from "@/lib/notifikasi";
 import { prisma } from "@/lib/prisma";
 
 export async function bulkHapusSuratAction(
@@ -75,4 +76,95 @@ export async function updateStatusPengembalianPksAction(input: {
     } catch {
         return { ok: false, error: "Gagal memperbarui status pengembalian PKS." };
     }
+}
+
+/**
+ * Mengirim notifikasi lonceng real-time langsung ke Ketua Unit penanggung jawab PKS
+ * agar segera mengunggah scan bertanda tangan / melaporkan pengembalian berkas PKS.
+ */
+export async function kirimPengingatPksKeKetuaAction(input: {
+    suratId: number;
+}): Promise<
+    | { ok: true; penerimaNama: string; unitNama: string }
+    | { ok: false; error: string }
+> {
+    const user = await getCurrentUser();
+    if (!user) {
+        return { ok: false, error: "Sesi Anda telah berakhir. Silakan masuk kembali." };
+    }
+    if (!bolehBuatSurat(user)) {
+        return {
+            ok: false,
+            error: "Hanya Admin Utama yang dapat mengirim pengingat pengembalian PKS.",
+        };
+    }
+    if (!Number.isInteger(input.suratId) || input.suratId <= 0) {
+        return { ok: false, error: "ID surat tidak valid." };
+    }
+
+    const surat = await prisma.surat.findUnique({
+        where: { id: input.suratId },
+        select: {
+            id: true,
+            nomorLengkap: true,
+            perihalTeks: true,
+            unitKerjaId: true,
+            perihal: { select: { nama: true } },
+            unitKerja: { select: { id: true, kode: true, nama: true } },
+            targetUnits: {
+                select: {
+                    unitKerja: { select: { id: true, kode: true, nama: true } },
+                },
+            },
+        },
+    });
+
+    if (!surat) {
+        return { ok: false, error: "Dokumen PKS tidak ditemukan." };
+    }
+
+    const unitTarget =
+        surat.unitKerja ?? surat.targetUnits[0]?.unitKerja ?? null;
+
+    if (!unitTarget) {
+        return {
+            ok: false,
+            error:
+                "Unit Kerja pemohon PKS belum ditetapkan pada surat ini. Atur dulu Unit PIC PKS melalui Edit Surat.",
+        };
+    }
+
+    const ketuaRows = await prisma.user.findMany({
+        where: {
+            unitKerjaId: unitTarget.id,
+            jenjangJabatan: "KEPALA_UNIT",
+            statusAktif: true,
+            banned: { not: true },
+        },
+        select: { id: true, name: true },
+    });
+
+    if (ketuaRows.length === 0) {
+        return {
+            ok: false,
+            error: `Ketua Unit aktif untuk ${unitTarget.kode} — ${unitTarget.nama} belum terdaftar di sistem.`,
+        };
+    }
+
+    const judulPerihal = surat.perihalTeks || surat.perihal.nama;
+
+    await kirimNotifikasiBanyak({
+        userIds: ketuaRows.map((k) => k.id),
+        tipe: "SISTEM",
+        judul: "Pengingat Pengembalian Berkas PKS",
+        pesan: `Sekretariat YHC mengingatkan pengembalian PKS ${surat.nomorLengkap} (${judulPerihal}). Mohon unggah scan bertanda tangan atau laporkan berkas ke Sekretariat.`,
+        tautan: `/surat/${surat.id}`,
+        refKey: `pks-remind:${surat.id}:${Date.now()}`,
+    });
+
+    return {
+        ok: true,
+        penerimaNama: ketuaRows.map((k) => k.name).join(", "),
+        unitNama: `${unitTarget.kode} — ${unitTarget.nama}`,
+    };
 }

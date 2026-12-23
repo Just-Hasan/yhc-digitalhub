@@ -286,7 +286,7 @@ export function KbUploadFolderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Upload Folder ke Knowledge Base</DialogTitle>
           <DialogDescription>
@@ -295,7 +295,7 @@ export function KbUploadFolderDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="min-w-0 max-w-full space-y-4">
           <Alert className="border-amber-200 bg-amber-50/80 text-amber-950">
             <AlertCircle className="size-4 text-amber-700" />
             <AlertTitle className="text-xs font-semibold">

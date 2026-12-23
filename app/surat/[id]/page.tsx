@@ -1,5 +1,11 @@
 import { Badge, Button } from "@/components/shared/atoms";
-import { SuratStatusBadge, SuratVisibilitasBadge } from "@/features/persuratan";
+import {
+  PksReturnCard,
+  SuratPrintButton,
+  SuratStatusBadge,
+  SuratViewer,
+  SuratVisibilitasBadge,
+} from "@/features/persuratan";
 import {
   Alert,
   AlertDescription,
@@ -7,9 +13,10 @@ import {
   Card,
   CardContent,
 } from "@/components/shared/molecules";
-import { SuratPrintButton } from "@/features/persuratan";
-import { SuratViewer } from "@/features/persuratan";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  SuratDetailSkeleton,
+} from "@/components/shared/templates";
 import {
   PESAN_DOKUMEN_TIDAK_TERSEDIA,
   bolehBuatSurat,
@@ -17,9 +24,12 @@ import {
   bolehLihatDirektoriKaryawan,
   bolehLihatKerjaSama,
   bolehLihatSurat,
+  bolehUnggahPengembalianPks,
   getCurrentUser,
   isAdmin,
 } from "@/lib/akses";
+import { isPerihalPks } from "@/lib/nomor-surat";
+import { cariKetuaUnitKontak } from "@/lib/pks-helper";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
@@ -105,6 +115,21 @@ async function DetailSuratContent({
 
   const tanggalIso = surat.tanggalSurat.toISOString().slice(0, 10);
   const isiHtmlBersih = sanitizeSuratHtml(surat.isiHtml);
+  const adalahPks =
+    isPerihalPks(surat.perihal.kode) ||
+    surat.statusPengembalianPks !== "TIDAK_PERLU";
+  const unitPks = surat.unitKerja ?? surat.targetUnits[0]?.unitKerja ?? null;
+  const unitPksId =
+    surat.unitKerjaId ?? surat.targetUnits[0]?.unitKerjaId ?? null;
+  const ketuaUnitPks = adalahPks ? await cariKetuaUnitKontak(unitPksId) : null;
+  const bisaUnggahScanPks = adalahPks
+    ? bolehUnggahPengembalianPks(user, surat)
+    : false;
+  const tanggalKembaliLabel = surat.tanggalKembaliPks
+    ? formatTanggalSuratIndonesia(
+        surat.tanggalKembaliPks.toISOString().slice(0, 10),
+      )
+    : null;
 
   return (
     <DashboardTemplate
@@ -201,6 +226,25 @@ async function DetailSuratContent({
         </CardContent>
       </Card>
 
+      {/* Panel Pelacakan & Pengembalian Berkas PKS (khusus surat PKS) */}
+      {adalahPks && (
+        <PksReturnCard
+          suratId={surat.id}
+          nomorLengkap={surat.nomorLengkap}
+          perihalTeks={surat.perihalTeks || surat.perihal.nama}
+          statusPengembalianPks={surat.statusPengembalianPks}
+          tanggalKembaliLabel={tanggalKembaliLabel}
+          catatanPks={surat.catatanPks}
+          unitKode={unitPks?.kode ?? null}
+          unitNama={unitPks?.nama ?? null}
+          ketuaUnit={ketuaUnitPks}
+          hasUploadedScan={Boolean(surat.driveFileId)}
+          namaFileScan={surat.namaFileAsli}
+          isAdminUser={isAdmin(user)}
+          bisaUnggahScan={bisaUnggahScanPks}
+        />
+      )}
+
       {/* Kanvas dokumen A4 atau file lampiran unggahan eksisting */}
       {surat.sumberArsip === "UPLOAD_EKSISTING" && surat.driveFileId ? (
         <Card className="border-slate-200/80">
@@ -252,13 +296,7 @@ export default function DetailSuratPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat dokumen surat...
-        </div>
-      }
-    >
+    <Suspense fallback={<SuratDetailSkeleton />}>
       <DetailSuratContent params={params} />
     </Suspense>
   );

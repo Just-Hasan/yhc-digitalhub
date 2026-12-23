@@ -11,10 +11,13 @@ import {
   isAdmin,
 } from "@/lib/akses";
 import { prisma } from "@/lib/prisma";
-import { Button, Skeleton } from "@/components/shared/atoms";
+import { Button } from "@/components/shared/atoms";
 import { KerjaSamaBoard, type KerjaSamaItem } from "@/features/kerja-sama";
 import type { KategoriKegiatanKustomItem } from "@/lib/kerja-sama-utils";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  KerjaSamaSkeleton,
+} from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf",
@@ -198,20 +201,7 @@ async function KerjaSamaContent() {
 
 export default function KerjaSamaPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-14 w-full rounded-xl" />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <Skeleton className="h-80 rounded-xl" />
-            <Skeleton className="h-80 rounded-xl" />
-            <Skeleton className="h-80 rounded-xl" />
-            <Skeleton className="h-80 rounded-xl" />
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<KerjaSamaSkeleton />}>
       <KerjaSamaContent />
     </Suspense>
   );

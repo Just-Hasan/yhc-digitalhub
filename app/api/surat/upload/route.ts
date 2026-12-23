@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import type {
   StatusPengembalianPks,
+  TataLetakSurat,
   VisibilitasSurat,
 } from "@/generated/prisma/client";
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
@@ -36,6 +37,12 @@ const VISIBILITAS_VALID = new Set<VisibilitasSurat>([
   "ADMIN_ONLY",
 ]);
 const SUB_KATEGORI_SK_VALID = new Set(SUB_KATEGORI_SK_LIST.map((s) => s.kode));
+const TATA_LETAK_VALID = new Set<TataLetakSurat>([
+  "SURAT_RESMI",
+  "SURAT_TUGAS",
+  "INTERNAL_MEMO",
+  "BLANK_CANVAS",
+]);
 
 function encodeLine(payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(payload)}\n`);
@@ -76,6 +83,14 @@ export async function POST(request: Request) {
   const statusPksRaw = String(
     formData.get("statusPengembalianPks") ?? "",
   ).trim() as StatusPengembalianPks;
+  const pksUnitKerjaIdRaw = Number(formData.get("pksUnitKerjaId") ?? "");
+  const pksUnitKerjaId =
+    Number.isInteger(pksUnitKerjaIdRaw) && pksUnitKerjaIdRaw > 0
+      ? pksUnitKerjaIdRaw
+      : null;
+  const tataLetakRaw = String(
+    formData.get("tataLetak") ?? "",
+  ).trim() as TataLetakSurat;
   const targetUnitIdsRaw = formData.getAll("targetUnitIds");
 
   if (!(file instanceof File) || file.size === 0) {
@@ -239,6 +254,16 @@ export async function POST(request: Request) {
             : "BELUM_KEMBALI"
           : "TIDAK_PERLU";
 
+        const defaultTataLetak: TataLetakSurat =
+          perihal.kode.trim().toUpperCase() === "STG"
+            ? "SURAT_TUGAS"
+            : perihal.kode.trim().toUpperCase() === "IM"
+              ? "INTERNAL_MEMO"
+              : "SURAT_RESMI";
+        const tataLetakFinal: TataLetakSurat = TATA_LETAK_VALID.has(tataLetakRaw)
+          ? tataLetakRaw
+          : defaultTataLetak;
+
         const created = await prisma.surat.create({
           data: {
             nomorUrut: nextUrut,
@@ -254,14 +279,18 @@ export async function POST(request: Request) {
             tanggalSurat: new Date(`${tanggalSuratRaw}T00:00:00.000Z`),
             penerbitId: penerbit.id,
             perihalId: perihal.id,
-            tataLetak: "SURAT_RESMI",
+            tataLetak: tataLetakFinal,
             sumberArsip: "UPLOAD_EKSISTING",
             perihalTeks: (perihalTeks || namaFileAsli).slice(0, 255),
             isiHtml: `<p>Arsip surat keluar hasil unggahan dokumen (${namaFileAsli}).</p>`,
             status: "FINAL",
             visibilitas: visibilitasRaw,
-            unitKerjaId:
-              visibilitasRaw === "UNIT_KERJA" ? targetUnitIds[0] : null,
+            unitKerjaId: perihalPks
+              ? pksUnitKerjaId ??
+                (visibilitasRaw === "UNIT_KERJA" ? targetUnitIds[0] : null)
+              : visibilitasRaw === "UNIT_KERJA"
+                ? targetUnitIds[0]
+                : null,
             pembuatId: user.id,
             driveFileId: uploaded.id,
             namaFileAsli,

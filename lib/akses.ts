@@ -72,6 +72,54 @@ export function bolehBuatSurat(
 }
 
 /**
+ * Hanya Admin Utama dan Admin Unit yang dapat melihat/mengakses Galeri Template Surat.
+ */
+export function bolehAksesGaleriTemplate(
+  user:
+    | Pick<AuthUser, "role" | "isAdminUnit" | "unitKerjaId">
+    | null
+    | undefined,
+): boolean {
+  return isAdmin(user) || isAdminUnit(user);
+}
+
+/**
+ * Apakah user berhak mengunggah scan PKS bertanda tangan untuk pengembalian arsip:
+ * Admin Utama selalu boleh; selain itu Ketua Unit, Admin Unit, atau Tim Partnership
+ * dari unit pemohon PKS (atau pembuat surat).
+ */
+export function bolehUnggahPengembalianPks(
+  user:
+    | Pick<
+        AuthUser,
+        "id" | "role" | "jenjangJabatan" | "unitKerjaId" | "isAdminUnit" | "isTimPartnership"
+      >
+    | null
+    | undefined,
+  surat: {
+    unitKerjaId: number | null;
+    pembuatId: string | null;
+    targetUnits?: Array<{ unitKerjaId: number }>;
+  },
+): boolean {
+  if (!user) return false;
+  if (isAdmin(user)) return true;
+  if (surat.pembuatId && surat.pembuatId === user.id) return true;
+  if (user.unitKerjaId == null) return false;
+
+  const isPejabatUnit =
+    user.jenjangJabatan === "KEPALA_UNIT" ||
+    Boolean(user.isAdminUnit) ||
+    Boolean(user.isTimPartnership);
+  if (!isPejabatUnit) return false;
+
+  if (surat.unitKerjaId === user.unitKerjaId) return true;
+  return Boolean(
+    surat.targetUnits?.some((t) => t.unitKerjaId === user.unitKerjaId),
+  );
+}
+
+/**
  * Hanya Admin yang berhak menghapus surat (satuan maupun bulk delete).
  */
 export function bolehHapusSurat(

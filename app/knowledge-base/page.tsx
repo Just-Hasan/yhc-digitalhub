@@ -9,8 +9,10 @@ import {
 } from "@/lib/akses";
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Skeleton } from "@/components/shared/atoms";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  KnowledgeBaseSkeleton,
+} from "@/components/shared/templates";
 import {
   KnowledgeBaseManager,
   type KnowledgeBaseFolderItem,
@@ -138,19 +140,7 @@ async function KnowledgeBaseContent() {
 
 export default function KnowledgeBasePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-16 w-full rounded-xl" />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Skeleton className="h-72 rounded-xl" />
-            <Skeleton className="h-72 rounded-xl" />
-            <Skeleton className="h-72 rounded-xl" />
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<KnowledgeBaseSkeleton />}>
       <KnowledgeBaseContent />
     </Suspense>
   );

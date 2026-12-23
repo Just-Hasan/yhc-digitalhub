@@ -111,6 +111,7 @@ model User {
   kbFoldersDibuat        KnowledgeBaseFolder[]
   mediaSuratDiunggah     MediaSurat[]
   driveIntegrations      GoogleDriveIntegration[]
+  notifikasi             Notifikasi[]
 
   @@index([unitKerjaId])
   @@map("user")
@@ -772,4 +773,30 @@ model GoogleDriveIntegration {
   connectedBy User? @relation(fields: [connectedById], references: [id], onDelete: SetNull)
 
   @@map("google_drive_integration")
+}
+
+// ---------- Notifikasi Real-Time Pengguna ----------
+
+enum TipeNotifikasi {
+  REQUEST_AKSES_DOKUMEN
+  KEPUTUSAN_AKSES_DOKUMEN
+  SISTEM
+}
+
+model Notifikasi {
+  id        Int            @id @default(autoincrement())
+  userId    String
+  tipe      TipeNotifikasi @default(SISTEM)
+  judul     String         @db.VarChar(180)
+  pesan     String         @db.Text
+  tautan    String?        @db.VarChar(255)
+  refKey    String?        @db.VarChar(100)
+  dibacaAt  DateTime?
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dibacaAt, createdAt])
+  @@index([userId, createdAt])
+  @@map("notifikasi")
 }

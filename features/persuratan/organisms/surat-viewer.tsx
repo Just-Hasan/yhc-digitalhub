@@ -484,7 +484,7 @@ export function SuratViewer({
                             </div>
 
                             <div
-                                className="relative mx-auto box-border h-[1123px] w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-md"
+                                className="surat-paper-protected relative mx-auto box-border h-[1123px] w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-md"
                                 style={screenPageStyle}
                             >
                                 {/* Garis bantu halus area kop fisik pada mode Blank Canvas (tidak ikut cetak) */}

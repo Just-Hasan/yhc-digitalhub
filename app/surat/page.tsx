@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import {
+  bolehAksesGaleriTemplate,
   bolehBuatSurat,
   bolehHapusSurat,
   bolehKelolaInventaris,
@@ -14,17 +15,19 @@ import {
 } from "@/lib/akses";
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { Button, Skeleton } from "@/components/shared/atoms";
+import { Button } from "@/components/shared/atoms";
 import {
   PksWarningBanner,
   TemplateGalleryStrip,
-  type PksBelumKembaliItem,
   type SuratListItemData,
 } from "@/features/persuratan";
 import { SuratListCard } from "@/features/persuratan";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  SuratListSkeleton,
+} from "@/components/shared/templates";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
-import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
+import { ambilDaftarPksBelumKembali } from "@/lib/pks-helper";
 import { UploadSuratEksistingDialog } from "@/features/persuratan";
 
 const LABEL_JENJANG: Record<string, string> = {
@@ -47,40 +50,51 @@ async function DaftarSuratContent({
   const perihalKode = resolvedParams.perihal?.trim().toUpperCase() || "";
   const subSkKode = resolvedParams.subSk?.trim().toUpperCase() || "";
 
-  const [unitKerja, suratRows, perihalList, penerbitList, unitKerjaList, driveConnected] =
-    await Promise.all([
-      user.unitKerjaId
-        ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
-        : Promise.resolve(null),
-      prisma.surat.findMany({
-        where: filterAksesSurat(user),
-        include: {
-          penerbit: { select: { kode: true, nama: true } },
-          perihal: { select: { kode: true, nama: true } },
-          unitKerja: { select: { id: true, nama: true } },
-          pembuat: { select: { name: true } },
-          targetUnits: {
-            select: {
-              unitKerja: { select: { id: true, kode: true, nama: true } },
-            },
-            orderBy: { unitKerja: { nama: "asc" } },
+  const bisaBuatSurat = bolehBuatSurat(user);
+  const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
+
+  const [
+    unitKerja,
+    suratRows,
+    perihalList,
+    penerbitList,
+    unitKerjaList,
+    driveConnected,
+    pksBelumKembali,
+  ] = await Promise.all([
+    user.unitKerjaId
+      ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
+      : Promise.resolve(null),
+    prisma.surat.findMany({
+      where: filterAksesSurat(user),
+      include: {
+        penerbit: { select: { kode: true, nama: true } },
+        perihal: { select: { kode: true, nama: true } },
+        unitKerja: { select: { id: true, nama: true } },
+        pembuat: { select: { name: true } },
+        targetUnits: {
+          select: {
+            unitKerja: { select: { id: true, kode: true, nama: true } },
           },
+          orderBy: { unitKerja: { nama: "asc" } },
         },
-      }),
-      prisma.perihal.findMany({
-        orderBy: { kode: "asc" },
-        select: { id: true, kode: true, nama: true },
-      }),
-      prisma.penerbit.findMany({
-        orderBy: { kode: "asc" },
-        select: { id: true, kode: true, nama: true },
-      }),
-      prisma.unitKerja.findMany({
-        orderBy: { nama: "asc" },
-        select: { id: true, kode: true, nama: true },
-      }),
-      isGoogleDriveConnected(),
-    ]);
+      },
+    }),
+    prisma.perihal.findMany({
+      orderBy: { kode: "asc" },
+      select: { id: true, kode: true, nama: true },
+    }),
+    prisma.penerbit.findMany({
+      orderBy: { kode: "asc" },
+      select: { id: true, kode: true, nama: true },
+    }),
+    prisma.unitKerja.findMany({
+      orderBy: { nama: "asc" },
+      select: { id: true, kode: true, nama: true },
+    }),
+    isGoogleDriveConnected(),
+    bisaBuatSurat ? ambilDaftarPksBelumKembali() : Promise.resolve([]),
+  ]);
 
   const items: SuratListItemData[] = suratRows.map((row) => ({
     id: row.id,
@@ -108,27 +122,6 @@ async function DaftarSuratContent({
     pembuatNama: row.pembuat?.name ?? null,
     targetUnits: row.targetUnits.map((t) => t.unitKerja),
   }));
-
-  const bisaBuatSurat = bolehBuatSurat(user);
-  const jenjangLabel = LABEL_JENJANG[user.jenjangJabatan ?? "STAF"];
-
-  const pksBelumKembali: PksBelumKembaliItem[] = bisaBuatSurat
-    ? suratRows
-        .filter(
-          (row) =>
-            row.statusPengembalianPks === "BELUM_KEMBALI" &&
-            row.status !== "BATAL",
-        )
-        .map((row) => ({
-          id: row.id,
-          nomorLengkap: row.nomorLengkap,
-          perihalTeks: row.perihalTeks || row.perihal.nama,
-          tanggalLabel: formatTanggalSuratIndonesia(
-            row.tanggalSurat.toISOString().slice(0, 10),
-          ),
-          catatanPks: row.catatanPks,
-        }))
-    : [];
 
   return (
     <DashboardTemplate
@@ -172,7 +165,7 @@ async function DaftarSuratContent({
         <PksWarningBanner items={pksBelumKembali} />
       )}
 
-      {bisaBuatSurat && <TemplateGalleryStrip />}
+      {bolehAksesGaleriTemplate(user) && <TemplateGalleryStrip />}
 
       <SuratListCard
         key={`${perihalKode}:${subSkKode}`}
@@ -196,15 +189,7 @@ export default function DaftarSuratPage({
   searchParams: Promise<{ perihal?: string; subSk?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-56" />
-          <Skeleton className="h-44 w-full rounded-xl" />
-          <Skeleton className="h-72 w-full rounded-xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<SuratListSkeleton />}>
       <DaftarSuratContent searchParams={searchParams} />
     </Suspense>
   );

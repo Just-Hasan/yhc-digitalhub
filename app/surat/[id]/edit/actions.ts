@@ -27,6 +27,7 @@ export interface UpdateSuratInput {
     subKategoriSk?: string | null;
     statusPengembalianPks?: StatusPengembalianPks;
     catatanPks?: string | null;
+    pksUnitKerjaId?: number | null;
     pakaiKopDigital?: boolean;
     kotaSurat?: string;
     fontId?: string;
@@ -200,9 +201,15 @@ export async function updateSuratAction(
                         ? { catatanPks: input.catatanPks?.trim() || null }
                         : {}),
                     unitKerjaId:
-                        input.visibilitas === "UNIT_KERJA"
-                            ? (targetUnitIds[0] ?? null)
-                            : suratLama.unitKerjaId,
+                        input.pksUnitKerjaId !== undefined
+                            ? input.pksUnitKerjaId &&
+                              Number.isInteger(input.pksUnitKerjaId) &&
+                              input.pksUnitKerjaId > 0
+                                ? input.pksUnitKerjaId
+                                : null
+                            : input.visibilitas === "UNIT_KERJA"
+                              ? (targetUnitIds[0] ?? null)
+                              : suratLama.unitKerjaId,
                     ...(input.visibilitas === "UNIT_KERJA"
                         ? {
                             targetUnits: {

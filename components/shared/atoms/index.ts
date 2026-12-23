@@ -23,4 +23,9 @@ export * from "./navigation-menu";
 export * from "./popover";
 export * from "./command";
 export { LogoBrand, type LogoBrandProps } from "./logo-brand";
+export {
+  DigitalHubLogo,
+  type DigitalHubLogoProps,
+} from "./digitalhub-logo";
+export { ThemeToggle } from "./theme-toggle";
 export * from "./pagination";

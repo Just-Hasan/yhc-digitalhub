@@ -1,54 +1,74 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
-import { Badge, Button } from "@/components/shared/atoms";
-import { updateStatusPengembalianPksAction } from "@/app/surat/actions";
+import {
+  AlertTriangle,
+  BellRing,
+  CheckCircle2,
+  ExternalLink,
+  FileCheck2,
+  Loader2,
+  MessageCircle,
+  PhoneCall,
+} from "lucide-react";
+import {
+  Badge,
+  Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Separator,
+} from "@/components/shared/atoms";
+import { kirimPengingatPksKeKetuaAction } from "@/app/surat/actions";
+import { buildWhatsAppUrl } from "@/lib/phone-utils";
+import type { PksBelumKembaliItem } from "@/lib/pks-helper";
+import {
+  PksTandaiKembaliDialog,
+  type PksTandaiKembaliTarget,
+} from "./pks-tandai-kembali-dialog";
 
-export interface PksBelumKembaliItem {
-  id: number;
-  nomorLengkap: string;
-  perihalTeks: string;
-  tanggalLabel: string;
-  catatanPks: string | null;
+export type { PksBelumKembaliItem };
+
+function buatPesanWaPengingatPks(item: PksBelumKembaliItem): string {
+  const sapaan = item.ketuaUnit?.nama
+    ? `Halo Bapak/Ibu ${item.ketuaUnit.nama},`
+    : "Halo Bapak/Ibu,";
+  return `${sapaan} kami dari Sekretariat Yayasan Hasnur Centre ingin mengingatkan pengembalian berkas PKS nomor ${item.nomorLengkap} (${item.perihalTeks}). Mohon berkenan mengunggah scan PKS bertanda tangan melalui YHC Digitalhub atau melaporkannya ke Sekretariat. Terima kasih.`;
 }
 
 /**
  * Molecule: Banner peringatan khusus panel Admin Utama apabila terdapat dokumen PKS
  * yang sudah diterbitkan nomornya namun belum dikembalikan.
+ * Dilengkapi aksi langsung "Hubungi Ketua" (WhatsApp + Notifikasi Lonceng Real-Time)
+ * dan tombol "Tandai Sudah Kembali".
  */
 export function PksWarningBanner({
   items,
 }: {
   items: PksBelumKembaliItem[];
 }) {
-  const router = useRouter();
-  const [processingId, setProcessingId] = useState<number | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [remindingId, setRemindingId] = useState<number | null>(null);
+  const [confirmTarget, setConfirmTarget] =
+    useState<PksTandaiKembaliTarget | null>(null);
 
   if (items.length === 0) return null;
 
-  function handleTandaiKembali(id: number, nomor: string) {
-    setProcessingId(id);
-    startTransition(async () => {
-      try {
-        const res = await updateStatusPengembalianPksAction({
-          suratId: id,
-          status: "SUDAH_KEMBALI",
-        });
-        if (!res.ok) {
-          toast.error(res.error);
-          return;
-        }
-        toast.success(`PKS ${nomor} ditandai sudah dikembalikan.`);
-        router.refresh();
-      } finally {
-        setProcessingId(null);
+  async function handleKirimNotifikasiKetua(item: PksBelumKembaliItem) {
+    setRemindingId(item.id);
+    try {
+      const res = await kirimPengingatPksKeKetuaAction({ suratId: item.id });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
       }
-    });
+      toast.success(
+        `Pengingat real-time terkirim ke Ketua Unit ${res.penerimaNama} (${res.unitNama}).`,
+      );
+    } finally {
+      setRemindingId(null);
+    }
   }
 
   return (
@@ -77,16 +97,21 @@ export function PksWarningBanner({
 
       <ul className="mt-3 divide-y divide-amber-200/70 rounded-lg border border-amber-200/80 bg-white/90">
         {items.slice(0, 5).map((item) => {
-          const busy = isPending && processingId === item.id;
+          const reminding = remindingId === item.id;
+          const waUrl = buildWhatsAppUrl(
+            item.ketuaUnit?.noTelepon,
+            buatPesanWaPengingatPks(item),
+          );
+
           return (
             <li
               key={item.id}
-              className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2.5 px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/surat/${item.id}/edit`}
+                    href={`/surat/${item.id}`}
                     className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#11284b] hover:underline"
                   >
                     {item.nomorLengkap}
@@ -95,41 +120,193 @@ export function PksWarningBanner({
                   <span className="text-[11px] text-slate-400">
                     • {item.tanggalLabel}
                   </span>
+                  {item.unitKode && (
+                    <Badge
+                      variant="secondary"
+                      className="h-5 px-1.5 text-[10px] font-semibold"
+                    >
+                      {item.unitKode}
+                    </Badge>
+                  )}
+                  {item.hasUploadedScan && (
+                    <Badge
+                      variant="outline"
+                      className="h-5 gap-1 border-emerald-300 bg-emerald-50 px-1.5 text-[10px] font-semibold text-emerald-800"
+                    >
+                      <FileCheck2 className="size-3" />
+                      Scan Diunggah
+                    </Badge>
+                  )}
                 </div>
+
                 <p className="truncate text-xs text-slate-700">
                   {item.perihalTeks}
                 </p>
-                {item.catatanPks && (
-                  <p className="truncate text-[11px] text-amber-800">
-                    Catatan: {item.catatanPks}
-                  </p>
-                )}
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
+                  {item.ketuaUnit ? (
+                    <span className="text-slate-600">
+                      Ketua Unit:{" "}
+                      <strong className="font-medium text-slate-800">
+                        {item.ketuaUnit.nama}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span className="text-amber-800/80">
+                      Unit PIC / Ketua Unit belum ditetapkan (
+                      <Link
+                        href={`/surat/${item.id}/edit`}
+                        className="underline hover:text-amber-950"
+                      >
+                        atur di Edit
+                      </Link>
+                      )
+                    </span>
+                  )}
+                  {item.catatanPks && (
+                    <span className="truncate text-amber-800">
+                      • Catatan: {item.catatanPks}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => handleTandaiKembali(item.id, item.nomorLengkap)}
-                className="h-7 shrink-0 border-emerald-300 bg-emerald-50/70 text-xs text-emerald-800 hover:bg-emerald-100"
-              >
-                {busy ? (
-                  <>
-                    <Loader2 className="size-3 animate-spin" />
-                    Memproses...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="size-3.5" />
-                    Tandai Sudah Kembali
-                  </>
-                )}
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {/* Tombol Hubungi Ketua Unit (WhatsApp + Notifikasi Lonceng Real-Time) */}
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 border-blue-200 bg-blue-50/70 px-2.5 text-xs text-[#11284b] hover:bg-blue-100/70"
+                    >
+                      <PhoneCall className="size-3" />
+                      Hubungi Ketua
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" sideOffset={6} className="w-72 p-3">
+                    {item.ketuaUnit ? (
+                      <div className="space-y-2.5">
+                        <div>
+                          <p className="text-xs font-semibold text-slate-900">
+                            {item.ketuaUnit.nama}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Ketua Unit {item.unitKode} — {item.unitNama}
+                          </p>
+                        </div>
+
+                        <Separator />
+
+                        <div className="space-y-1.5">
+                          {waUrl ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              asChild
+                              className="h-8 w-full justify-start gap-2 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+                            >
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <MessageCircle className="size-3.5" />
+                                Hubungi via WhatsApp
+                              </a>
+                            </Button>
+                          ) : (
+                            <div className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] text-slate-500">
+                              Nomor WhatsApp Ketua Unit belum diisi. Tambahkan
+                              melalui{" "}
+                              <Link
+                                href="/karyawan"
+                                className="font-medium text-[#11284b] underline"
+                              >
+                                Direktori Karyawan
+                              </Link>
+                              .
+                            </div>
+                          )}
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={reminding}
+                            onClick={() => void handleKirimNotifikasiKetua(item)}
+                            className="h-8 w-full justify-start gap-2 text-xs"
+                          >
+                            {reminding ? (
+                              <>
+                                <Loader2 className="size-3.5 animate-spin" />
+                                Mengirim Pengingat...
+                              </>
+                            ) : (
+                              <>
+                                <BellRing className="size-3.5 text-amber-600" />
+                                Kirim Pengingat ke Lonceng
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 text-xs">
+                        <p className="font-semibold text-slate-900">
+                          Ketua Unit Belum Ditetapkan
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-slate-500">
+                          Pilih dulu <strong>Unit Kerja Pemohon / PIC PKS</strong>{" "}
+                          pada halaman edit surat agar sistem dapat menghubungi
+                          Ketua Unit-nya secara langsung.
+                        </p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          asChild
+                          className="h-8 w-full text-xs"
+                        >
+                          <Link href={`/surat/${item.id}/edit`}>
+                            Atur Unit PIC PKS →
+                          </Link>
+                        </Button>
+                      </div>
+                    )}
+                  </PopoverContent>
+                </Popover>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setConfirmTarget({
+                      id: item.id,
+                      nomorLengkap: item.nomorLengkap,
+                      perihalTeks: item.perihalTeks,
+                      unitKode: item.unitKode,
+                      catatanPks: item.catatanPks,
+                      hasUploadedScan: item.hasUploadedScan,
+                    })
+                  }
+                  className="h-7 shrink-0 border-emerald-300 bg-emerald-50/70 px-2.5 text-xs text-emerald-800 hover:bg-emerald-100"
+                >
+                  <CheckCircle2 className="size-3.5" />
+                  Tandai Sudah Kembali
+                </Button>
+              </div>
             </li>
           );
         })}
       </ul>
+
+      <PksTandaiKembaliDialog
+        target={confirmTarget}
+        onClose={() => setConfirmTarget(null)}
+      />
 
       {items.length > 5 && (
         <div className="mt-2 text-right">

@@ -5,7 +5,7 @@ import { VantaNetBackground } from "@/features/auth";
  */
 export function LoginHeroPanel() {
   return (
-    <aside className="relative lg:w-[54%] bg-gradient-to-br from-[#071326] via-[#0e2447] to-[#17396e] text-white flex flex-col justify-between p-8 sm:p-12 lg:p-16 overflow-hidden">
+    <aside className="relative hidden lg:flex lg:w-[54%] bg-gradient-to-br from-[#071326] via-[#0e2447] to-[#17396e] text-white flex-col justify-between p-12 xl:p-16 overflow-hidden">
       {/* Latar animasi Vanta.js NET (jaringan = konektivitas antar unit kerja) */}
       <VantaNetBackground className="opacity-70" />
       <div

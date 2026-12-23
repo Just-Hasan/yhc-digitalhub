@@ -107,44 +107,125 @@ export interface TemplateGaleriItem {
   bodyAwalHtml: string;
 }
 
+export type KategoriFontSurat = "Sans-Serif" | "Serif" | "Monospace";
+
 export interface OpsiFontSurat {
   id: string;
   nama: string;
+  namaPendek: string;
+  kategori: KategoriFontSurat;
   css: string;
 }
 
 export const OPSI_FONT_SURAT: OpsiFontSurat[] = [
+  // Sans-Serif
   {
     id: "segoe",
-    nama: "Segoe UI / Calibri (Sans-Serif)",
+    nama: "Segoe UI / Calibri",
+    namaPendek: "Calibri",
+    kategori: "Sans-Serif",
     css: "'Segoe UI', Calibri, 'Liberation Sans', 'Noto Sans', Arial, sans-serif",
-  },
-  {
-    id: "cambria",
-    nama: "Cambria / Serif Resmi",
-    css: "Cambria, Caladea, 'Times New Roman', 'Liberation Serif', Georgia, serif",
-  },
-  {
-    id: "times",
-    nama: "Times New Roman (Serif Resmi)",
-    css: "'Times New Roman', 'Liberation Serif', 'Nimbus Roman', Times, Georgia, serif",
   },
   {
     id: "arial",
     nama: "Arial / Helvetica",
+    namaPendek: "Arial",
+    kategori: "Sans-Serif",
     css: "Arial, 'Liberation Sans', Helvetica, sans-serif",
   },
   {
+    id: "inter",
+    nama: "Inter / Modern Sans",
+    namaPendek: "Inter",
+    kategori: "Sans-Serif",
+    css: "Inter, 'Noto Sans', system-ui, -apple-system, sans-serif",
+  },
+  {
+    id: "verdana",
+    nama: "Verdana",
+    namaPendek: "Verdana",
+    kategori: "Sans-Serif",
+    css: "Verdana, Geneva, 'DejaVu Sans', sans-serif",
+  },
+  {
+    id: "tahoma",
+    nama: "Tahoma",
+    namaPendek: "Tahoma",
+    kategori: "Sans-Serif",
+    css: "Tahoma, Geneva, 'DejaVu Sans', sans-serif",
+  },
+  {
+    id: "trebuchet",
+    nama: "Trebuchet MS",
+    namaPendek: "Trebuchet MS",
+    kategori: "Sans-Serif",
+    css: "'Trebuchet MS', 'Lucida Grande', 'Lucida Sans Unicode', sans-serif",
+  },
+  {
+    id: "century",
+    nama: "Century Gothic",
+    namaPendek: "Century Gothic",
+    kategori: "Sans-Serif",
+    css: "'Century Gothic', 'Apple Gothic', 'URW Gothic', Futura, sans-serif",
+  },
+  // Serif
+  {
+    id: "times",
+    nama: "Times New Roman",
+    namaPendek: "Times New Roman",
+    kategori: "Serif",
+    css: "'Times New Roman', 'Liberation Serif', 'Nimbus Roman', Times, Georgia, serif",
+  },
+  {
+    id: "cambria",
+    nama: "Cambria",
+    namaPendek: "Cambria",
+    kategori: "Serif",
+    css: "Cambria, Caladea, 'Times New Roman', 'Liberation Serif', Georgia, serif",
+  },
+  {
     id: "georgia",
-    nama: "Georgia / Cambria (Serif)",
+    nama: "Georgia",
+    namaPendek: "Georgia",
+    kategori: "Serif",
     css: "Georgia, Cambria, 'Liberation Serif', serif",
   },
   {
+    id: "garamond",
+    nama: "Garamond",
+    namaPendek: "Garamond",
+    kategori: "Serif",
+    css: "Garamond, 'EB Garamond', 'URW Bookman', 'Times New Roman', serif",
+  },
+  {
+    id: "palatino",
+    nama: "Book Antiqua / Palatino",
+    namaPendek: "Palatino",
+    kategori: "Serif",
+    css: "'Book Antiqua', Palatino, 'Palatino Linotype', 'URW Palladio L', serif",
+  },
+  // Monospace
+  {
     id: "mono",
-    nama: "Courier New (Monospace)",
+    nama: "Courier New",
+    namaPendek: "Courier New",
+    kategori: "Monospace",
     css: "'Courier New', 'Liberation Mono', Courier, monospace",
   },
+  {
+    id: "consolas",
+    nama: "Consolas / Mono",
+    namaPendek: "Consolas",
+    kategori: "Monospace",
+    css: "Consolas, 'Ubuntu Mono', 'Liberation Mono', Menlo, monospace",
+  },
 ];
+
+export const OPSI_UKURAN_FONT_PT: readonly number[] = [
+  8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72,
+];
+
+export const DEFAULT_FONT_SIZE_PT = 10.5;
 
 export const DEFAULT_FONT_ID = "segoe";
 
@@ -643,17 +724,27 @@ export function rakitHeaderSuratSaja(header: DataHeaderSurat): string | null {
     const judul = escapeHtml(header.judulMemo?.trim() || "INTERNAL MEMO");
     const dariNama = escapeHtml(header.memoDari?.trim() || "-");
     const dariJabatan = header.memoDariJabatan?.trim()
-      ? `<br><span>${escapeHtml(header.memoDariJabatan.trim())}</span>`
+      ? `<br><em>${escapeHtml(header.memoDariJabatan.trim())}</em>`
       : "";
 
-    const ccBlok = header.memoCc?.trim()
-      ? `<p style="margin-top: 0.5rem;"><strong>Cc :</strong><br>${escapeHtml(
-        header.memoCc.trim(),
-      )}${header.memoCcJabatan?.trim()
-        ? `<br><span>${escapeHtml(header.memoCcJabatan.trim())}</span>`
-        : ""
-      }</p>`
+    const adaCc = Boolean(header.memoCc?.trim());
+    const ccNama = adaCc ? escapeHtml(header.memoCc!.trim()) : "";
+    const ccJabatan =
+      adaCc && header.memoCcJabatan?.trim()
+        ? `<br><em>${escapeHtml(header.memoCcJabatan.trim())}</em>`
+        : "";
+    const ccRows = adaCc
+      ? `
+    <tr data-layout="memo-label">
+      <td><p><strong>Cc :</strong></p></td>
+    </tr>
+    <tr data-layout="memo-value">
+      <td>
+        <p><strong>${ccNama}</strong>${ccJabatan}</p>
+      </td>
+    </tr>`
       : "";
+    const tanggalRowSpanAttr = adaCc ? ' rowspan="3"' : "";
 
     const kepadaHtml = formatMultilineAman(header.memoKepada);
     const perihalHtml = formatMultilineAman(header.perihalTeks);
@@ -667,36 +758,45 @@ export function rakitHeaderSuratSaja(header: DataHeaderSurat): string | null {
     const renderCheckList = (kolom: "kiri" | "kanan") =>
       OPSI_SIFAT_MEMO.filter((item) => item.kolom === kolom)
         .map((item) => {
-          const mark = dipilih.has(item.key) ? "&#9745;" : "&#9744;";
-          return `<p style="margin-bottom: 0.15rem;">${mark} ${item.label}</p>`;
+          const aktif = dipilih.has(item.key);
+          const mark = aktif ? "&#8730;" : "&nbsp;";
+          const labelHtml = aktif ? `<strong>${item.label}</strong>` : item.label;
+          return `<p style="margin-bottom: 0.22rem;"><span style="display: inline-block; width: 28px; text-align: center; border-bottom: 1px solid #1e293b; line-height: 1.05; margin-right: 8px; font-weight: 700;">${mark}</span>${labelHtml}</p>`;
         })
         .join("");
 
     return `
-<p style="text-align: center; margin-bottom: 0.85rem;">
+<p style="text-align: center; margin-bottom: 0.65rem;">
   <strong style="font-size: 13pt; letter-spacing: 0.03em;">${judul}</strong><br>
   <strong>Nomor : ${nomorAman}</strong>
 </p>
 <table data-layout="memo">
   <tbody>
-    <tr>
+    <tr data-layout="memo-label">
+      <td><p><strong>Dari :</strong></p></td>
+      <td><p><strong>Tanggal :</strong></p></td>
+    </tr>
+    <tr data-layout="memo-value">
       <td>
-        <p><strong>Dari :</strong><br>${dariNama}${dariJabatan}</p>
-        ${ccBlok}
+        <p><strong>${dariNama}</strong>${dariJabatan}</p>
+      </td>
+      <td${tanggalRowSpanAttr}>
+        <p>${escapeHtml(tanggalLabel)}</p>
+      </td>
+    </tr>${ccRows}
+    <tr data-layout="memo-label">
+      <td><p><strong>Kepada :</strong></p></td>
+      <td><p><strong>Perihal :</strong></p></td>
+    </tr>
+    <tr data-layout="memo-value">
+      <td>
+        <p>${kepadaHtml}</p>
       </td>
       <td>
-        <p><strong>Tanggal :</strong><br>${escapeHtml(tanggalLabel)}</p>
+        <p>${perihalHtml}</p>
       </td>
     </tr>
-    <tr>
-      <td>
-        <p><strong>Kepada :</strong><br>${kepadaHtml}</p>
-      </td>
-      <td>
-        <p><strong>Perihal :</strong><br>${perihalHtml}</p>
-      </td>
-    </tr>
-    <tr>
+    <tr data-layout="memo-checklist">
       <td>${renderCheckList("kiri")}</td>
       <td>${renderCheckList("kanan")}</td>
     </tr>
@@ -866,10 +966,38 @@ export function ekstrakDataEditSurat(params: {
         tableInner.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi),
       ).map((m) => m[1]);
 
-      // td[0]: Dari (+ opsional Cc)
-      if (tdList[0]) {
+      // Format baru + Cc terpisah (8 baris / 13 td, Tanggal rowspan="3").
+      // Format baru tanpa Cc (6 baris / 11 td): baris label Dari/Tanggal & Kepada/Perihal terpisah border.
+      // Format lama (4 baris / 7 td): label & isi berada di dalam sel yang sama.
+      const isFormatDenganBarisCc = tdList.length >= 13;
+      const isFormatLabelTerpisah = tdList.length >= 11;
+      const tdDari = isFormatLabelTerpisah ? tdList[2] : tdList[0];
+      const tdCcTerpisah = isFormatDenganBarisCc ? tdList[5] : undefined;
+      const tdKepada = isFormatDenganBarisCc
+        ? tdList[8]
+        : isFormatLabelTerpisah
+          ? tdList[6]
+          : tdList[2];
+      const tdPerihal = isFormatDenganBarisCc
+        ? tdList[9]
+        : isFormatLabelTerpisah
+          ? tdList[7]
+          : tdList[3];
+      const tdSifatKiri = isFormatDenganBarisCc
+        ? tdList[10]
+        : isFormatLabelTerpisah
+          ? tdList[8]
+          : tdList[4];
+      const tdSifatKanan = isFormatDenganBarisCc
+        ? tdList[11]
+        : isFormatLabelTerpisah
+          ? tdList[9]
+          : tdList[5];
+
+      // Dari (+ opsional Cc jika masih di dalam sel yang sama)
+      if (tdDari) {
         const pList = Array.from(
-          tdList[0].matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi),
+          tdDari.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi),
         ).map((m) => m[1]);
         const dariLines = stripTagsToText(pList[0] ?? "")
           .replace(/^Dari\s*:\s*/i, "")
@@ -879,7 +1007,7 @@ export function ekstrakDataEditSurat(params: {
         hasil.memoDari = dariLines[0] === "-" ? "" : (dariLines[0] ?? "");
         hasil.memoDariJabatan = dariLines.slice(1).join(" ");
 
-        if (pList[1]) {
+        if (!tdCcTerpisah && pList[1]) {
           const ccLines = stripTagsToText(pList[1])
             .replace(/^Cc\s*:\s*/i, "")
             .split("\n")
@@ -890,31 +1018,46 @@ export function ekstrakDataEditSurat(params: {
         }
       }
 
-      // td[2]: Kepada, td[3]: Perihal
-      if (tdList[2]) {
-        const kepada = stripTagsToText(tdList[2]).replace(
+      if (tdCcTerpisah) {
+        const ccLines = stripTagsToText(tdCcTerpisah)
+          .replace(/^Cc\s*:\s*/i, "")
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        hasil.memoCc = ccLines[0] ?? "";
+        hasil.memoCcJabatan = ccLines.slice(1).join(" ");
+      }
+
+      // Kepada & Perihal
+      if (tdKepada) {
+        const kepada = stripTagsToText(tdKepada).replace(
           /^Kepada\s*:\s*/i,
           "",
         );
         hasil.memoKepada = kepada === "-" ? "" : kepada;
       }
-      if (tdList[3] && !hasil.perihalTeks) {
-        const perihal = stripTagsToText(tdList[3]).replace(
+      if (tdPerihal && !hasil.perihalTeks) {
+        const perihal = stripTagsToText(tdPerihal).replace(
           /^Perihal\s*:\s*/i,
           "",
         );
         hasil.perihalTeks = perihal === "-" ? "" : perihal;
       }
 
-      // td[4] & td[5]: kotak centang sifat memo
-      const sifatText = `${tdList[4] ?? ""}\n${tdList[5] ?? ""}`;
+      // Checklist sifat memo (mendukung format baru underscore + √ maupun format lama ☑)
+      const sifatText = stripTagsToText(
+        `${tdSifatKiri ?? ""}\n${tdSifatKanan ?? ""}`,
+      );
       const tercentang: SifatMemoKey[] = [];
       for (const opsi of OPSI_SIFAT_MEMO) {
         const labelEsc = opsi.label.replace(
           /[.*+?^${}()|[\]\\]/g,
           "\\$&",
         );
-        const re = new RegExp(`(?:☑|&#9745;)\\s*${labelEsc}`, "i");
+        const re = new RegExp(
+          `(?:☑|&#9745;|√|&#8730;)\\s*${labelEsc}`,
+          "i",
+        );
         if (re.test(sifatText)) {
           tercentang.push(opsi.key);
         }

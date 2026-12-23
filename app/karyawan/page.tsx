@@ -14,13 +14,15 @@ import {
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
 import {
-  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/shared/atoms";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  KaryawanSkeleton,
+} from "@/components/shared/templates";
 import {
   AdminKaryawanManager,
   DirektoriKaryawan,
@@ -236,19 +238,7 @@ async function DirektoriKaryawanContent() {
 
 export default function DirektoriKaryawanPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-6xl space-y-4 p-8">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-14 w-full rounded-xl" />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Skeleton className="h-44 rounded-xl" />
-            <Skeleton className="h-44 rounded-xl" />
-            <Skeleton className="h-44 rounded-xl" />
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<KaryawanSkeleton />}>
       <DirektoriKaryawanContent />
     </Suspense>
   );

@@ -21,7 +21,10 @@ import type {
   DokumenKaryawanOption,
   DokumenUnitOption,
 } from "@/lib/dokumen-utils";
-import { DashboardTemplate } from "@/components/shared/templates";
+import {
+  DashboardTemplate,
+  DokumenSkeleton,
+} from "@/components/shared/templates";
 
 const LABEL_JENJANG: Record<string, string> = {
   STAF: "Staf / Karyawan",
@@ -272,13 +275,7 @@ export default function DokumenPage({
   searchParams: DokumenSearchParams;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 p-8 text-sm text-slate-500">
-          Memuat arsip dokumen...
-        </div>
-      }
-    >
+    <Suspense fallback={<DokumenSkeleton />}>
       <DokumenContent searchParams={searchParams} />
     </Suspense>
   );

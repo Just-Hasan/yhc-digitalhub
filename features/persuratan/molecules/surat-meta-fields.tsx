@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Hash, LayoutTemplate, Type } from "lucide-react";
+import { Calendar, Hash, LayoutTemplate } from "lucide-react";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import {
   Badge,
@@ -20,7 +20,6 @@ import {
     tentukanKategoriPenomoran,
 } from "@/lib/nomor-surat";
 import {
-    OPSI_FONT_SURAT,
     OPSI_SIFAT_MEMO,
     OPSI_TATA_LETAK,
     type SifatMemoKey,
@@ -47,9 +46,9 @@ export interface SuratMetaFieldsProps {
     subKategoriSk: string;
     statusPengembalianPks: StatusPengembalianPks;
     catatanPks: string;
+    pksUnitKerjaId: string;
     pakaiKopDigital: boolean;
     kotaSurat: string;
-    fontId: string;
     // Header Surat Resmi / Internal Memo
     lampiran: string;
     perihalTeks: string;
@@ -71,9 +70,9 @@ export interface SuratMetaFieldsProps {
     onSubKategoriSkChange: (val: string) => void;
     onStatusPengembalianPksChange: (val: StatusPengembalianPks) => void;
     onCatatanPksChange: (val: string) => void;
+    onPksUnitKerjaIdChange: (val: string) => void;
     onPakaiKopDigitalChange: (val: boolean) => void;
     onKotaSuratChange: (val: string) => void;
-    onFontChange: (fontId: string) => void;
     onLampiranChange: (val: string) => void;
     onPerihalTeksChange: (val: string) => void;
     onJudulMemoChange: (val: string) => void;
@@ -107,9 +106,9 @@ export function SuratMetaFields({
     subKategoriSk,
     statusPengembalianPks,
     catatanPks,
+    pksUnitKerjaId,
     pakaiKopDigital,
     kotaSurat,
-    fontId,
     lampiran,
     perihalTeks,
     judulMemo,
@@ -126,10 +125,10 @@ export function SuratMetaFields({
     onTanggalChange,
     onBackdateChange,
     onVisibilitasChange,
-    onFontChange,
     onSubKategoriSkChange,
     onStatusPengembalianPksChange,
     onCatatanPksChange,
+    onPksUnitKerjaIdChange,
     onPakaiKopDigitalChange,
     onKotaSuratChange,
     onLampiranChange,
@@ -169,7 +168,7 @@ export function SuratMetaFields({
             </div>
 
             {/* Baris 1 & 2: Metadata Utama */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
                     <Label htmlFor="tata-letak-select" className="font-medium text-slate-700">
                         Bentuk / Template Surat
@@ -257,32 +256,7 @@ export function SuratMetaFields({
                     className="h-10"
                 />
 
-                <div className="space-y-1.5">
-                    <Label htmlFor="font-dasar-select" className="font-medium text-slate-700">
-                        Font Dasar Surat
-                    </Label>
-                    <Select
-                        value={fontId}
-                        onValueChange={onFontChange}
-                        disabled={disabled}
-                    >
-                        <SelectTrigger id="font-dasar-select">
-                            <SelectValue placeholder="Pilih jenis huruf" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {OPSI_FONT_SURAT.map((f) => (
-                                <SelectItem key={f.id} value={f.id}>
-                                    <span className="inline-flex items-center gap-2">
-                                        <Type className="size-3.5 text-slate-500" />
-                                        {f.nama}
-                                    </span>
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
-
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 md:col-span-2">
                     <Label htmlFor="visibilitas-select" className="font-medium text-slate-700">
                         Tingkat Visibilitas Arsip
                     </Label>
@@ -339,6 +313,35 @@ export function SuratMetaFields({
             {isPks && (
                 <div className="grid grid-cols-1 gap-3 rounded-lg border border-amber-200/90 bg-amber-50/50 p-3.5 md:grid-cols-2">
                     <div className="space-y-1.5">
+                        <Label htmlFor="pks-unit-pic" className="font-medium text-amber-950">
+                            Unit Kerja Pemohon / PIC PKS
+                        </Label>
+                        <Select
+                            value={pksUnitKerjaId || "NONE"}
+                            onValueChange={(v) =>
+                                onPksUnitKerjaIdChange(v === "NONE" ? "" : v)
+                            }
+                            disabled={disabled}
+                        >
+                            <SelectTrigger id="pks-unit-pic" className="bg-white">
+                                <SelectValue placeholder="Pilih unit kerja penanggung jawab PKS" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="NONE">
+                                    Pusat / Belum ditentukan
+                                </SelectItem>
+                                {unitList.map((u) => (
+                                    <SelectItem key={u.id} value={String(u.id)}>
+                                        <span className="font-mono font-semibold text-[#11284b]">
+                                            {u.kode}
+                                        </span>{" "}
+                                        — {u.nama}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1.5">
                         <Label htmlFor="status-pks" className="font-medium text-amber-950">
                             Status Pengembalian Dokumen PKS
                         </Label>
@@ -366,16 +369,18 @@ export function SuratMetaFields({
                             </SelectContent>
                         </Select>
                     </div>
-                    <FormField
-                        id="catatan-pks"
-                        name="catatanPks"
-                        label="Catatan Pelacakan PKS (Opsional)"
-                        placeholder="Contoh: Dikirim ke pihak mitra via kurir / PIC..."
-                        value={catatanPks}
-                        disabled={disabled}
-                        onChange={(e) => onCatatanPksChange(e.target.value)}
-                        className="h-9 bg-white"
-                    />
+                    <div className="md:col-span-2">
+                        <FormField
+                            id="catatan-pks"
+                            name="catatanPks"
+                            label="Catatan Pelacakan PKS (Opsional)"
+                            placeholder="Contoh: Dikirim ke pihak mitra via kurir / PIC..."
+                            value={catatanPks}
+                            disabled={disabled}
+                            onChange={(e) => onCatatanPksChange(e.target.value)}
+                            className="h-9 bg-white"
+                        />
+                    </div>
                 </div>
             )}
 
