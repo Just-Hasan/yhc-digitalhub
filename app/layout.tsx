@@ -22,6 +22,23 @@ export const metadata: Metadata = {
   title: "YHC Digitalhub | Yayasan Hasnur Centre",
   description:
     "Sistem Sentralisasi Surat Menyurat, Penomoran Otomatis, dan Knowledge Base Yayasan Hasnur Centre",
+  icons: {
+    icon: [
+      {
+        url: "/icon/digitalhub-ikon-kotak.png",
+        type: "image/png",
+        sizes: "1024x1024",
+      },
+    ],
+    shortcut: "/icon/digitalhub-ikon-kotak.png",
+    apple: [
+      {
+        url: "/icon/digitalhub-ikon-kotak.png",
+        sizes: "1024x1024",
+        type: "image/png",
+      },
+    ],
+  },
 };
 
 export default function RootLayout({

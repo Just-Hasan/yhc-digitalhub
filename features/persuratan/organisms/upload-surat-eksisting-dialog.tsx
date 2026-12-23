@@ -573,6 +573,7 @@ export function UploadSuratEksistingDialog({
             <Label>Visibilitas Dokumen</Label>
             <Select
               value={visibilitas}
+              defaultValue="ADMIN_ONLY"
               onValueChange={(v) => setVisibilitas(v as VisibilitasSurat)}
               disabled={uploading}
             >

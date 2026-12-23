@@ -95,12 +95,38 @@ export interface GoogleTokenPayload {
   scope?: string;
 }
 
+/**
+ * fetch dengan retry otomatis HANYA untuk kegagalan jaringan (belum ada respons dari Google),
+ * sehingga aman dipakai untuk kode OAuth sekali-pakai.
+ */
+async function fetchDenganRetryJaringan(
+  input: string,
+  init: RequestInit,
+  percobaan = 3,
+): Promise<Response> {
+  let lastErr: unknown;
+  for (let i = 0; i < percobaan; i++) {
+    try {
+      return await fetch(input, {
+        ...init,
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (err) {
+      lastErr = err;
+      if (i < percobaan - 1) {
+        await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 export async function exchangeCodeForTokens(
   code: string,
 ): Promise<GoogleTokenPayload> {
   const { clientId, clientSecret, redirectUri } = getGoogleDriveEnvConfig();
 
-  const res = await fetch(GOOGLE_TOKEN_URL, {
+  const res = await fetchDenganRetryJaringan(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -124,7 +150,7 @@ export async function exchangeCodeForTokens(
 export async function fetchGoogleAccountEmail(
   accessToken: string,
 ): Promise<string> {
-  const res = await fetch(GOOGLE_USERINFO_URL, {
+  const res = await fetchDenganRetryJaringan(GOOGLE_USERINFO_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
   });

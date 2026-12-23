@@ -171,8 +171,10 @@ async function DetailSuratContent({
               Arsip Surat
             </Link>
           </Button>
-          <SuratPrintButton className="bg-[#11284b] hover:bg-[#1a3b70] text-white" />
-          {bolehBuatSurat(user) && (
+          {surat.sumberArsip !== "UPLOAD_EKSISTING" && (
+            <SuratPrintButton className="bg-[#11284b] hover:bg-[#1a3b70] text-white" />
+          )}
+          {bolehBuatSurat(user) && surat.sumberArsip !== "UPLOAD_EKSISTING" && (
             <Button variant="outline" asChild>
               <Link href={`/surat/${surat.id}/edit`}>
                 <Pencil className="size-4" />

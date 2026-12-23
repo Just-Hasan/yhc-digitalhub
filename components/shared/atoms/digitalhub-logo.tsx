@@ -1,166 +1,140 @@
-import { useId } from "react";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 export interface DigitalHubLogoProps {
   size?: "sm" | "md" | "lg";
-  /** Tampilkan hanya ikon emblem (mis. saat Sidebar diciutkan ke mode ikon) */
+  /** Tampilkan hanya ikon kotak (mis. saat Sidebar diciutkan ke mode ikon) */
   iconOnly?: boolean;
-  /** Tampilkan subjudul tipis "YHC Workspace" di bawah wordmark */
+  /** Tampilkan subjudul tipis di bawah wordmark */
   showSubtitle?: boolean;
+  /** Paksa varian gelap (putih) di atas permukaan gelap permanen */
+  variant?: "auto" | "onDark";
   className?: string;
 }
 
+/**
+ * Kalibrasi dimensi supaya lebar visual lockup terang (1979x435) dan gelap (1925x364)
+ * identik tanpa lompatan layout saat berganti tema Light <-> Dark.
+ */
 const SIZE_CONFIG = {
   sm: {
-    mark: "size-8",
-    title: "text-[15px]",
-    subtitle: "text-[9.5px]",
-    gap: "gap-2.5",
+    iconPx: 32,
+    iconClass: "size-8",
+    widthPx: 128,
+    lightHeightPx: 28,
+    darkHeightPx: 24,
+    lightImgClass: "h-7 w-auto",
+    darkImgClass: "h-6 w-auto",
+    subtitleClass: "text-[9.5px]",
   },
   md: {
-    mark: "size-9",
-    title: "text-lg",
-    subtitle: "text-[10px]",
-    gap: "gap-2.5",
+    iconPx: 36,
+    iconClass: "size-9",
+    widthPx: 146,
+    lightHeightPx: 32,
+    darkHeightPx: 28,
+    lightImgClass: "h-8 w-auto",
+    darkImgClass: "h-[27.5px] w-auto",
+    subtitleClass: "text-[10px]",
   },
   lg: {
-    mark: "size-11",
-    title: "text-xl",
-    subtitle: "text-[11px]",
-    gap: "gap-3",
+    iconPx: 44,
+    iconClass: "size-11",
+    widthPx: 182,
+    lightHeightPx: 40,
+    darkHeightPx: 35,
+    lightImgClass: "h-10 w-auto",
+    darkImgClass: "h-[34.5px] w-auto",
+    subtitleClass: "text-[11px]",
   },
 } as const;
 
 /**
- * Atom: Logo resmi DigitalHub (Yayasan Hasnur Centre).
- *
- * Filosofi desain:
- * - Bingkai kotak membulat biru navy: wadah tunggal terpusat (centralized hub) yang kokoh.
- * - Siluet geometris huruf "D" + dua pilar vertikal dokumen: menyatukan arsip & surat resmi,
- *   sekaligus menyelaraskan dua pilar khas Yayasan Hasnur Centre.
- * - Simpul emas (#facc15) & lintasan penghubung: konektivitas, transparansi kerja sama,
- *   dan integrasi lintas unit kerja tanpa tumpang tindih.
+ * Atom: Logo & Ikon resmi DigitalHub (Yayasan Hasnur Centre).
+ * - Mode iconOnly: merender /icon/digitalhub-ikon-kotak.png
+ * - Mode penuh: otomatis beralih antara /logo/digitalhub-logo.png (terang)
+ *   dan /logo/digitalhub-logo-dark.png (gelap).
  */
 export function DigitalHubLogo({
   size = "md",
   iconOnly = false,
   showSubtitle = false,
+  variant = "auto",
   className,
 }: DigitalHubLogoProps) {
-  const uid = useId();
-  const gradBgId = `dh-bg-${uid}`;
-  const gradGoldId = `dh-gold-${uid}`;
   const cfg = SIZE_CONFIG[size];
+
+  if (iconOnly) {
+    return (
+      <span
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center select-none",
+          className,
+        )}
+      >
+        <Image
+          src="/icon/digitalhub-ikon-kotak.png"
+          alt="DigitalHub"
+          width={cfg.iconPx}
+          height={cfg.iconPx}
+          className={cn("shrink-0 object-contain", cfg.iconClass)}
+          priority
+        />
+      </span>
+    );
+  }
 
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center select-none",
-        !iconOnly && cfg.gap,
+        "inline-flex shrink-0 flex-col justify-center select-none",
         className,
       )}
     >
-      <svg
-        viewBox="0 0 40 40"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className={cn(
-          "shrink-0 drop-shadow-[0_1px_2px_rgba(15,35,71,0.18)]",
-          cfg.mark,
-        )}
-      >
-        <defs>
-          <linearGradient
-            id={gradBgId}
-            x1="4"
-            y1="2"
-            x2="36"
-            y2="38"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#0f2347" />
-            <stop offset="55%" stopColor="#16356b" />
-            <stop offset="100%" stopColor="#1e4b96" />
-          </linearGradient>
-          <linearGradient
-            id={gradGoldId}
-            x1="12"
-            y1="14"
-            x2="31"
-            y2="28"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#fde047" />
-            <stop offset="100%" stopColor="#eab308" />
-          </linearGradient>
-        </defs>
-
-        {/* Dasar emblem navy dengan garis tepi halus */}
-        <rect width="40" height="40" rx="10" fill={`url(#${gradBgId})`} />
-        <rect
-          x="0.75"
-          y="0.75"
-          width="38.5"
-          height="38.5"
-          rx="9.25"
-          stroke="#ffffff"
-          strokeOpacity="0.14"
-          strokeWidth="1.5"
+      {variant === "onDark" ? (
+        <Image
+          src="/logo/digitalhub-logo-dark.png"
+          alt="DigitalHub — Yayasan Hasnur Centre"
+          width={cfg.widthPx}
+          height={cfg.darkHeightPx}
+          className={cn("block object-contain", cfg.darkImgClass)}
+          priority
         />
-
-        {/* Lengkung geometris huruf "D" (wadah arsip & dokumen terpusat) */}
-        <path
-          d="M12.5 11.5H19.2C24.7 11.5 28.5 15.1 28.5 20C28.5 24.9 24.7 28.5 19.2 28.5H12.5V11.5Z"
-          stroke="#ffffff"
-          strokeWidth="2.4"
-          strokeLinejoin="round"
-        />
-
-        {/* Pilar tengah & aksen lipatan dokumen (selaras dua pilar Hasnur Centre) */}
-        <path
-          d="M17.2 15.4V24.6"
-          stroke="#ffffff"
-          strokeOpacity="0.9"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-
-        {/* Garis koneksi & simpul Hub Emas (kolaborasi lintas unit kerja) */}
-        <path
-          d="M17.2 20H24.2"
-          stroke={`url(#${gradGoldId})`}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <circle cx="24.2" cy="20" r="2.6" fill={`url(#${gradGoldId})`} />
-        <circle cx="12.5" cy="11.5" r="1.5" fill="#93c5fd" />
-        <circle cx="12.5" cy="28.5" r="1.5" fill="#93c5fd" />
-      </svg>
-
-      {!iconOnly && (
-        <span className="flex flex-col leading-none">
-          <span
+      ) : (
+        <>
+          <Image
+            src="/logo/digitalhub-logo.png"
+            alt="DigitalHub — Yayasan Hasnur Centre"
+            width={cfg.widthPx}
+            height={cfg.lightHeightPx}
             className={cn(
-              "font-bold tracking-tight text-[#0f2347] dark:text-slate-100",
-              cfg.title,
+              "block object-contain dark:hidden",
+              cfg.lightImgClass,
             )}
-          >
-            Digital
-            <span className="font-semibold text-[#1d4ed8] dark:text-blue-400">
-              Hub
-            </span>
-          </span>
-          {showSubtitle && (
-            <span
-              className={cn(
-                "mt-0.5 font-medium tracking-wide text-slate-500 dark:text-slate-400",
-                cfg.subtitle,
-              )}
-            >
-              Internal Platform
-            </span>
+            priority
+          />
+          <Image
+            src="/logo/digitalhub-logo-dark.png"
+            alt="DigitalHub — Yayasan Hasnur Centre"
+            width={cfg.widthPx}
+            height={cfg.darkHeightPx}
+            className={cn(
+              "hidden object-contain dark:block",
+              cfg.darkImgClass,
+            )}
+            priority
+          />
+        </>
+      )}
+
+      {showSubtitle && (
+        <span
+          className={cn(
+            "mt-1 font-medium tracking-wide text-slate-500 dark:text-slate-400",
+            cfg.subtitleClass,
           )}
+        >
+          Internal Platform
         </span>
       )}
     </span>
