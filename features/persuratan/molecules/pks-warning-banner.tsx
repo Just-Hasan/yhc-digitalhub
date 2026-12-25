@@ -12,6 +12,7 @@ import {
   Loader2,
   MessageCircle,
   PhoneCall,
+  X,
 } from "lucide-react";
 import {
   Badge,
@@ -44,16 +45,41 @@ function buatPesanWaPengingatPks(item: PksBelumKembaliItem): string {
  * Dilengkapi aksi langsung "Hubungi Ketua" (WhatsApp + Notifikasi Lonceng Real-Time)
  * dan tombol "Tandai Sudah Kembali".
  */
+const DISMISS_STORAGE_KEY = "yhc_pks_banner_dismissed_sig";
+
 export function PksWarningBanner({
   items,
 }: {
   items: PksBelumKembaliItem[];
 }) {
+  const signature = items
+    .map((i) => i.id)
+    .sort((a, b) => a - b)
+    .join(",");
+
+  const [dismissedSig, setDismissedSig] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.sessionStorage.getItem(DISMISS_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
   const [remindingId, setRemindingId] = useState<number | null>(null);
   const [confirmTarget, setConfirmTarget] =
     useState<PksTandaiKembaliTarget | null>(null);
 
   if (items.length === 0) return null;
+  if (dismissedSig === signature) return null;
+
+  function handleDismiss() {
+    setDismissedSig(signature);
+    try {
+      window.sessionStorage.setItem(DISMISS_STORAGE_KEY, signature);
+    } catch {
+      // Abaikan jika sessionStorage tidak tersedia
+    }
+  }
 
   async function handleKirimNotifikasiKetua(item: PksBelumKembaliItem) {
     setRemindingId(item.id);
@@ -93,6 +119,16 @@ export function PksWarningBanner({
             </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Sembunyikan peringatan pengembalian PKS"
+          title="Sembunyikan sementara"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-amber-900/70 transition-colors hover:bg-amber-200/60 hover:text-amber-950 dark:text-amber-300/80 dark:hover:bg-amber-900/40 dark:hover:text-amber-100"
+        >
+          <X className="size-4" />
+        </button>
       </div>
 
       <ul className="mt-3 divide-y divide-amber-200/70 rounded-lg border border-amber-200/80 bg-white/90">

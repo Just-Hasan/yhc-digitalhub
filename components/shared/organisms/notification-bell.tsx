@@ -11,6 +11,8 @@ import {
   Handshake,
   KeyRound,
   ShieldAlert,
+  Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -135,6 +137,7 @@ export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [markingAll, setMarkingAll] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
   const [pulseNew, setPulseNew] = useState(false);
   const seenIdsRef = useRef<Set<number>>(new Set());
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -230,6 +233,56 @@ export function NotificationBell() {
       void muatNotifikasi();
     } finally {
       setMarkingAll(false);
+    }
+  }
+
+  async function handleHapusGrup(group: GroupedNotifikasiItem) {
+    const idSet = new Set(group.ids);
+    const unreadDihapus = group.unreadIds.length;
+
+    setItems((prev) => prev.filter((item) => !idSet.has(item.id)));
+    if (unreadDihapus > 0) {
+      setUnreadCount((c) => Math.max(0, c - unreadDihapus));
+    }
+
+    try {
+      const res = await fetch("/api/notifikasi", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: group.ids }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { unreadCount?: number };
+        if (typeof data.unreadCount === "number") {
+          setUnreadCount(data.unreadCount);
+        }
+      } else {
+        void muatNotifikasi();
+      }
+    } catch {
+      void muatNotifikasi();
+    }
+  }
+
+  async function handleHapusSemua() {
+    if (items.length === 0 || clearingAll) return;
+    setClearingAll(true);
+    setItems([]);
+    setUnreadCount(0);
+
+    try {
+      const res = await fetch("/api/notifikasi", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ semua: true }),
+      });
+      if (!res.ok) {
+        void muatNotifikasi();
+      }
+    } catch {
+      void muatNotifikasi();
+    } finally {
+      setClearingAll(false);
     }
   }
 
@@ -432,19 +485,35 @@ export function NotificationBell() {
             )}
           </div>
 
-          {unreadCount > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={markingAll}
-              onClick={handleTandaiSemuaDibaca}
-              className="h-7 gap-1 px-2 text-[11px] font-medium text-[#11284b] hover:bg-slate-100 dark:text-blue-300 dark:hover:bg-slate-800"
-            >
-              <CheckCheck className="size-3.5" />
-              Tandai semua dibaca
-            </Button>
-          )}
+          <div className="flex items-center gap-1">
+            {unreadCount > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={markingAll}
+                onClick={handleTandaiSemuaDibaca}
+                className="h-7 gap-1 px-2 text-[11px] font-medium text-[#11284b] hover:bg-slate-100 dark:text-blue-300 dark:hover:bg-slate-800"
+              >
+                <CheckCheck className="size-3.5" />
+                Tandai dibaca
+              </Button>
+            )}
+            {items.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={clearingAll}
+                onClick={handleHapusSemua}
+                title="Hapus semua notifikasi"
+                aria-label="Hapus semua notifikasi"
+                className="size-7 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Tab Semua vs Belum Dibaca */}
@@ -545,54 +614,70 @@ export function NotificationBell() {
             groupedTampil.map((group) => {
               const belumDibaca = group.unreadIds.length > 0;
               return (
-                <button
+                <div
                   key={group.groupKey}
-                  type="button"
-                  onClick={() => void bukaGrupNotifikasi(group)}
                   className={cn(
-                    "flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70",
+                    "group/notif relative flex items-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70",
                     belumDibaca &&
                       "bg-blue-50/50 hover:bg-blue-50/80 dark:bg-blue-950/25 dark:hover:bg-blue-950/40",
                   )}
                 >
-                  {ikonNotifikasi(group)}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p
-                        className={cn(
-                          "text-xs leading-snug text-slate-900 dark:text-slate-100",
-                          belumDibaca ? "font-semibold" : "font-medium",
-                        )}
-                      >
-                        {group.ringkasanJudul}
+                  <button
+                    type="button"
+                    onClick={() => void bukaGrupNotifikasi(group)}
+                    className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-3.5 pr-9 text-left"
+                  >
+                    {ikonNotifikasi(group)}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          className={cn(
+                            "text-xs leading-snug text-slate-900 dark:text-slate-100",
+                            belumDibaca ? "font-semibold" : "font-medium",
+                          )}
+                        >
+                          {group.ringkasanJudul}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {group.count > 1 && (
+                            <Badge
+                              variant="secondary"
+                              className="h-4 px-1.5 text-[10px] font-semibold"
+                            >
+                              {group.count}×
+                            </Badge>
+                          )}
+                          {belumDibaca && (
+                            <span
+                              aria-label="Belum dibaca"
+                              className="size-2 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400"
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                        {group.ringkasanPesan}
                       </p>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {group.count > 1 && (
-                          <Badge
-                            variant="secondary"
-                            className="h-4 px-1.5 text-[10px] font-semibold"
-                          >
-                            {group.count}×
-                          </Badge>
-                        )}
-                        {belumDibaca && (
-                          <span
-                            aria-label="Belum dibaca"
-                            className="size-2 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400"
-                          />
-                        )}
+                      <div className="mt-1 flex items-center gap-2 text-[10px] font-medium text-slate-400">
+                        <span>{formatWaktuRelatif(group.latest.createdAtIso)}</span>
+                        <span>•</span>
+                        <span>
+                          {KATEGORI_NOTIFIKASI_META[group.kategori].singkat}
+                        </span>
                       </div>
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      {group.ringkasanPesan}
-                    </p>
-                    <div className="mt-1 flex items-center gap-2 text-[10px] font-medium text-slate-400">
-                      <span>{formatWaktuRelatif(group.latest.createdAtIso)}</span>
-                      <span>•</span>
-                      <span>{KATEGORI_NOTIFIKASI_META[group.kategori].singkat}</span>
-                    </div>
-                  </div>
-                </button>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleHapusGrup(group)}
+                    aria-label="Hapus notifikasi"
+                    title="Hapus notifikasi"
+                    className="absolute right-2 top-2.5 inline-flex size-6 items-center justify-center rounded-md text-slate-400 opacity-70 transition-all hover:bg-rose-50 hover:text-rose-600 hover:opacity-100 group-hover/notif:opacity-100 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
               );
             })
           )}

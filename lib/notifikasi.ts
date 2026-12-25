@@ -163,6 +163,7 @@ export async function cariApproverDokumen(params: {
  */
 export async function sinkronkanNotifikasiPksAdmin(
   adminUserId: string,
+  excludedRefKeys?: Set<string>,
 ): Promise<void> {
   const pksBelumKembali = await prisma.surat.findMany({
     where: {
@@ -197,9 +198,10 @@ export async function sinkronkanNotifikasiPksAdmin(
     existingRows.map((r) => r.refKey).filter((k): k is string => Boolean(k)),
   );
 
-  const missing = pksBelumKembali.filter(
-    (s) => !existingSet.has(`pks-belum-kembali:${s.id}`),
-  );
+  const missing = pksBelumKembali.filter((s) => {
+    const key = `pks-belum-kembali:${s.id}`;
+    return !existingSet.has(key) && !excludedRefKeys?.has(key);
+  });
   if (missing.length === 0) return;
 
   await prisma.notifikasi.createMany({
