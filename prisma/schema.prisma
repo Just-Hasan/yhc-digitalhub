@@ -87,6 +87,8 @@ model User {
   tanggalBerakhirKontrak DateTime?        @db.Date
   fotoProfilDriveId      String?        @db.VarChar(255)
   fotoProfilMimeType     String?        @db.VarChar(150)
+  fotoProfilData         Bytes?         @db.MediumBlob
+  fotoProfilUpdatedAt    DateTime?
   isTimPartnership       Boolean        @default(false)
   isHumanCapital         Boolean        @default(false)
   isAdminUnit            Boolean        @default(false)
@@ -659,19 +661,23 @@ model ProfilUnitKerja {
   deskripsiRingkas   String   @db.Text
   visi               String?  @db.Text
   misi               String?  @db.Text
-  logoDriveId        String?  @db.VarChar(255)
-  logoMimeType       String?  @db.VarChar(150)
-  emailKontak        String?  @db.VarChar(150)
-  teleponKontak      String?  @db.VarChar(100)
-  whatsappKontak     String?  @db.VarChar(100)
-  alamatKontak       String?  @db.Text
-  websiteKontak      String?  @db.VarChar(255)
-  mediaSosial        String?  @db.VarChar(255)
-  programUnit        Json?
-  kontakSosmed       Json?
-  strukturOrgDriveId String?  @db.VarChar(255)
-  strukturOrgMime    String?  @db.VarChar(150)
-  strukturOrgNama    String?  @db.VarChar(255)
+  logoDriveId          String?   @db.VarChar(255)
+  logoMimeType         String?   @db.VarChar(150)
+  logoData             Bytes?    @db.MediumBlob
+  logoUpdatedAt        DateTime?
+  emailKontak          String?   @db.VarChar(150)
+  teleponKontak        String?   @db.VarChar(100)
+  whatsappKontak       String?   @db.VarChar(100)
+  alamatKontak         String?   @db.Text
+  websiteKontak        String?   @db.VarChar(255)
+  mediaSosial          String?   @db.VarChar(255)
+  programUnit          Json?
+  kontakSosmed         Json?
+  strukturOrgDriveId   String?   @db.VarChar(255)
+  strukturOrgMime      String?   @db.VarChar(150)
+  strukturOrgNama      String?   @db.VarChar(255)
+  strukturOrgData      Bytes?    @db.MediumBlob
+  strukturOrgUpdatedAt DateTime?
   dokumenPdfDriveId  String?  @db.VarChar(255)
   dokumenPdfNama     String?  @db.VarChar(255)
   diperbaruiOlehId   String?
@@ -691,7 +697,8 @@ model GaleriUnitKerja {
   profilUnitId Int
   judul        String?  @db.VarChar(200)
   keterangan   String?  @db.Text
-  driveFileId  String   @unique @db.VarChar(255)
+  driveFileId  String?  @unique @db.VarChar(255)
+  imageData    Bytes?   @db.MediumBlob
   mimeType     String   @db.VarChar(150)
   urutan       Int      @default(0)
   createdAt    DateTime @default(now())

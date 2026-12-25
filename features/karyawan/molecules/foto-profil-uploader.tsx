@@ -11,7 +11,8 @@ export interface FotoProfilUploaderProps {
   userId: string;
   userName: string;
   hasFotoProfil: boolean;
-  driveConnected: boolean;
+  /** Dipertahankan opsional untuk kompatibilitas (foto profil kini disimpan langsung di MySQL) */
+  driveConnected?: boolean;
 }
 
 function getInitials(name: string): string {
@@ -29,7 +30,6 @@ export function FotoProfilUploader({
   userId,
   userName,
   hasFotoProfil,
-  driveConnected,
 }: FotoProfilUploaderProps) {
   const router = useRouter();
   const [hasFoto, setHasFoto] = useState(hasFotoProfil);
@@ -108,53 +108,45 @@ export function FotoProfilUploader({
           </div>
         )}
 
-        {driveConnected && (
-          <label
-            title="Unggah / Ganti Foto Profil"
-            className="absolute -bottom-1 -right-1 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#11284b] text-white shadow transition-colors hover:bg-[#1a3b70]"
-          >
-            {uploading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Camera className="size-3.5" />
-            )}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              disabled={uploading}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleFileChange(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        )}
+        <label
+          title="Unggah / Ganti Foto Profil"
+          className="absolute -bottom-1 -right-1 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#11284b] text-white shadow transition-colors hover:bg-[#1a3b70]"
+        >
+          {uploading ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Camera className="size-3.5" />
+          )}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleFileChange(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
       </div>
 
       <div className="space-y-1">
         <p className="text-sm font-semibold text-slate-900">{userName}</p>
-        {driveConnected ? (
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#11284b] hover:underline">
-            <span>{hasFoto ? "Ganti foto profil" : "Unggah foto profil"}</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              disabled={uploading}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) handleFileChange(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        ) : (
-          <p className="text-[11px] text-slate-400">
-            Hubungkan Google Drive untuk mengunggah foto profil.
-          </p>
-        )}
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#11284b] hover:underline">
+          <span>{hasFoto ? "Ganti foto profil" : "Unggah foto profil"}</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleFileChange(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
       </div>
     </div>
   );

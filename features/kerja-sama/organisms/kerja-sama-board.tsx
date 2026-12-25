@@ -71,7 +71,7 @@ import {
 import {
   hapusKerjaSamaAction,
   ubahStatusKerjaSamaAction,
-} from "@/app/kerja-sama/actions";
+} from "@/app/(dashboard)/kerja-sama/actions";
 import { cn } from "@/lib/utils";
 import { KerjaSamaDetailSheet } from "./kerja-sama-detail-sheet";
 import { KerjaSamaFormDialog } from "./kerja-sama-form-dialog";

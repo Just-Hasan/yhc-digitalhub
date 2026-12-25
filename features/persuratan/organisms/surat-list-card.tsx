@@ -48,7 +48,7 @@ import {
 } from "@/components/shared/molecules";
 import { SuratGridCard, SuratListRow, type SuratListItemData } from "@/features/persuratan";
 import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
-import { bulkHapusSuratAction } from "@/app/surat/actions";
+import { bulkHapusSuratAction } from "@/app/(dashboard)/surat/actions";
 
 export interface KodeNamaFilterOpsi {
     kode: string;

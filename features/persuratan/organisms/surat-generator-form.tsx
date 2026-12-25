@@ -48,7 +48,7 @@ import {
     type SifatMemoKey,
     type TataLetakSurat,
 } from "@/lib/template-surat";
-import { generateSuratAction } from "@/app/surat/baru/actions";
+import { generateSuratAction } from "@/app/(dashboard)/surat/baru/actions";
 
 export interface SuratGeneratorFormProps {
     penerbitList: MasterOpsi[];

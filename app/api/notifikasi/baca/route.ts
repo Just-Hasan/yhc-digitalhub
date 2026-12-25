@@ -12,9 +12,13 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { id?: number; semua?: boolean } = {};
+  let body: { id?: number; ids?: number[]; semua?: boolean } = {};
   try {
-    body = (await request.json()) as { id?: number; semua?: boolean };
+    body = (await request.json()) as {
+      id?: number;
+      ids?: number[];
+      semua?: boolean;
+    };
   } catch {
     body = {};
   }
@@ -31,8 +35,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, unreadCount: 0 });
   }
 
-  const targetId = Number(body.id);
-  if (!Number.isInteger(targetId) || targetId <= 0) {
+  const targetIds = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(body.ids) ? body.ids : []),
+        ...(body.id !== undefined ? [body.id] : []),
+      ]
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  );
+
+  if (targetIds.length === 0) {
     return NextResponse.json(
       { ok: false, error: "ID notifikasi tidak valid." },
       { status: 400 },
@@ -42,7 +56,7 @@ export async function POST(request: Request) {
   // RBAC: pastikan hanya mengubah notifikasi milik user yang sedang login
   await prisma.notifikasi.updateMany({
     where: {
-      id: targetId,
+      id: { in: targetIds },
       userId: user.id,
       dibacaAt: null,
     },
@@ -53,10 +67,12 @@ export async function POST(request: Request) {
     where: { userId: user.id, dibacaAt: null },
   });
 
-  publishNotifikasiUser(user.id, {
-    jenis: "baca",
-    notifikasiId: targetId,
-  });
+  for (const tid of targetIds) {
+    publishNotifikasiUser(user.id, {
+      jenis: "baca",
+      notifikasiId: tid,
+    });
+  }
 
   return NextResponse.json({ ok: true, unreadCount });
 }

@@ -156,3 +156,70 @@ export async function cariApproverDokumen(params: {
 
   return approvers.map((u) => u.id);
 }
+
+/**
+ * Menyinkronkan peringatan PKS yang berstatus BELUM_KEMBALI ke lonceng Admin Utama
+ * secara idempoten (memakai refKey unik `pks-belum-kembali:<suratId>` agar tidak duplikat).
+ */
+export async function sinkronkanNotifikasiPksAdmin(
+  adminUserId: string,
+): Promise<void> {
+  const pksBelumKembali = await prisma.surat.findMany({
+    where: {
+      statusPengembalianPks: "BELUM_KEMBALI",
+      status: { not: "BATAL" },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 15,
+    select: {
+      id: true,
+      nomorLengkap: true,
+      perihalTeks: true,
+      driveFileId: true,
+      perihal: { select: { nama: true } },
+      unitKerja: { select: { kode: true, nama: true } },
+    },
+  });
+
+  if (pksBelumKembali.length === 0) return;
+
+  const expectedRefKeys = pksBelumKembali.map(
+    (s) => `pks-belum-kembali:${s.id}`,
+  );
+  const existingRows = await prisma.notifikasi.findMany({
+    where: {
+      userId: adminUserId,
+      refKey: { in: expectedRefKeys },
+    },
+    select: { refKey: true },
+  });
+  const existingSet = new Set(
+    existingRows.map((r) => r.refKey).filter((k): k is string => Boolean(k)),
+  );
+
+  const missing = pksBelumKembali.filter(
+    (s) => !existingSet.has(`pks-belum-kembali:${s.id}`),
+  );
+  if (missing.length === 0) return;
+
+  await prisma.notifikasi.createMany({
+    data: missing.map((s) => {
+      const judulPerihal = s.perihalTeks || s.perihal.nama;
+      const unitInfo = s.unitKerja ? ` (${s.unitKerja.kode})` : "";
+      const statusScan = s.driveFileId
+        ? " Scan sudah diunggah unit — siap diverifikasi."
+        : " Belum ada laporan pengembalian ke Sekretariat.";
+      return {
+        userId: adminUserId,
+        tipe: "SISTEM" as const,
+        judul: `PKS Belum Kembali${unitInfo}`,
+        pesan: `${s.nomorLengkap} — ${judulPerihal}.${statusScan}`.slice(
+          0,
+          1000,
+        ),
+        tautan: `/surat/${s.id}`,
+        refKey: `pks-belum-kembali:${s.id}`,
+      };
+    }),
+  });
+}

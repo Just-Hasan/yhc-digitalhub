@@ -11,7 +11,8 @@ import {
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
 
-const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_MYSQL_BYTES = 5 * 1024 * 1024; // 5 MB (setelah kompresi WebP biasanya < 300 KB)
+const MAX_PDF_DRIVE_BYTES = 15 * 1024 * 1024; // 15 MB untuk PDF di Google Drive
 const ALLOWED_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function buildContentDisposition(
@@ -21,6 +22,40 @@ function buildContentDisposition(
   const safeAscii = fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "");
   const encoded = encodeURIComponent(fileName);
   return `${disposition}; filename="${safeAscii || "dokumen"}"; filename*=UTF-8''${encoded}`;
+}
+
+function responBlobMySql(params: {
+  request: Request;
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
+  download: boolean;
+  etag: string;
+}): Response {
+  if (!params.download && params.request.headers.get("if-none-match") === params.etag) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: params.etag,
+        "Cache-Control": "private, max-age=3600",
+      },
+    });
+  }
+
+  return new Response(Buffer.from(params.bytes), {
+    status: 200,
+    headers: {
+      "Content-Type": params.mimeType,
+      "Content-Length": String(params.bytes.byteLength),
+      "Content-Disposition": buildContentDisposition(
+        params.fileName,
+        params.download ? "attachment" : "inline",
+      ),
+      ETag: params.etag,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
 }
 
 export async function GET(
@@ -50,43 +85,121 @@ export async function GET(
   if (kind === "galeri" && galeriIdRaw && /^\d+$/.test(galeriIdRaw)) {
     const g = await prisma.galeriUnitKerja.findUnique({
       where: { id: Number(galeriIdRaw) },
-      include: { profilUnit: { select: { unitKerjaId: true } } },
+      select: {
+        id: true,
+        judul: true,
+        imageData: true,
+        driveFileId: true,
+        mimeType: true,
+        createdAt: true,
+        profilUnit: { select: { unitKerjaId: true } },
+      },
     });
     if (!g || g.profilUnit.unitKerjaId !== parsedUnitId) {
-      return NextResponse.json({ error: "Foto galeri tidak ditemukan." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Foto galeri tidak ditemukan." },
+        { status: 404 },
+      );
+    }
+    fileName = g.judul || `galeri-${g.id}.webp`;
+    mimeType = g.mimeType || "image/webp";
+
+    if (g.imageData) {
+      return responBlobMySql({
+        request,
+        bytes: g.imageData,
+        mimeType,
+        fileName,
+        download,
+        etag: `"galeri-${g.id}-${g.createdAt.getTime()}"`,
+      });
     }
     driveFileId = g.driveFileId;
-    mimeType = g.mimeType;
-    fileName = g.judul || `galeri-${g.id}.jpg`;
-  } else {
+  } else if (kind === "logo") {
     const profil = await prisma.profilUnitKerja.findUnique({
       where: { unitKerjaId: parsedUnitId },
-      include: { unitKerja: { select: { kode: true, nama: true } } },
+      select: {
+        logoData: true,
+        logoDriveId: true,
+        logoMimeType: true,
+        logoUpdatedAt: true,
+        unitKerja: { select: { kode: true } },
+      },
     });
-    if (!profil) {
-      return NextResponse.json({ error: "Profil unit tidak ditemukan." }, { status: 404 });
+    if (!profil || (!profil.logoData && !profil.logoDriveId)) {
+      return NextResponse.json({ error: "Logo tidak tersedia." }, { status: 404 });
     }
-    if (kind === "logo" && profil.logoDriveId) {
-      driveFileId = profil.logoDriveId;
-      mimeType = profil.logoMimeType || "image/png";
-      fileName = `Logo-${profil.unitKerja.kode}.png`;
-    } else if (kind === "struktur" && profil.strukturOrgDriveId) {
-      driveFileId = profil.strukturOrgDriveId;
-      mimeType = profil.strukturOrgMime || "image/png";
-      fileName =
-        profil.strukturOrgNama ||
-        `Struktur-Organisasi-${profil.unitKerja.kode}.png`;
-    } else if (kind === "pdf" && profil.dokumenPdfDriveId) {
-      driveFileId = profil.dokumenPdfDriveId;
-      mimeType = "application/pdf";
-      fileName =
-        profil.dokumenPdfNama ||
-        `Company-Profile-${profil.unitKerja.kode}.pdf`;
-    } else {
-      return NextResponse.json({ error: "Media tidak tersedia." }, { status: 404 });
+    mimeType = profil.logoMimeType || "image/webp";
+    fileName = `Logo-${profil.unitKerja.kode}.webp`;
+    if (profil.logoData) {
+      return responBlobMySql({
+        request,
+        bytes: profil.logoData,
+        mimeType,
+        fileName,
+        download,
+        etag: `"logo-${parsedUnitId}-${profil.logoUpdatedAt?.getTime() ?? profil.logoData.byteLength}"`,
+      });
     }
+    driveFileId = profil.logoDriveId;
+  } else if (kind === "struktur") {
+    const profil = await prisma.profilUnitKerja.findUnique({
+      where: { unitKerjaId: parsedUnitId },
+      select: {
+        strukturOrgData: true,
+        strukturOrgDriveId: true,
+        strukturOrgMime: true,
+        strukturOrgNama: true,
+        strukturOrgUpdatedAt: true,
+        unitKerja: { select: { kode: true } },
+      },
+    });
+    if (!profil || (!profil.strukturOrgData && !profil.strukturOrgDriveId)) {
+      return NextResponse.json(
+        { error: "Struktur organisasi tidak tersedia." },
+        { status: 404 },
+      );
+    }
+    mimeType = profil.strukturOrgMime || "image/webp";
+    fileName =
+      profil.strukturOrgNama ||
+      `Struktur-Organisasi-${profil.unitKerja.kode}.webp`;
+    if (profil.strukturOrgData) {
+      return responBlobMySql({
+        request,
+        bytes: profil.strukturOrgData,
+        mimeType,
+        fileName,
+        download,
+        etag: `"struktur-${parsedUnitId}-${profil.strukturOrgUpdatedAt?.getTime() ?? profil.strukturOrgData.byteLength}"`,
+      });
+    }
+    driveFileId = profil.strukturOrgDriveId;
+  } else if (kind === "pdf") {
+    const profil = await prisma.profilUnitKerja.findUnique({
+      where: { unitKerjaId: parsedUnitId },
+      select: {
+        dokumenPdfDriveId: true,
+        dokumenPdfNama: true,
+        unitKerja: { select: { kode: true } },
+      },
+    });
+    if (!profil || !profil.dokumenPdfDriveId) {
+      return NextResponse.json({ error: "PDF tidak tersedia." }, { status: 404 });
+    }
+    driveFileId = profil.dokumenPdfDriveId;
+    mimeType = "application/pdf";
+    fileName =
+      profil.dokumenPdfNama || `Company-Profile-${profil.unitKerja.kode}.pdf`;
+  } else {
+    return NextResponse.json({ error: "Media tidak tersedia." }, { status: 404 });
   }
 
+  if (!driveFileId) {
+    return NextResponse.json({ error: "Media tidak tersedia." }, { status: 404 });
+  }
+
+  // Fallback backward-compatible ke Google Drive (untuk PDF & gambar lama sebelum migrasi MySQL)
   try {
     const drive = await getValidDriveAccess();
     const driveRes = await fetchDriveFileStream(drive.accessToken, driveFileId);
@@ -140,10 +253,25 @@ export async function POST(
 
   const unit = await prisma.unitKerja.findUnique({
     where: { id: parsedUnitId },
-    include: { profilUnit: true },
+    select: {
+      id: true,
+      kode: true,
+      nama: true,
+      profilUnit: {
+        select: {
+          id: true,
+          logoDriveId: true,
+          strukturOrgDriveId: true,
+          dokumenPdfDriveId: true,
+        },
+      },
+    },
   });
   if (!unit) {
-    return NextResponse.json({ error: "Unit kerja tidak ditemukan." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Unit kerja tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   const formData = await request.formData();
@@ -152,46 +280,140 @@ export async function POST(
   const judul = String(formData.get("judul") ?? "").trim() || null;
 
   if (!(file instanceof File) || file.size === 0) {
-    return NextResponse.json({ error: "Pilih file terlebih dahulu." }, { status: 400 });
-  }
-  if (file.size > MAX_MEDIA_BYTES) {
-    return NextResponse.json({ error: "Ukuran file maksimal 15 MB." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Pilih file terlebih dahulu." },
+      { status: 400 },
+    );
   }
 
   const mime = file.type || "application/octet-stream";
+  const isImage = ALLOWED_IMAGE_MIMES.has(mime);
+
   if (kind === "pdf" && mime !== "application/pdf") {
     return NextResponse.json(
       { error: "Dokumen Company Profile harus berformat PDF." },
       { status: 400 },
     );
   }
-  if ((kind === "galeri" || kind === "logo") && !ALLOWED_IMAGE_MIMES.has(mime)) {
+  if ((kind === "galeri" || kind === "logo") && !isImage) {
     return NextResponse.json(
       { error: "File gambar harus berformat JPG, PNG, atau WEBP." },
       { status: 400 },
     );
   }
-  if (
-    kind === "struktur" &&
-    !ALLOWED_IMAGE_MIMES.has(mime) &&
-    mime !== "application/pdf"
-  ) {
+  if (kind === "struktur" && !isImage && mime !== "application/pdf") {
     return NextResponse.json(
-      { error: "Struktur organisasi harus berupa gambar (JPG/PNG/WEBP) atau PDF." },
+      {
+        error:
+          "Struktur organisasi harus berupa gambar (JPG/PNG/WEBP) atau PDF.",
+      },
       { status: 400 },
     );
   }
 
+  const simpanKeMySql =
+    kind === "logo" || kind === "galeri" || (kind === "struktur" && isImage);
+
+  if (simpanKeMySql && file.size > MAX_IMAGE_MYSQL_BYTES) {
+    return NextResponse.json(
+      { error: "Ukuran gambar maksimal 5 MB." },
+      { status: 400 },
+    );
+  }
+  if (!simpanKeMySql && file.size > MAX_PDF_DRIVE_BYTES) {
+    return NextResponse.json(
+      { error: "Ukuran file PDF maksimal 15 MB." },
+      { status: 400 },
+    );
+  }
+
+  // Pastikan record ProfilUnitKerja sudah ada
+  const profil =
+    unit.profilUnit ??
+    (await prisma.profilUnitKerja.create({
+      data: {
+        unitKerjaId: unit.id,
+        deskripsiRingkas: `Unit Kerja ${unit.nama} (${unit.kode}) — Yayasan Hasnur Centre.`,
+        diperbaruiOlehId: user.id,
+      },
+      select: {
+        id: true,
+        logoDriveId: true,
+        strukturOrgDriveId: true,
+        dokumenPdfDriveId: true,
+      },
+    }));
+
+  // Jalur 1: Simpan gambar terkompresi langsung ke MySQL (instan, tanpa ketergantungan Drive)
+  if (simpanKeMySql) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const now = new Date();
+
+      if (kind === "logo") {
+        await prisma.profilUnitKerja.update({
+          where: { id: profil.id },
+          data: {
+            logoData: bytes,
+            logoMimeType: mime,
+            logoUpdatedAt: now,
+            logoDriveId: null,
+            diperbaruiOlehId: user.id,
+          },
+        });
+        if (profil.logoDriveId) {
+          void getValidDriveAccess()
+            .then((d) => deleteDriveFile(d.accessToken, profil.logoDriveId!))
+            .catch(() => {});
+        }
+      } else if (kind === "struktur") {
+        await prisma.profilUnitKerja.update({
+          where: { id: profil.id },
+          data: {
+            strukturOrgData: bytes,
+            strukturOrgMime: mime,
+            strukturOrgNama: file.name.slice(0, 255),
+            strukturOrgUpdatedAt: now,
+            strukturOrgDriveId: null,
+            diperbaruiOlehId: user.id,
+          },
+        });
+        if (profil.strukturOrgDriveId) {
+          void getValidDriveAccess()
+            .then((d) =>
+              deleteDriveFile(d.accessToken, profil.strukturOrgDriveId!),
+            )
+            .catch(() => {});
+        }
+      } else if (kind === "galeri") {
+        await prisma.galeriUnitKerja.create({
+          data: {
+            profilUnitId: profil.id,
+            judul:
+              judul?.slice(0, 200) ??
+              file.name.replace(/\.[^/.]+$/, "").slice(0, 200),
+            imageData: bytes,
+            driveFileId: null,
+            mimeType: mime,
+          },
+        });
+      }
+
+      revalidatePath("/profil-unit");
+      return NextResponse.json({ ok: true, sizeBytes: bytes.byteLength });
+    } catch {
+      return NextResponse.json(
+        { error: "Gagal menyimpan gambar ke database." },
+        { status: 500 },
+      );
+    }
+  }
+
+  // Jalur 2: File PDF (Company Profile PDF atau Struktur Organisasi PDF) tetap disimpan di Google Drive
   try {
     const drive = await getValidDriveAccess();
     const subFolder =
-      kind === "logo"
-        ? "Logo"
-        : kind === "struktur"
-          ? "Struktur Organisasi"
-          : kind === "pdf"
-            ? "Dokumen PDF"
-            : "Galeri";
+      kind === "struktur" ? "Struktur Organisasi" : "Dokumen PDF";
 
     const folderId = await ensureCompanyProfileFolder({
       accessToken: drive.accessToken,
@@ -209,32 +431,7 @@ export async function POST(
       fileBuffer: Buffer.from(await file.arrayBuffer()),
     });
 
-    // Pastikan record ProfilUnitKerja sudah ada
-    const profil =
-      unit.profilUnit ??
-      (await prisma.profilUnitKerja.create({
-        data: {
-          unitKerjaId: unit.id,
-          deskripsiRingkas: `Unit Kerja ${unit.nama} (${unit.kode}) — Yayasan Hasnur Centre.`,
-          diperbaruiOlehId: user.id,
-        },
-      }));
-
-    if (kind === "logo") {
-      if (profil.logoDriveId) {
-        await deleteDriveFile(drive.accessToken, profil.logoDriveId).catch(
-          () => {},
-        );
-      }
-      await prisma.profilUnitKerja.update({
-        where: { id: profil.id },
-        data: {
-          logoDriveId: uploaded.id,
-          logoMimeType: mime,
-          diperbaruiOlehId: user.id,
-        },
-      });
-    } else if (kind === "struktur") {
+    if (kind === "struktur") {
       if (profil.strukturOrgDriveId) {
         await deleteDriveFile(
           drive.accessToken,
@@ -245,8 +442,10 @@ export async function POST(
         where: { id: profil.id },
         data: {
           strukturOrgDriveId: uploaded.id,
+          strukturOrgData: null,
           strukturOrgMime: mime,
           strukturOrgNama: file.name.slice(0, 255),
+          strukturOrgUpdatedAt: new Date(),
           diperbaruiOlehId: user.id,
         },
       });
@@ -263,15 +462,6 @@ export async function POST(
           dokumenPdfDriveId: uploaded.id,
           dokumenPdfNama: file.name.slice(0, 255),
           diperbaruiOlehId: user.id,
-        },
-      });
-    } else if (kind === "galeri") {
-      await prisma.galeriUnitKerja.create({
-        data: {
-          profilUnitId: profil.id,
-          judul: judul?.slice(0, 200) ?? file.name.replace(/\.[^/.]+$/, "").slice(0, 200),
-          driveFileId: uploaded.id,
-          mimeType: mime,
         },
       });
     }
@@ -304,26 +494,39 @@ export async function DELETE(
   const url = new URL(request.url);
   const galeriIdRaw = url.searchParams.get("galeriId");
   if (!galeriIdRaw || !/^\d+$/.test(galeriIdRaw)) {
-    return NextResponse.json({ error: "ID galeri tidak valid." }, { status: 400 });
+    return NextResponse.json(
+      { error: "ID galeri tidak valid." },
+      { status: 400 },
+    );
   }
 
   const g = await prisma.galeriUnitKerja.findUnique({
     where: { id: Number(galeriIdRaw) },
-    include: { profilUnit: { select: { unitKerjaId: true } } },
+    select: {
+      id: true,
+      driveFileId: true,
+      profilUnit: { select: { unitKerjaId: true } },
+    },
   });
   if (!g || g.profilUnit.unitKerjaId !== parsedUnitId) {
-    return NextResponse.json({ error: "Foto galeri tidak ditemukan." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Foto galeri tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   try {
-    const drive = await getValidDriveAccess();
-    await deleteDriveFile(drive.accessToken, g.driveFileId).catch(() => {});
     await prisma.galeriUnitKerja.delete({ where: { id: g.id } });
+    if (g.driveFileId) {
+      void getValidDriveAccess()
+        .then((drive) => deleteDriveFile(drive.accessToken, g.driveFileId!))
+        .catch(() => {});
+    }
     revalidatePath("/profil-unit");
     return NextResponse.json({ ok: true });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: klasifikasiErrorUploadDrive(err) },
+      { error: "Gagal menghapus foto galeri." },
       { status: 500 },
     );
   }
