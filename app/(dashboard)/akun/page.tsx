@@ -77,6 +77,7 @@ async function AkunContent() {
         where: { id: user.id },
         select: {
           fotoProfilDriveId: true,
+          fotoProfilUpdatedAt: true,
           statusAktif: true,
           tanggalMulaiKontrak: true,
           tanggalBerakhirKontrak: true,
@@ -149,7 +150,9 @@ async function AkunContent() {
             <FotoProfilUploader
               userId={user.id}
               userName={user.name}
-              hasFotoProfil={Boolean(userDetail?.fotoProfilDriveId)}
+              hasFotoProfil={Boolean(
+                userDetail?.fotoProfilUpdatedAt || userDetail?.fotoProfilDriveId,
+              )}
               driveConnected={driveConnected}
             />
             <div className="border-t border-slate-100 pt-3">

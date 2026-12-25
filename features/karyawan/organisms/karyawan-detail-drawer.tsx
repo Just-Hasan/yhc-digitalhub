@@ -247,7 +247,7 @@ export function KaryawanDetailDrawer({
                 </div>
               )}
 
-              {canEditFoto && driveConnected && (
+              {canEditFoto && (
                 <label
                   title="Ganti Foto Profil (Optimistic)"
                   className="absolute -bottom-1 -right-1 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#11284b] text-white shadow hover:bg-[#1a3b70]"

@@ -50,7 +50,7 @@ import {
     type DataEditSuratTerekstrak,
     type SifatMemoKey,
 } from "@/lib/template-surat";
-import { updateSuratAction } from "@/app/surat/[id]/edit/actions";
+import { updateSuratAction } from "@/app/(dashboard)/surat/[id]/edit/actions";
 import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
 

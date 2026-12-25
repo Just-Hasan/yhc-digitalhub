@@ -8,15 +8,13 @@ import {
 } from "@/lib/akses";
 import {
   deleteDriveFile,
-  ensureFotoProfilFolder,
   fetchDriveFileStream,
   getValidDriveAccess,
   klasifikasiErrorUploadDrive,
-  uploadFileToDrive,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
 
-const MAX_FOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FOTO_BYTES = 5 * 1024 * 1024; // 5 MB (setelah kompresi WebP biasanya 20-80 KB)
 const ALLOWED_IMAGE_MIMES = new Set([
   "image/jpeg",
   "image/png",
@@ -24,7 +22,7 @@ const ALLOWED_IMAGE_MIMES = new Set([
 ]);
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const user = await getCurrentUser();
@@ -38,6 +36,8 @@ export async function GET(
     select: {
       id: true,
       unitKerjaId: true,
+      fotoProfilData: true,
+      fotoProfilUpdatedAt: true,
       fotoProfilDriveId: true,
       fotoProfilMimeType: true,
     },
@@ -45,17 +45,46 @@ export async function GET(
 
   if (
     !target ||
-    !target.fotoProfilDriveId ||
+    (!target.fotoProfilData && !target.fotoProfilDriveId) ||
     !bolehLihatPersonelKaryawan(user, target)
   ) {
-    return NextResponse.json({ error: "Foto profil tidak tersedia." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Foto profil tidak tersedia." },
+      { status: 404 },
+    );
   }
 
+  // Prioritas 1: Sajikan langsung dari MySQL (instan, tanpa ketergantungan Google Drive)
+  if (target.fotoProfilData) {
+    const etag = `"avatar-${target.id}-${target.fotoProfilUpdatedAt?.getTime() ?? target.fotoProfilData.byteLength}"`;
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          "Cache-Control": "private, max-age=3600",
+        },
+      });
+    }
+
+    return new Response(Buffer.from(target.fotoProfilData), {
+      status: 200,
+      headers: {
+        "Content-Type": target.fotoProfilMimeType || "image/webp",
+        "Content-Length": String(target.fotoProfilData.byteLength),
+        ETag: etag,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=3600",
+      },
+    });
+  }
+
+  // Fallback backward-compatible untuk foto lama yang masih tersimpan di Google Drive
   try {
     const drive = await getValidDriveAccess();
     const driveRes = await fetchDriveFileStream(
       drive.accessToken,
-      target.fotoProfilDriveId,
+      target.fotoProfilDriveId!,
     );
     if (!driveRes.ok || !driveRes.body) {
       return NextResponse.json(
@@ -99,17 +128,23 @@ export async function POST(
 
   const target = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, name: true, nrp: true, fotoProfilDriveId: true },
+    select: { id: true, fotoProfilDriveId: true },
   });
   if (!target) {
-    return NextResponse.json({ error: "Karyawan tidak ditemukan." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Karyawan tidak ditemukan." },
+      { status: 404 },
+    );
   }
 
   let formData: FormData;
   try {
     formData = await request.formData();
   } catch {
-    return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Permintaan tidak valid." },
+      { status: 400 },
+    );
   }
 
   const file = formData.get("file");
@@ -133,51 +168,40 @@ export async function POST(
   }
 
   try {
-    const drive = await getValidDriveAccess();
-    const folderId = await ensureFotoProfilFolder({
-      accessToken: drive.accessToken,
-      cachedRootFolderId: drive.rootFolderId,
-    });
-
-    const ext =
-      file.type === "image/png"
-        ? ".png"
-        : file.type === "image/webp"
-          ? ".webp"
-          : ".jpg";
-    const fileName = `${target.nrp || target.id} - ${target.name}${ext}`;
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
-
-    const uploaded = await uploadFileToDrive({
-      accessToken: drive.accessToken,
-      parentFolderId: folderId,
-      fileName,
-      mimeType: file.type,
-      fileBuffer,
-    });
-
-    if (target.fotoProfilDriveId) {
-      await deleteDriveFile(drive.accessToken, target.fotoProfilDriveId).catch(
-        () => {},
-      );
-    }
+    const fileBytes = new Uint8Array(await file.arrayBuffer());
+    const now = new Date();
 
     await prisma.user.update({
       where: { id: target.id },
       data: {
-        fotoProfilDriveId: uploaded.id,
+        fotoProfilData: fileBytes,
         fotoProfilMimeType: file.type,
+        fotoProfilUpdatedAt: now,
+        fotoProfilDriveId: null,
       },
     });
+
+    // Bersihkan file lama di Google Drive secara best-effort (tidak memblokir simpan MySQL)
+    if (target.fotoProfilDriveId) {
+      void getValidDriveAccess()
+        .then((drive) =>
+          deleteDriveFile(drive.accessToken, target.fotoProfilDriveId!),
+        )
+        .catch(() => {});
+    }
 
     revalidatePath("/admin/karyawan");
     revalidatePath("/karyawan");
     revalidatePath("/akun");
     revalidatePath("/", "layout");
-    return NextResponse.json({ ok: true, fotoDriveId: uploaded.id });
-  } catch (err) {
+    return NextResponse.json({
+      ok: true,
+      version: now.getTime(),
+      sizeBytes: fileBytes.byteLength,
+    });
+  } catch {
     return NextResponse.json(
-      { error: klasifikasiErrorUploadDrive(err) },
+      { error: "Gagal menyimpan foto profil ke database." },
       { status: 500 },
     );
   }

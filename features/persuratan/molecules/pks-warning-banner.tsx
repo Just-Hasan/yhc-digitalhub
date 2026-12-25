@@ -21,7 +21,7 @@ import {
   PopoverTrigger,
   Separator,
 } from "@/components/shared/atoms";
-import { kirimPengingatPksKeKetuaAction } from "@/app/surat/actions";
+import { kirimPengingatPksKeKetuaAction } from "@/app/(dashboard)/surat/actions";
 import { buildWhatsAppUrl } from "@/lib/phone-utils";
 import type { PksBelumKembaliItem } from "@/lib/pks-helper";
 import {

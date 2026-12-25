@@ -77,6 +77,7 @@ async function DirektoriKaryawanContent() {
         tanggalMulaiKontrak: true,
         tanggalBerakhirKontrak: true,
         fotoProfilDriveId: true,
+        fotoProfilUpdatedAt: true,
         isTimPartnership: true,
         isHumanCapital: true,
         isAdminUnit: true,
@@ -128,7 +129,7 @@ async function DirektoriKaryawanContent() {
     tanggalBerakhirKontrak: u.tanggalBerakhirKontrak
       ? u.tanggalBerakhirKontrak.toISOString().slice(0, 10)
       : null,
-    hasFotoProfil: Boolean(u.fotoProfilDriveId),
+    hasFotoProfil: Boolean(u.fotoProfilUpdatedAt || u.fotoProfilDriveId),
     isTimPartnership: u.isTimPartnership,
     isHumanCapital: u.isHumanCapital,
     isAdminUnit: u.isAdminUnit,

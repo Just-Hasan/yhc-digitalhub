@@ -43,7 +43,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
-import { putuskanGoogleDriveAction } from "@/app/admin/karyawan/actions";
+import { putuskanGoogleDriveAction } from "@/app/(dashboard)/admin/karyawan/actions";
 import { useTransferManager } from "@/components/shared/organisms";
 
 export interface DriveIntegrationInfo {

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/akses";
-import { ambilNotifikasiUser } from "@/lib/notifikasi";
+import { getCurrentUser, isAdmin } from "@/lib/akses";
+import {
+  ambilNotifikasiUser,
+  sinkronkanNotifikasiPksAdmin,
+} from "@/lib/notifikasi";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -11,7 +14,12 @@ export async function GET() {
     );
   }
 
-  const data = await ambilNotifikasiUser(user.id, 25);
+  // Pastikan peringatan PKS yang belum kembali otomatis muncul di lonceng Admin Utama
+  if (isAdmin(user)) {
+    await sinkronkanNotifikasiPksAdmin(user.id).catch(() => {});
+  }
+
+  const data = await ambilNotifikasiUser(user.id, 40);
 
   return NextResponse.json({
     ok: true,
