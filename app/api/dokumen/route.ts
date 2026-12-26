@@ -14,7 +14,6 @@ import {
 } from "@/lib/akses";
 import {
   MEDIA_MAX_PHOTO_BYTES,
-  MEDIA_MAX_VIDEO_BYTES,
   type DokumenItem,
 } from "@/lib/dokumen-utils";
 import {
@@ -65,13 +64,6 @@ const ALLOWED_MEDIA_IMAGE_MIME = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
-  "image/gif",
-]);
-
-const ALLOWED_MEDIA_VIDEO_MIME = new Set([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
 ]);
 
 export async function GET(request: Request) {
@@ -87,7 +79,9 @@ export async function GET(request: Request) {
   const kategori = (searchParams.get("kategori") ?? "ALL").toUpperCase();
   const unitIdRaw = searchParams.get("unitId");
   const filterUnitId =
-    admin && unitIdRaw && /^\d+$/.test(unitIdRaw) ? Number(unitIdRaw) : null;
+    unitIdRaw && /^\d+$/.test(unitIdRaw) && (admin || tab === "MEDIA" || kategori === "MEDIA")
+      ? Number(unitIdRaw)
+      : null;
 
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
   const limit = Math.min(
@@ -303,6 +297,11 @@ export async function POST(request: Request) {
   const rawUrlEksternal = String(formData.get("urlEksternal") ?? "").trim();
   const rawThumbnailUrl = String(formData.get("thumbnailUrl") ?? "").trim();
   const rawPlatformSosmed = String(formData.get("platformSosmed") ?? "").trim();
+  const rawUnitKerjaId = String(formData.get("unitKerjaId") ?? "").trim();
+  const parsedMediaUnitId =
+    rawUnitKerjaId && /^\d+$/.test(rawUnitKerjaId)
+      ? Number(rawUnitKerjaId)
+      : null;
 
   if (!KATEGORI_VALID.includes(rawKategori)) {
     return NextResponse.json(
@@ -345,24 +344,27 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Masukkan tautan media sosial yang valid (diawali https://).",
+          error: "Masukkan tautan video / media sosial yang valid (diawali https://).",
         },
         { status: 400 },
       );
     }
+    const unitPemilikTautan = admin
+      ? parsedMediaUnitId ?? user.unitKerjaId ?? null
+      : user.unitKerjaId ?? parsedMediaUnitId ?? null;
     const judul = (rawJudul || rawUrlEksternal).slice(0, 255);
     const record = await prisma.dokumen.create({
       data: {
         judul,
         kategori: "MEDIA",
         deskripsi: rawDeskripsi || null,
-        namaFileAsli: rawPlatformSosmed || "Tautan Media Sosial",
+        namaFileAsli: rawPlatformSosmed || "Tautan Video / Sosmed",
         mimeType: "text/uri-list",
         ukuranByte: 0,
         driveFileId: null,
         visibilitas,
         isShareable: false,
-        unitKerjaPemilikId: user.unitKerjaId ?? null,
+        unitKerjaPemilikId: unitPemilikTautan,
         tipeMedia: "TAUTAN_SOSMED",
         urlEksternal: rawUrlEksternal.slice(0, 500),
         thumbnailUrl:
@@ -429,30 +431,19 @@ export async function POST(request: Request) {
 
   if (isMediaKategori) {
     const isPhoto = ALLOWED_MEDIA_IMAGE_MIME.has(mimeType);
-    const isVideo = ALLOWED_MEDIA_VIDEO_MIME.has(mimeType);
-    if (!isPhoto && !isVideo) {
+    if (!isPhoto) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            "Kategori Media hanya mendukung foto (JPG, PNG, WebP, GIF) atau video (MP4, WebM, MOV).",
+            "Unggahan file di Dokumentasi & Media khusus untuk foto (JPG, PNG, WebP). Untuk video, gunakan tab Tautan Video / Sosmed.",
         },
         { status: 400 },
       );
     }
-    if (isPhoto && file.size > MEDIA_MAX_PHOTO_BYTES) {
+    if (file.size > MEDIA_MAX_PHOTO_BYTES) {
       return NextResponse.json(
-        { ok: false, error: "Ukuran foto media maksimal 5 MB." },
-        { status: 400 },
-      );
-    }
-    if (isVideo && file.size > MEDIA_MAX_VIDEO_BYTES) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Ukuran video media maksimal 50 MB. Untuk video lebih besar, gunakan opsi Tautan Media Sosial.",
-        },
+        { ok: false, error: "Ukuran foto dokumentasi maksimal 5 MB." },
         { status: 400 },
       );
     }
@@ -576,8 +567,11 @@ export async function POST(request: Request) {
   const namaFileAsli = file.name.slice(0, 255);
   const judulDefault = namaFileAsli.replace(/\.[^.]+$/, "");
   const judul = (rawJudul || judulDefault).slice(0, 255);
-  const unitKerjaPemilikId =
-    targetUnits[0]?.id ?? pemilikUser?.unitKerjaId ?? user.unitKerjaId ?? null;
+  const unitKerjaPemilikId = isMediaKategori
+    ? (admin
+        ? parsedMediaUnitId ?? user.unitKerjaId ?? null
+        : user.unitKerjaId ?? parsedMediaUnitId ?? null)
+    : targetUnits[0]?.id ?? pemilikUser?.unitKerjaId ?? user.unitKerjaId ?? null;
 
   try {
     const drive = await getValidDriveAccess();

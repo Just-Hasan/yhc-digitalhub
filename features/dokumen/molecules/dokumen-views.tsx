@@ -9,8 +9,6 @@ import {
   Image as ImageIcon,
   Link2,
   Lock,
-  Share2,
-  UserRound,
 } from "lucide-react";
 import {
   Badge,
@@ -59,6 +57,34 @@ function resolveOpenHref(doc: DokumenItem): string {
   return doc.tipeMedia === "TAUTAN_SOSMED" && doc.urlEksternal
     ? doc.urlEksternal
     : `/api/dokumen/${doc.id}`;
+}
+
+function getMediaTypeBadge(doc: DokumenItem): {
+  label: string;
+  className: string;
+} {
+  if (doc.tipeMedia === "TAUTAN_SOSMED") {
+    return {
+      label: doc.platformSosmed || "Tautan Video",
+      className: "border-pink-200 bg-pink-50 text-pink-800",
+    };
+  }
+  if (doc.mimeType.startsWith("image/")) {
+    return {
+      label: "Foto",
+      className: "border-sky-200 bg-sky-50 text-sky-800",
+    };
+  }
+  if (doc.mimeType.startsWith("video/")) {
+    return {
+      label: "Video",
+      className: "border-purple-200 bg-purple-50 text-purple-800",
+    };
+  }
+  return {
+    label: "Media",
+    className: "border-slate-200 bg-slate-100 text-slate-700",
+  };
 }
 
 export interface DokumenViewsProps {
@@ -133,12 +159,25 @@ export function DokumenViews({
                 )}
 
                 <div className="absolute left-2 top-2 flex flex-wrap gap-1">
-                  <Badge
-                    variant="outline"
-                    className={`bg-white/95 text-[10px] shadow-2xs ${KATEGORI_DOKUMEN_META[doc.kategori].className}`}
-                  >
-                    {KATEGORI_DOKUMEN_META[doc.kategori].label}
-                  </Badge>
+                  {(() => {
+                    const badge = getMediaTypeBadge(doc);
+                    return (
+                      <Badge
+                        variant="outline"
+                        className={`bg-white/95 text-[10px] shadow-2xs ${badge.className}`}
+                      >
+                        {badge.label}
+                      </Badge>
+                    );
+                  })()}
+                  {doc.unitKerjaPemilikKode && (
+                    <Badge
+                      variant="secondary"
+                      className="bg-white/95 font-mono text-[10px] shadow-2xs"
+                    >
+                      {doc.unitKerjaPemilikKode}
+                    </Badge>
+                  )}
                 </div>
               </a>
 
@@ -219,30 +258,28 @@ export function DokumenViews({
               )}
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge
-                  variant="outline"
-                  className={`text-[10px] ${KATEGORI_DOKUMEN_META[doc.kategori].className}`}
-                >
-                  {KATEGORI_DOKUMEN_META[doc.kategori].label}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className={`text-[10px] ${VISIBILITAS_DOKUMEN_META[doc.visibilitas].className}`}
-                >
-                  {VISIBILITAS_DOKUMEN_META[doc.visibilitas].label}
-                </Badge>
-                {doc.isShareable && (
-                  <Badge
-                    variant="outline"
-                    className="gap-1 border-blue-200 bg-blue-50 text-[10px] text-blue-800"
-                  >
-                    <Share2 className="size-2.5" />
-                    Shareable
-                  </Badge>
-                )}
+                {(() => {
+                  const badge = getMediaTypeBadge(doc);
+                  return (
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] ${badge.className}`}
+                    >
+                      {badge.label}
+                    </Badge>
+                  );
+                })()}
                 {doc.unitKerjaPemilikKode && (
                   <Badge variant="secondary" className="font-mono text-[10px]">
                     {doc.unitKerjaPemilikKode}
+                  </Badge>
+                )}
+                {doc.visibilitas === "ADMIN_ONLY" && (
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] ${VISIBILITAS_DOKUMEN_META[doc.visibilitas].className}`}
+                  >
+                    Admin Only
                   </Badge>
                 )}
               </div>
@@ -265,81 +302,68 @@ export function DokumenViews({
   // mode === "table"
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200/90 bg-white">
-      <Table>
+      <Table className="w-full table-fixed">
         <TableHeader>
           <TableRow>
-            <TableHead>Judul Dokumen / Media</TableHead>
-            <TableHead>Kategori</TableHead>
-            <TableHead>Hak Akses &amp; Unit</TableHead>
-            <TableHead>Tanggal &amp; Ukuran</TableHead>
-            <TableHead className="w-12 text-right">Info</TableHead>
+            <TableHead className="w-auto">Judul Dokumentasi / Media</TableHead>
+            <TableHead className="w-44">Tipe &amp; Unit</TableHead>
+            <TableHead className="w-40">Tanggal &amp; Ukuran</TableHead>
+            <TableHead className="w-14 text-right">Info</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {items.map((doc) => {
             const href = resolveOpenHref(doc);
             const isSosmed = doc.tipeMedia === "TAUTAN_SOSMED";
+            const typeBadge = getMediaTypeBadge(doc);
 
             return (
               <TableRow key={doc.id}>
-                <TableCell className="max-w-md">
-                  <div className="flex items-start gap-2.5">
+                <TableCell className="overflow-hidden">
+                  <div className="flex min-w-0 items-start gap-2.5">
                     <div className="mt-0.5 shrink-0">
                       {renderFileBadgeIcon(doc, "size-4")}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1 overflow-hidden">
                       <a
                         href={href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-slate-900 hover:text-[#11284b] hover:underline"
+                        title={doc.judul}
+                        className="flex max-w-full items-center gap-1 overflow-hidden font-medium text-slate-900 hover:text-[#11284b] hover:underline"
                       >
-                        <span className="truncate">{doc.judul}</span>
+                        <span className="min-w-0 truncate">{doc.judul}</span>
                         <ExternalLink className="size-3 shrink-0 text-slate-400" />
                       </a>
                       <p className="truncate text-xs text-slate-500">
-                        {isSosmed
-                          ? doc.urlEksternal
-                          : doc.namaFileAsli}
+                        {isSosmed ? doc.urlEksternal : doc.namaFileAsli}
                       </p>
                     </div>
                   </div>
                 </TableCell>
-                <TableCell>
-                  <Badge
-                    variant="outline"
-                    className={`text-[11px] ${KATEGORI_DOKUMEN_META[doc.kategori].className}`}
-                  >
-                    {KATEGORI_DOKUMEN_META[doc.kategori].label}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap items-center gap-1">
+                <TableCell className="overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Badge
                       variant="outline"
-                      className={`text-[11px] ${VISIBILITAS_DOKUMEN_META[doc.visibilitas].className}`}
+                      className={`text-[11px] ${typeBadge.className}`}
                     >
-                      {VISIBILITAS_DOKUMEN_META[doc.visibilitas].label}
+                      {typeBadge.label}
                     </Badge>
-                    {doc.isShareable && (
-                      <Badge
-                        variant="outline"
-                        className="border-blue-200 bg-blue-50 text-[10px] text-blue-800"
-                      >
-                        Shareable
-                      </Badge>
-                    )}
-                    {doc.pemilikNama && (
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                        <UserRound className="size-3 text-slate-400" />
-                        {doc.pemilikNama}
-                      </span>
-                    )}
                     {doc.unitKerjaPemilikKode && (
                       <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                        <Building2 className="size-3 text-slate-400" />
-                        {doc.unitKerjaPemilikKode}
+                        <Building2 className="size-3 shrink-0 text-slate-400" />
+                        <span className="truncate font-mono">
+                          {doc.unitKerjaPemilikKode}
+                        </span>
                       </span>
+                    )}
+                    {doc.visibilitas === "ADMIN_ONLY" && (
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${VISIBILITAS_DOKUMEN_META[doc.visibilitas].className}`}
+                      >
+                        Admin Only
+                      </Badge>
                     )}
                   </div>
                 </TableCell>

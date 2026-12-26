@@ -13,38 +13,32 @@ export interface DigitalHubLogoProps {
 }
 
 /**
- * Kalibrasi dimensi supaya lebar visual lockup terang (1979x435) dan gelap (1925x364)
- * identik tanpa lompatan layout saat berganti tema Light <-> Dark.
+ * Kedua aset logo terang dan gelap memiliki dimensi identik (1979x436),
+ * sehingga ukuran render disamakan agar tidak berubah saat berganti tema Light <-> Dark.
  */
 const SIZE_CONFIG = {
   sm: {
     iconPx: 32,
     iconClass: "size-8",
-    widthPx: 128,
-    lightHeightPx: 28,
-    darkHeightPx: 24,
-    lightImgClass: "h-7 w-auto",
-    darkImgClass: "h-6 w-auto",
+    widthPx: 127,
+    heightPx: 28,
+    imgClass: "h-7 w-auto",
     subtitleClass: "text-[9.5px]",
   },
   md: {
     iconPx: 36,
     iconClass: "size-9",
-    widthPx: 146,
-    lightHeightPx: 32,
-    darkHeightPx: 28,
-    lightImgClass: "h-8 w-auto",
-    darkImgClass: "h-[27.5px] w-auto",
+    widthPx: 145,
+    heightPx: 32,
+    imgClass: "h-8 w-auto",
     subtitleClass: "text-[10px]",
   },
   lg: {
     iconPx: 44,
     iconClass: "size-11",
     widthPx: 182,
-    lightHeightPx: 40,
-    darkHeightPx: 35,
-    lightImgClass: "h-10 w-auto",
-    darkImgClass: "h-[34.5px] w-auto",
+    heightPx: 40,
+    imgClass: "h-10 w-auto",
     subtitleClass: "text-[11px]",
   },
 } as const;
@@ -96,8 +90,8 @@ export function DigitalHubLogo({
           src="/logo/digitalhub-logo-dark.png"
           alt="DigitalHub — Yayasan Hasnur Centre"
           width={cfg.widthPx}
-          height={cfg.darkHeightPx}
-          className={cn("block object-contain", cfg.darkImgClass)}
+          height={cfg.heightPx}
+          className={cn("block object-contain", cfg.imgClass)}
           priority
         />
       ) : (
@@ -106,22 +100,16 @@ export function DigitalHubLogo({
             src="/logo/digitalhub-logo.png"
             alt="DigitalHub — Yayasan Hasnur Centre"
             width={cfg.widthPx}
-            height={cfg.lightHeightPx}
-            className={cn(
-              "block object-contain dark:hidden",
-              cfg.lightImgClass,
-            )}
+            height={cfg.heightPx}
+            className={cn("block object-contain dark:hidden", cfg.imgClass)}
             priority
           />
           <Image
             src="/logo/digitalhub-logo-dark.png"
             alt="DigitalHub — Yayasan Hasnur Centre"
             width={cfg.widthPx}
-            height={cfg.darkHeightPx}
-            className={cn(
-              "hidden object-contain dark:block",
-              cfg.darkImgClass,
-            )}
+            height={cfg.heightPx}
+            className={cn("hidden object-contain dark:block", cfg.imgClass)}
             priority
           />
         </>

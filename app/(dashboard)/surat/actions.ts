@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import { bolehBuatSurat, bolehHapusSurat, getCurrentUser } from "@/lib/akses";
 import { kirimNotifikasiBanyak } from "@/lib/notifikasi";
 import { prisma } from "@/lib/prisma";
+import { kirimWebPushKeUsers } from "@/lib/web-push";
 
 export async function bulkHapusSuratAction(
     suratIds: number[],
@@ -153,13 +155,25 @@ export async function kirimPengingatPksKeKetuaAction(input: {
 
     const judulPerihal = surat.perihalTeks || surat.perihal.nama;
 
+    const ketuaUserIds = ketuaRows.map((k) => k.id);
+    const pesanPengingat = `Sekretariat YHC mengingatkan pengembalian PKS ${surat.nomorLengkap} (${judulPerihal}). Mohon unggah scan bertanda tangan atau laporkan berkas ke Sekretariat.`;
+
     await kirimNotifikasiBanyak({
-        userIds: ketuaRows.map((k) => k.id),
+        userIds: ketuaUserIds,
         tipe: "SISTEM",
         judul: "Pengingat Pengembalian Berkas PKS",
-        pesan: `Sekretariat YHC mengingatkan pengembalian PKS ${surat.nomorLengkap} (${judulPerihal}). Mohon unggah scan bertanda tangan atau laporkan berkas ke Sekretariat.`,
+        pesan: pesanPengingat,
         tautan: `/surat/${surat.id}`,
         refKey: `pks-remind:${surat.id}:${Date.now()}`,
+    });
+
+    after(async () => {
+        await kirimWebPushKeUsers(ketuaUserIds, {
+            title: "Pengingat Pengembalian Berkas PKS",
+            body: pesanPengingat,
+            url: `/surat/${surat.id}`,
+            tag: `pks-remind-${surat.id}`,
+        }).catch(() => {});
     });
 
     return {

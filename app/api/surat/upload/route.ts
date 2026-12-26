@@ -19,6 +19,7 @@ import {
   uploadFileToDriveResumable,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { kirimNotifikasiSuratBaru } from "@/lib/web-push";
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
@@ -313,6 +314,19 @@ export async function POST(request: Request) {
 
         revalidatePath("/surat");
         revalidatePath("/");
+
+        // Kirim notifikasi lonceng + Web Push ke penerima yang berhak (non-blocking)
+        void kirimNotifikasiSuratBaru({
+          suratId: created.id,
+          nomorLengkap: created.nomorLengkap,
+          perihalNama: perihal.nama,
+          perihalTeks: created.perihalTeks,
+          visibilitas: created.visibilitas,
+          unitKerjaId: created.unitKerjaId,
+          targetUnitIds: visibilitasRaw === "UNIT_KERJA" ? targetUnitIds : [],
+          pembuatId: user.id,
+          sumber: "UPLOAD_EKSISTING",
+        }).catch(() => {});
 
         controller.enqueue(
           encodeLine({

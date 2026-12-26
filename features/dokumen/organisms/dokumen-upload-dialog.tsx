@@ -1,28 +1,21 @@
 "use client";
 
-import { useMemo, useState, type DragEvent, type FormEvent } from "react";
+import { useState, type DragEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Check,
-  FileText,
-  Film,
+  Camera,
+  Image as ImageIcon,
   Info,
   Link2,
   Loader2,
-  Search,
-  Share2,
   Sparkles,
   Upload,
+  Video,
   X,
 } from "lucide-react";
-import type {
-  KategoriDokumen,
-  TipeMediaDokumen,
-  VisibilitasDokumen,
-} from "@/generated/prisma/client";
+import type { TipeMediaDokumen } from "@/generated/prisma/client";
 import {
-  Badge,
   Button,
   Checkbox,
   Dialog,
@@ -45,42 +38,15 @@ import {
   type RejectedFileNotice,
 } from "@/components/shared/organisms";
 import {
-  KATEGORI_DOKUMEN_META,
   MEDIA_MAX_PHOTO_BYTES,
-  MEDIA_MAX_VIDEO_BYTES,
   MEDIA_UPLOAD_GUIDELINES,
-  VISIBILITAS_DOKUMEN_META,
   type DokumenItem,
-  type DokumenKaryawanOption,
   type DokumenUnitOption,
 } from "@/lib/dokumen-utils";
 import { compressImageFile } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
 
-const MAX_DOKUMEN_BYTES = 15 * 1024 * 1024; // 15 MB
-const ALLOWED_DOKUMEN_EXT = new Set([
-  "pdf",
-  "doc",
-  "docx",
-  "xls",
-  "xlsx",
-  "ppt",
-  "pptx",
-  "jpg",
-  "jpeg",
-  "png",
-  "webp",
-]);
-const ALLOWED_MEDIA_EXT = new Set([
-  "jpg",
-  "jpeg",
-  "png",
-  "webp",
-  "gif",
-  "mp4",
-  "webm",
-  "mov",
-]);
+const ALLOWED_PHOTO_EXT = new Set(["jpg", "jpeg", "png", "webp"]);
 
 function getExt(fileName: string): string {
   const parts = fileName.toLowerCase().split(".");
@@ -97,164 +63,121 @@ export interface DokumenUploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isAdminUser: boolean;
+  driveConnected: boolean;
   currentUserUnit: DokumenUnitOption | null;
-  karyawanList: DokumenKaryawanOption[];
   unitList: DokumenUnitOption[];
   onUploaded: (baru?: DokumenItem) => void;
 }
 
+/**
+ * Organism: Dialog ringkas untuk mengunggah Dokumentasi & Media.
+ * Hanya memiliki 2 mode fokus:
+ * 1. Unggah Foto (JPG/PNG/WebP, multi-file, auto-compress WebP, latar belakang)
+ * 2. Tautan Video / Media Sosial (YouTube, TikTok, Instagram, LinkedIn, Drive, dll.)
+ */
 export function DokumenUploadDialog({
   open,
   onOpenChange,
   isAdminUser,
+  driveConnected,
   currentUserUnit,
-  karyawanList,
   unitList,
   onUploaded,
 }: DokumenUploadDialogProps) {
   const router = useRouter();
   const { enqueueUpload, reportRejectedFiles } = useTransferManager();
-  const [submitting, setSubmitting] = useState(false);
 
+  const [tipeMedia, setTipeMedia] = useState<TipeMediaDokumen>("FILE");
+  const [unitKerjaId, setUnitKerjaId] = useState<string>(
+    currentUserUnit ? String(currentUserUnit.id) : "NONE",
+  );
   const [judul, setJudul] = useState("");
-  const [kategori, setKategori] = useState<KategoriDokumen>(
-    isAdminUser ? "SPK" : "SOP",
-  );
-  const [visibilitas, setVisibilitas] = useState<VisibilitasDokumen>(
-    isAdminUser ? "PERSONAL_KARYAWAN" : "UNIT_KERJA",
-  );
-  const [isShareable, setIsShareable] = useState(false);
   const [deskripsi, setDeskripsi] = useState("");
+  const [adminOnly, setAdminOnly] = useState(false);
+  const [guidelineAck, setGuidelineAck] = useState(false);
+
+  // Mode Foto
   const [files, setFiles] = useState<File[]>([]);
-  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
 
-  // Khusus Kategori Media
-  const [mediaGuidelineAck, setMediaGuidelineAck] = useState(false);
-  const [tipeMedia, setTipeMedia] = useState<TipeMediaDokumen>("FILE");
+  // Mode Tautan Video / Sosmed
   const [urlEksternal, setUrlEksternal] = useState("");
   const [thumbnailUrl, setThumbnailUrl] = useState("");
   const [platformSosmed, setPlatformSosmed] = useState("");
   const [fetchingMeta, setFetchingMeta] = useState(false);
-
-  // Searchable picker untuk Pemilik Karyawan (PERSONAL_KARYAWAN)
-  const [cariKaryawan, setCariKaryawan] = useState("");
-  const [pemilikUserId, setPemilikUserId] = useState("");
-
-  // Searchable picker untuk Multi-Unit Kerja (UNIT_KERJA)
-  const [cariUnit, setCariUnit] = useState("");
-  const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>(() =>
-    !isAdminUser && currentUserUnit ? [currentUserUnit.id] : [],
-  );
-
-  const effectiveTargetUnitIds = isAdminUser
-    ? selectedUnitIds
-    : currentUserUnit
-      ? [currentUserUnit.id]
-      : [];
-
-  const isMedia = kategori === "MEDIA";
-  const effectiveVisibilitas: VisibilitasDokumen = isMedia
-    ? isAdminUser && visibilitas === "ADMIN_ONLY"
-      ? "ADMIN_ONLY"
-      : "SEMUA_KARYAWAN"
-    : isAdminUser
-      ? visibilitas
-      : "UNIT_KERJA";
-
-  const showShareabilityToggle =
-    !isMedia &&
-    effectiveVisibilitas !== "SEMUA_KARYAWAN" &&
-    effectiveVisibilitas !== "ADMIN_ONLY";
-
-  const selectedKaryawan = useMemo(
-    () => karyawanList.find((k) => k.id === pemilikUserId) ?? null,
-    [karyawanList, pemilikUserId],
-  );
-
-  const filteredKaryawan = useMemo(() => {
-    const q = cariKaryawan.trim().toLowerCase();
-    const list = q
-      ? karyawanList.filter((k) =>
-          [k.name, k.nrp ?? "", k.unitKode ?? ""]
-            .join(" ")
-            .toLowerCase()
-            .includes(q),
-        )
-      : karyawanList;
-    return list.slice(0, 8);
-  }, [karyawanList, cariKaryawan]);
-
-  const filteredUnits = useMemo(() => {
-    const q = cariUnit.trim().toLowerCase();
-    return q
-      ? unitList.filter((u) =>
-          [u.kode, u.nama].join(" ").toLowerCase().includes(q),
-        )
-      : unitList;
-  }, [unitList, cariUnit]);
-
-  function toggleUnit(unitId: number) {
-    setSelectedUnitIds((prev) =>
-      prev.includes(unitId)
-        ? prev.filter((id) => id !== unitId)
-        : [...prev, unitId],
-    );
-  }
+  const [submitting, setSubmitting] = useState(false);
 
   function resetForm() {
     setJudul("");
     setDeskripsi("");
     setFiles([]);
-    setIsDraggingFiles(false);
+    setIsDragging(false);
     setFileInputKey((k) => k + 1);
-    setPemilikUserId("");
-    setCariKaryawan("");
-    setCariUnit("");
-    setIsShareable(false);
-    setMediaGuidelineAck(false);
-    setTipeMedia("FILE");
     setUrlEksternal("");
     setThumbnailUrl("");
     setPlatformSosmed("");
-    if (isAdminUser) {
-      setSelectedUnitIds([]);
-    } else if (currentUserUnit) {
-      setSelectedUnitIds([currentUserUnit.id]);
-    }
+    setAdminOnly(false);
+    setGuidelineAck(false);
+    setUnitKerjaId(currentUserUnit ? String(currentUserUnit.id) : "NONE");
   }
 
-  function tambahFiles(incoming: FileList | File[]) {
+  function tambahFoto(incoming: FileList | File[]) {
     const arr = Array.from(incoming);
     if (arr.length === 0) return;
+
+    const valid: File[] = [];
+    const ditolak: RejectedFileNotice[] = [];
+
+    for (const f of arr) {
+      const ext = getExt(f.name);
+      const isPhoto =
+        ALLOWED_PHOTO_EXT.has(ext) &&
+        (!f.type || f.type.startsWith("image/"));
+      if (!isPhoto) {
+        ditolak.push({
+          fileName: f.name,
+          reason:
+            "Hanya foto (JPG, PNG, WebP) yang dapat diunggah. Untuk video, gunakan tab Tautan Video.",
+        });
+        continue;
+      }
+      valid.push(f);
+    }
+
+    if (ditolak.length > 0) {
+      reportRejectedFiles(ditolak);
+      toast.error(
+        `${ditolak.length} file dilewati — hanya foto (JPG/PNG/WebP) yang diizinkan.`,
+      );
+    }
+
+    if (valid.length === 0) return;
+
     setFiles((prev) => {
-      const existingKeys = new Set(
+      const seen = new Set(
         prev.map((f) => `${f.name}-${f.size}-${f.lastModified}`),
       );
-      const baru = arr.filter(
-        (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+      const baru = valid.filter(
+        (f) => !seen.has(`${f.name}-${f.size}-${f.lastModified}`),
       );
       return [...prev, ...baru];
     });
   }
 
-  function hapusFileAt(index: number) {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
-  }
-
-  function handleDropFiles(e: DragEvent<HTMLDivElement>) {
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
-    setIsDraggingFiles(false);
+    setIsDragging(false);
     if (submitting) return;
     if (e.dataTransfer.files?.length) {
-      tambahFiles(e.dataTransfer.files);
+      tambahFoto(e.dataTransfer.files);
     }
   }
 
-  async function handleFetchSosmedMetadata() {
+  async function handleFetchMetadata() {
     const trimmed = urlEksternal.trim();
     if (!/^https:\/\/[^\s]+$/i.test(trimmed)) {
-      toast.error("Masukkan URL media sosial yang valid (diawali https://).");
+      toast.error("Masukkan tautan video/sosmed valid (diawali https://).");
       return;
     }
     setFetchingMeta(true);
@@ -267,26 +190,30 @@ export function DokumenUploadDialog({
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
-        platform?: string;
-        judul?: string | null;
-        deskripsi?: string | null;
-        thumbnailUrl?: string | null;
-        urlNormal?: string;
+        metadata?: {
+          title?: string | null;
+          description?: string | null;
+          thumbnailUrl?: string | null;
+          platform?: string;
+        };
       };
-      if (!res.ok || !data.ok) {
+      if (!res.ok || !data.ok || !data.metadata) {
         toast.error(data.error || "Gagal mengambil metadata tautan.");
         return;
       }
-      if (data.platform) setPlatformSosmed(data.platform);
-      if (data.judul && !judul.trim()) setJudul(data.judul);
-      if (data.deskripsi && !deskripsi.trim()) setDeskripsi(data.deskripsi);
-      if (data.thumbnailUrl) setThumbnailUrl(data.thumbnailUrl);
-      if (data.urlNormal) setUrlEksternal(data.urlNormal);
+      if (data.metadata.title && !judul.trim()) {
+        setJudul(data.metadata.title);
+      }
+      if (data.metadata.description && !deskripsi.trim()) {
+        setDeskripsi(data.metadata.description);
+      }
+      setThumbnailUrl(data.metadata.thumbnailUrl ?? "");
+      setPlatformSosmed(data.metadata.platform ?? "Tautan Video");
       toast.success(
-        `Metadata ${data.platform ?? "media sosial"} berhasil diambil.`,
+        `Metadata dari ${data.metadata.platform ?? "tautan"} berhasil diambil.`,
       );
     } catch {
-      toast.error("Gagal menghubungi server untuk mengambil metadata.");
+      toast.error("Gagal mengambil pratinjau tautan. Anda tetap bisa isi manual.");
     } finally {
       setFetchingMeta(false);
     }
@@ -295,204 +222,128 @@ export function DokumenUploadDialog({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (isMedia && !mediaGuidelineAck) {
+    if (!guidelineAck) {
       toast.error(
-        "Centang persetujuan panduan unggah Media terlebih dahulu sebelum melanjutkan.",
+        "Centang persetujuan panduan dokumentasi & media terlebih dahulu.",
       );
-      document
-        .getElementById("dok-media-ack")
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
-    if (isMedia && tipeMedia === "TAUTAN_SOSMED") {
+    const visibilitasFinal =
+      isAdminUser && adminOnly ? "ADMIN_ONLY" : "SEMUA_KARYAWAN";
+    const selectedUnit =
+      isAdminUser && unitKerjaId !== "NONE"
+        ? unitKerjaId
+        : currentUserUnit
+          ? String(currentUserUnit.id)
+          : "";
+
+    // Mode 1: Simpan Tautan Video / Sosmed
+    if (tipeMedia === "TAUTAN_SOSMED") {
       if (!/^https:\/\/[^\s]+$/i.test(urlEksternal.trim())) {
-        toast.error("Masukkan tautan media sosial yang valid (https://...).");
+        toast.error("Masukkan tautan video valid yang diawali https://.");
         return;
       }
-    } else {
-      if (files.length === 0) {
-        toast.error("Pilih minimal satu file dokumen terlebih dahulu.");
-        return;
-      }
-    }
 
-    if (isAdminUser && effectiveVisibilitas === "PERSONAL_KARYAWAN" && !pemilikUserId) {
-      toast.error("Pilih karyawan pemilik dokumen terlebih dahulu.");
-      return;
-    }
-    if (effectiveVisibilitas === "UNIT_KERJA" && effectiveTargetUnitIds.length === 0) {
-      toast.error(
-        isAdminUser
-          ? "Pilih minimal satu unit kerja tujuan."
-          : "Akun Anda belum terhubung ke unit kerja. Hubungi Admin.",
-      );
-      return;
-    }
-
-    // Mode Tautan Media Sosial (ringan & instan)
-    if (isMedia && tipeMedia === "TAUTAN_SOSMED") {
       setSubmitting(true);
       try {
         const fd = new FormData();
-        fd.append("kategori", kategori);
-        fd.append("visibilitas", effectiveVisibilitas);
-        fd.append("isShareable", "false");
+        fd.append("kategori", "MEDIA");
+        fd.append("visibilitas", visibilitasFinal);
         fd.append("tipeMedia", "TAUTAN_SOSMED");
-        if (judul.trim()) fd.append("judul", judul.trim());
-        if (deskripsi.trim()) fd.append("deskripsi", deskripsi.trim());
+        fd.append("judul", judul.trim());
+        fd.append("deskripsi", deskripsi.trim());
         fd.append("urlEksternal", urlEksternal.trim());
-        if (thumbnailUrl.trim()) fd.append("thumbnailUrl", thumbnailUrl.trim());
-        if (platformSosmed.trim()) fd.append("platformSosmed", platformSosmed.trim());
+        fd.append("thumbnailUrl", thumbnailUrl.trim());
+        fd.append("platformSosmed", platformSosmed.trim() || "Tautan Video");
+        if (selectedUnit) fd.append("unitKerjaId", selectedUnit);
 
-        const res = await fetch("/api/dokumen", { method: "POST", body: fd });
+        const res = await fetch("/api/dokumen", {
+          method: "POST",
+          body: fd,
+        });
         const data = (await res.json()) as {
-          ok: boolean;
+          ok?: boolean;
           error?: string;
           dokumen?: DokumenItem;
         };
-
-        if (!res.ok || !data.ok || !data.dokumen) {
-          toast.error(data.error || "Gagal menyimpan tautan media.");
+        if (!res.ok || !data.ok) {
+          toast.error(data.error || "Gagal menyimpan tautan video.");
           return;
         }
-
-        onUploaded(data.dokumen);
-        toast.success(`"${data.dokumen.judul}" berhasil ditambahkan.`);
+        toast.success("Tautan video berhasil ditambahkan ke Dokumentasi & Media.");
         resetForm();
         onOpenChange(false);
+        onUploaded(data.dokumen);
         router.refresh();
       } catch {
-        toast.error("Terjadi gangguan jaringan saat menyimpan tautan media.");
+        toast.error("Gangguan jaringan saat menyimpan tautan video.");
       } finally {
         setSubmitting(false);
       }
       return;
     }
 
-    // Mode FILE (1 atau banyak file): jalankan di latar belakang via TransferManager ala Knowledge Base
-    const validFiles: File[] = [];
-    const rejected: RejectedFileNotice[] = [];
-    const allowedExts = isMedia ? ALLOWED_MEDIA_EXT : ALLOWED_DOKUMEN_EXT;
-
-    for (const f of files) {
-      const ext = getExt(f.name);
-      const isImage = f.type.startsWith("image/");
-      const isVideo = f.type.startsWith("video/");
-
-      if (!allowedExts.has(ext) && !(isMedia && (isImage || isVideo))) {
-        rejected.push({
-          fileName: f.name,
-          reason: isMedia
-            ? "Format tidak didukung untuk Media (gunakan JPG/PNG/WEBP/GIF atau video MP4/WEBM/MOV)."
-            : "Format tidak didukung (gunakan PDF, Word, Excel, PowerPoint, atau gambar JPG/PNG/WEBP).",
-        });
-        continue;
-      }
-
-      if (isMedia && isVideo && f.size > MEDIA_MAX_VIDEO_BYTES) {
-        rejected.push({
-          fileName: f.name,
-          reason: `Ukuran video ${formatUkuranByte(f.size)} melebihi batas maksimal 50 MB.`,
-        });
-        continue;
-      }
-
-      if (!isMedia && !isImage && f.size > MAX_DOKUMEN_BYTES) {
-        rejected.push({
-          fileName: f.name,
-          reason: `Ukuran file ${formatUkuranByte(f.size)} melebihi batas maksimal 15 MB.`,
-        });
-        continue;
-      }
-
-      validFiles.push(f);
-    }
-
-    if (rejected.length > 0) {
-      reportRejectedFiles(rejected);
-    }
-
-    if (validFiles.length === 0) {
+    // Mode 2: Unggah Foto ke Google Drive di Latar Belakang
+    if (!driveConnected) {
       toast.error(
-        "Tidak ada file yang memenuhi syarat untuk diunggah. Lihat rincian di panel unggahan.",
+        "Google Drive belum terhubung. Hubungkan Drive di Pengaturan Admin untuk mengunggah foto.",
       );
       return;
     }
+    if (files.length === 0) {
+      toast.error("Pilih minimal satu foto dokumentasi terlebih dahulu.");
+      return;
+    }
 
-    // Snapshot nilai form agar tetap konsisten saat dialog langsung ditutup
-    const snapKategori = kategori;
-    const snapVisibilitas = effectiveVisibilitas;
-    const snapShareable = showShareabilityToggle && isShareable;
-    const snapIsMedia = isMedia;
-    const snapJudul = judul.trim();
-    const snapDeskripsi = deskripsi.trim();
-    const snapPemilikUserId = pemilikUserId;
-    const snapTargetUnitIds = [...effectiveTargetUnitIds];
-    const isSingleFile = validFiles.length === 1;
-    const subtitleKategori = KATEGORI_DOKUMEN_META[snapKategori].label;
+    const judulTunggal = files.length === 1 ? judul.trim() : "";
+    const deskripsiSnap = deskripsi.trim();
+    const totalBatch = files.length;
+    let selesaiCount = 0;
 
-    for (const targetFile of validFiles) {
+    for (const rawFile of files) {
       enqueueUpload({
-        name: targetFile.name,
-        subtitle: subtitleKategori,
+        name: judulTunggal || rawFile.name,
+        subtitle: "Dokumentasi & Media (Foto)",
         url: "/api/dokumen",
         buildFormData: async () => {
-          let uploadFile = targetFile;
-          if (targetFile.type.startsWith("image/")) {
-            const compressed = await compressImageFile(targetFile, {
-              maxWidth: 1920,
-              maxHeight: 1920,
-              quality: 0.84,
-              outputType: "image/webp",
-            });
-            uploadFile = compressed.file;
-            if (snapIsMedia && uploadFile.size > MEDIA_MAX_PHOTO_BYTES) {
-              throw new Error(
-                "Ukuran foto setelah kompresi masih melebihi 5 MB.",
-              );
-            }
-            if (!snapIsMedia && uploadFile.size > MAX_DOKUMEN_BYTES) {
-              throw new Error(
-                "Ukuran gambar setelah kompresi masih melebihi 15 MB.",
-              );
-            }
+          const compressed = await compressImageFile(rawFile, {
+            maxWidth: 1920,
+            maxHeight: 1920,
+            quality: 0.82,
+            outputType: "image/webp",
+          });
+          if (compressed.file.size > MEDIA_MAX_PHOTO_BYTES) {
+            throw new Error(
+              `Foto "${rawFile.name}" melebihi batas maksimal 5 MB setelah kompresi.`,
+            );
           }
 
           const fd = new FormData();
-          fd.append("kategori", snapKategori);
-          fd.append("visibilitas", snapVisibilitas);
-          fd.append("isShareable", snapShareable ? "true" : "false");
+          fd.append("file", compressed.file);
+          fd.append("kategori", "MEDIA");
+          fd.append("visibilitas", visibilitasFinal);
           fd.append("tipeMedia", "FILE");
-          if (snapJudul) {
-            const namaTanpaExt = targetFile.name.replace(/\.[^.]+$/, "");
-            fd.append(
-              "judul",
-              isSingleFile ? snapJudul : `${snapJudul} — ${namaTanpaExt}`,
-            );
-          }
-          if (snapDeskripsi) fd.append("deskripsi", snapDeskripsi);
-          if (snapVisibilitas === "PERSONAL_KARYAWAN") {
-            fd.append("pemilikUserId", snapPemilikUserId);
-          }
-          if (snapVisibilitas === "UNIT_KERJA") {
-            fd.append("targetUnitIds", JSON.stringify(snapTargetUnitIds));
-          }
-          fd.append("file", uploadFile);
+          fd.append("judul", judulTunggal);
+          fd.append("deskripsi", deskripsiSnap);
+          if (selectedUnit) fd.append("unitKerjaId", selectedUnit);
           return fd;
         },
-        onSuccess: (payload) => {
-          const parsed = payload as { dokumen?: DokumenItem } | null;
-          onUploaded(parsed?.dokumen);
-          router.refresh();
+        onSuccess: (resp) => {
+          selesaiCount++;
+          const payload = resp as { dokumen?: DokumenItem };
+          if (selesaiCount === 1 || selesaiCount === totalBatch) {
+            onUploaded(payload?.dokumen);
+            router.refresh();
+          }
         },
       });
     }
 
     toast.success(
-      validFiles.length === 1
-        ? `"${validFiles[0].name}" diunggah di latar belakang.`
-        : `${validFiles.length} dokumen diunggah di latar belakang. Anda tetap bebas berpindah halaman.`,
+      totalBatch === 1
+        ? "1 foto dokumentasi masuk antrean unggah di latar belakang."
+        : `${totalBatch} foto dokumentasi masuk antrean unggah di latar belakang.`,
     );
     resetForm();
     onOpenChange(false);
@@ -501,406 +352,97 @@ export function DokumenUploadDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!submitting) onOpenChange(next);
+      onOpenChange={(v) => {
+        if (!submitting) {
+          onOpenChange(v);
+          if (!v) resetForm();
+        }
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Unggah Dokumen / Media Baru</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Camera className="size-4 text-[#11284b] dark:text-blue-400" />
+            Tambah Dokumentasi &amp; Media
+          </DialogTitle>
           <DialogDescription>
-            Dokumen tersimpan otomatis ke struktur Google Drive YHC dengan
-            kontrol visibilitas dan shareability lintas unit.
+            Unggah foto dokumentasi kegiatan atau simpan tautan video/sosmed
+            agar mudah diakses lintas unit kerja.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="min-w-0 max-w-full space-y-4 py-1">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="dok-kategori">Kategori Dokumen</Label>
-              <Select
-                value={kategori}
-                disabled={submitting}
-                onValueChange={(v) => {
-                  const next = v as KategoriDokumen;
-                  setKategori(next);
-                  if (next === "MEDIA") {
-                    setMediaGuidelineAck(false);
-                  }
-                }}
-              >
-                <SelectTrigger id="dok-kategori">
-                  <SelectValue />
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Switcher 2 Mode: Foto vs Tautan Video */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setTipeMedia("FILE")}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors",
+                tipeMedia === "FILE"
+                  ? "border-[#11284b] bg-[#11284b] text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+              )}
+            >
+              <ImageIcon className="size-3.5" />
+              Unggah Foto
+            </button>
+            <button
+              type="button"
+              onClick={() => setTipeMedia("TAUTAN_SOSMED")}
+              className={cn(
+                "flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors",
+                tipeMedia === "TAUTAN_SOSMED"
+                  ? "border-[#11284b] bg-[#11284b] text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+              )}
+            >
+              <Video className="size-3.5" />
+              Tautan Video / Sosmed
+            </button>
+          </div>
+
+          {/* Pilihan Unit Kerja */}
+          <div className="space-y-1.5">
+            <Label className="text-xs">Unit Kerja</Label>
+            {isAdminUser ? (
+              <Select value={unitKerjaId} onValueChange={setUnitKerjaId}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih unit kerja" />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(KATEGORI_DOKUMEN_META).map(([key, meta]) => (
-                    <SelectItem key={key} value={key}>
-                      {meta.label}
+                  <SelectItem value="NONE">Pusat / Lintas Unit</SelectItem>
+                  {unitList.map((u) => (
+                    <SelectItem key={u.id} value={String(u.id)}>
+                      {u.kode} — {u.nama}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="dok-visibilitas">Hak Akses / Visibilitas</Label>
-              {isMedia ? (
-                <Input
-                  readOnly
-                  value="Terbuka Lintas Seluruh Unit (Media)"
-                  className="bg-pink-50/70 font-medium text-pink-900"
-                />
-              ) : isAdminUser ? (
-                <Select
-                  value={visibilitas}
-                  disabled={submitting}
-                  onValueChange={(v) => setVisibilitas(v as VisibilitasDokumen)}
-                >
-                  <SelectTrigger id="dok-visibilitas">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(VISIBILITAS_DOKUMEN_META).map(
-                      ([key, meta]) => (
-                        <SelectItem key={key} value={key}>
-                          {meta.label}
-                        </SelectItem>
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  readOnly
-                  value={
-                    currentUserUnit
-                      ? `Unit Kerja (${currentUserUnit.kode})`
-                      : "Unit Kerja Saya"
-                  }
-                  className="bg-slate-50 text-slate-600"
-                />
-              )}
-            </div>
+            ) : (
+              <Input
+                readOnly
+                value={
+                  currentUserUnit
+                    ? `${currentUserUnit.kode} — ${currentUserUnit.nama}`
+                    : "Pusat / Lintas Unit"
+                }
+                className="bg-slate-50 text-xs text-slate-600"
+              />
+            )}
           </div>
 
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
-            {VISIBILITAS_DOKUMEN_META[effectiveVisibilitas].deskripsi}
-          </p>
-
-          {/* Toggle Shareability (Lintas Unit Terkunci dengan Approval) */}
-          {showShareabilityToggle && (
-            <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-3">
-              <div className="flex items-start gap-2.5">
-                <Checkbox
-                  id="dok-shareable"
-                  checked={isShareable}
-                  disabled={submitting}
-                  onCheckedChange={(v) => setIsShareable(v === true)}
-                  className="mt-0.5"
-                />
-                <div className="space-y-0.5">
-                  <Label
-                    htmlFor="dok-shareable"
-                    className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-900"
-                  >
-                    <Share2 className="size-3.5 text-[#11284b]" />
-                    Izinkan Ditemukan di Pencarian Lintas Unit (Shareability)
-                  </Label>
-                  <p className="text-[11px] leading-relaxed text-slate-600">
-                    Jika dicentang, judul dokumen muncul pada pencarian unit
-                    lain dalam status <strong>Terkunci</strong> dan pemohon
-                    wajib mengajukan izin yang disetujui Admin Unit / Ketua
-                    Unit. Jika tidak dicentang, dokumen tersembunyi sepenuhnya
-                    dari pencarian unit lain.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Guideline Pra-Upload Khusus Kategori Media */}
-          {isMedia && (
-            <div className="space-y-3 rounded-lg border border-pink-200/90 bg-pink-50/50 p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-pink-950">
-                <Info className="size-4 text-pink-700" />
-                Panduan Unggah Kategori Media &amp; Dokumentasi
-              </div>
-              <ul className="space-y-1 text-[11px] leading-relaxed text-pink-950/90">
-                {MEDIA_UPLOAD_GUIDELINES.map((g, idx) => (
-                  <li key={idx}>• {g}</li>
-                ))}
-              </ul>
-              <div className="flex items-start gap-2 border-t border-pink-200/70 pt-2.5">
-                <Checkbox
-                  id="media-ack"
-                  checked={mediaGuidelineAck}
-                  disabled={submitting}
-                  onCheckedChange={(v) => setMediaGuidelineAck(v === true)}
-                  className="mt-0.5"
-                />
-                <Label
-                  htmlFor="media-ack"
-                  className="cursor-pointer text-xs font-medium text-pink-950"
-                >
-                  Saya sudah memahami panduan &amp; memastikan media aman
-                  dibagikan lintas unit kerja.
-                </Label>
-              </div>
-
-              {/* Pilihan Sumber Media: File (Foto/Video) vs Tautan Sosmed */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={tipeMedia === "FILE" ? "default" : "outline"}
-                  onClick={() => setTipeMedia("FILE")}
-                  className={
-                    tipeMedia === "FILE"
-                      ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                      : "bg-white text-slate-700"
-                  }
-                >
-                  <Film className="size-3.5" />
-                  Foto / Video (File)
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={tipeMedia === "TAUTAN_SOSMED" ? "default" : "outline"}
-                  onClick={() => setTipeMedia("TAUTAN_SOSMED")}
-                  className={
-                    tipeMedia === "TAUTAN_SOSMED"
-                      ? "bg-[#11284b] text-white hover:bg-[#1a3b70]"
-                      : "bg-white text-slate-700"
-                  }
-                >
-                  <Link2 className="size-3.5" />
-                  Tautan Media Sosial
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Searchable Picker: Karyawan Pemilik (khusus PERSONAL_KARYAWAN) */}
-          {!isMedia && isAdminUser && effectiveVisibilitas === "PERSONAL_KARYAWAN" && (
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
-              <Label>Karyawan Pemilik Dokumen</Label>
-              {selectedKaryawan ? (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-[#11284b]/30 bg-white px-3 py-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-900">
-                      {selectedKaryawan.name}
-                    </p>
-                    <p className="truncate text-xs text-slate-500">
-                      {selectedKaryawan.nrp
-                        ? `NRP: ${selectedKaryawan.nrp}`
-                        : "Tanpa NRP"}
-                      {selectedKaryawan.unitKode
-                        ? ` • ${selectedKaryawan.unitKode}`
-                        : ""}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={submitting}
-                    onClick={() => setPemilikUserId("")}
-                    className="size-7 text-slate-400 hover:text-slate-700"
-                  >
-                    <X className="size-4" />
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
-                    <Input
-                      value={cariKaryawan}
-                      disabled={submitting}
-                      onChange={(e) => setCariKaryawan(e.target.value)}
-                      placeholder="Cari nama, NRP, atau kode unit karyawan..."
-                      className="h-9 bg-white pl-8 text-xs"
-                    />
-                  </div>
-                  <div className="max-h-40 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
-                    {filteredKaryawan.length === 0 ? (
-                      <p className="p-3 text-center text-xs text-slate-400">
-                        Karyawan tidak ditemukan.
-                      </p>
-                    ) : (
-                      filteredKaryawan.map((k) => (
-                        <button
-                          key={k.id}
-                          type="button"
-                          onClick={() => {
-                            setPemilikUserId(k.id);
-                            setCariKaryawan("");
-                          }}
-                          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-slate-50"
-                        >
-                          <span className="truncate font-medium text-slate-800">
-                            {k.name}
-                          </span>
-                          <span className="shrink-0 font-mono text-[11px] text-slate-500">
-                            {k.nrp ?? "—"}
-                            {k.unitKode ? ` • ${k.unitKode}` : ""}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Searchable Multi-Select: Unit Kerja Tujuan (khusus Admin + UNIT_KERJA) */}
-          {!isMedia && isAdminUser && effectiveVisibilitas === "UNIT_KERJA" && (
-            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
-              <div className="flex items-center justify-between">
-                <Label>Unit Kerja Tujuan</Label>
-                <span className="text-[11px] text-slate-500">
-                  {selectedUnitIds.length} dipilih
-                </span>
-              </div>
-
-              {selectedUnitIds.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedUnitIds.map((uid) => {
-                    const u = unitList.find((x) => x.id === uid);
-                    if (!u) return null;
-                    return (
-                      <Badge
-                        key={uid}
-                        variant="secondary"
-                        className="gap-1 bg-white pr-1 text-xs text-[#11284b] ring-1 ring-slate-200"
-                      >
-                        {u.kode}
-                        <button
-                          type="button"
-                          onClick={() => toggleUnit(uid)}
-                          className="rounded-full p-0.5 hover:bg-slate-100"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </Badge>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
-                <Input
-                  value={cariUnit}
-                  disabled={submitting}
-                  onChange={(e) => setCariUnit(e.target.value)}
-                  placeholder="Cari kode atau nama unit kerja..."
-                  className="h-9 bg-white pl-8 text-xs"
-                />
-              </div>
-
-              <div className="max-h-36 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
-                {filteredUnits.map((u) => {
-                  const picked = selectedUnitIds.includes(u.id);
-                  return (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => toggleUnit(u.id)}
-                      className={cn(
-                        "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-slate-50",
-                        picked && "bg-blue-50/50",
-                      )}
-                    >
-                      <span className="truncate">
-                        <strong className="font-mono text-[#11284b]">
-                          {u.kode}
-                        </strong>{" "}
-                        — {u.nama}
-                      </span>
-                      {picked && (
-                        <Check className="size-3.5 shrink-0 text-[#11284b]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Input Tautan Sosmed + Fetch Metadata/Thumbnail */}
-          {isMedia && tipeMedia === "TAUTAN_SOSMED" ? (
-            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="dok-url-sosmed">Tautan Media Sosial (HTTPS)</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="dok-url-sosmed"
-                    type="url"
-                    required
-                    disabled={submitting || fetchingMeta}
-                    value={urlEksternal}
-                    onChange={(e) => setUrlEksternal(e.target.value)}
-                    placeholder="https://www.youtube.com/watch?v=... atau link Instagram/TikTok/LinkedIn"
-                    className="bg-white"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={submitting || fetchingMeta || !urlEksternal.trim()}
-                    onClick={handleFetchSosmedMetadata}
-                    className="shrink-0 bg-white"
-                  >
-                    {fetchingMeta ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="size-4 text-[#11284b]" />
-                    )}
-                    Ambil Info
-                  </Button>
-                </div>
-              </div>
-
-              {(thumbnailUrl || platformSosmed) && (
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-2.5">
-                  {thumbnailUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={thumbnailUrl}
-                      alt="Pratinjau thumbnail"
-                      className="h-14 w-24 shrink-0 rounded object-cover"
-                    />
-                  )}
-                  <div className="min-w-0 text-xs">
-                    {platformSosmed && (
-                      <Badge variant="secondary" className="mb-1 text-[10px]">
-                        {platformSosmed}
-                      </Badge>
-                    )}
-                    <p className="truncate font-medium text-slate-800">
-                      {judul || "Judul otomatis siap disesuaikan di bawah"}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
+          {/* Konten Mode 1: Unggah Foto */}
+          {tipeMedia === "FILE" ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="dok-file">
-                  {isMedia
-                    ? "Pilih Satu atau Banyak Foto (maks. 5 MB) / Video (maks. 50 MB)"
-                    : "Pilih Satu atau Banyak File Dokumen (Maks. 15 MB/file)"}
+                <Label htmlFor="media-photo-input" className="text-xs">
+                  File Foto (JPG, PNG, WebP — maks. 5 MB/foto)
                 </Label>
                 {files.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setFiles([]);
-                      setFileInputKey((k) => k + 1);
-                    }}
+                    onClick={() => setFiles([])}
                     className="text-[11px] font-medium text-rose-600 hover:underline"
                   >
                     Hapus semua ({files.length})
@@ -911,115 +453,188 @@ export function DokumenUploadDialog({
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setIsDraggingFiles(true);
+                  setIsDragging(true);
                 }}
-                onDragLeave={() => setIsDraggingFiles(false)}
-                onDrop={handleDropFiles}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
                 className={cn(
-                  "rounded-lg border border-dashed p-3 transition-colors",
-                  isDraggingFiles
+                  "rounded-lg border-2 border-dashed p-3 transition-colors",
+                  isDragging
                     ? "border-[#11284b] bg-blue-50/50"
-                    : "border-slate-300 bg-slate-50/50",
+                    : "border-slate-200 bg-slate-50/50",
                 )}
               >
                 <Input
                   key={fileInputKey}
-                  id="dok-file"
+                  id="media-photo-input"
                   type="file"
                   multiple
-                  disabled={submitting}
-                  accept={
-                    isMedia
-                      ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-                      : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp"
-                  }
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => {
                     if (e.target.files?.length) {
-                      tambahFiles(e.target.files);
+                      tambahFoto(e.target.files);
                       setFileInputKey((k) => k + 1);
                     }
                   }}
                   className="cursor-pointer bg-white file:mr-3 file:text-xs"
                 />
                 <p className="mt-1.5 text-[11px] text-slate-500">
-                  Bisa memilih beberapa file sekaligus atau seret &amp; lepas ke kotak ini. Unggahan berjalan di latar belakang di pojok kanan bawah.
+                  Pilih banyak foto sekaligus atau seret ke sini. Otomatis
+                  dikompresi WebP dan diunggah di latar belakang.
                 </p>
               </div>
 
               {files.length > 0 && (
-                <div className="max-h-36 max-w-full divide-y divide-slate-100 overflow-x-hidden overflow-y-auto rounded-lg border border-slate-200 bg-white">
-                  {files.map((item, idx) => (
-                    <div
-                      key={`${item.name}-${item.size}-${item.lastModified}`}
-                      className="flex min-w-0 items-center justify-between gap-2 px-3 py-2 text-xs"
+                <ul className="max-h-36 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                  {files.map((f, idx) => (
+                    <li
+                      key={`${f.name}-${f.size}-${f.lastModified}`}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                        <FileText className="size-3.5 shrink-0 text-slate-400" />
-                        <span
-                          title={item.name}
-                          className="min-w-0 flex-1 truncate font-medium text-slate-800"
+                      <span className="truncate font-medium text-slate-800">
+                        {f.name}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-[11px] text-slate-400">
+                          {formatUkuranByte(f.size)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label={`Hapus ${f.name}`}
+                          className="text-slate-400 hover:text-rose-600"
                         >
-                          {item.name}
-                        </span>
-                        <span className="shrink-0 text-[11px] text-slate-400">
-                          ({formatUkuranByte(item.size)})
-                        </span>
+                          <X className="size-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => hapusFileAt(idx)}
-                        aria-label={`Hapus ${item.name}`}
-                        className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </div>
+                    </li>
                   ))}
+                </ul>
+              )}
+            </div>
+          ) : (
+            /* Konten Mode 2: Tautan Video / Sosmed */
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="media-video-url" className="text-xs">
+                  Tautan Video / Media Sosial *
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="media-video-url"
+                    type="url"
+                    required
+                    value={urlEksternal}
+                    onChange={(e) => setUrlEksternal(e.target.value)}
+                    placeholder="https://youtube.com/... atau Instagram / TikTok / Drive"
+                    className="text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={fetchingMeta || !urlEksternal.trim()}
+                    onClick={() => void handleFetchMetadata()}
+                    className="shrink-0 gap-1 text-xs"
+                  >
+                    {fetchingMeta ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="size-3.5" />
+                    )}
+                    Ambil Info
+                  </Button>
+                </div>
+              </div>
+
+              {thumbnailUrl && (
+                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={thumbnailUrl}
+                    alt="Thumbnail video"
+                    className="h-14 w-24 shrink-0 rounded object-cover"
+                  />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="font-semibold text-slate-800">
+                      {platformSosmed || "Tautan Video"}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      Thumbnail otomatis siap ditampilkan di galeri.
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="dok-judul">
-              {files.length > 1
-                ? `Awalan Judul ${isMedia ? "Media" : "Dokumen"} (Opsional)`
-                : `Judul ${isMedia ? "Media" : "Dokumen"} (Opsional)`}
-            </Label>
-            <Input
-              id="dok-judul"
-              value={judul}
-              disabled={submitting}
-              onChange={(e) => setJudul(e.target.value)}
-              placeholder={
-                files.length > 1
-                  ? "Kosongkan untuk memakai nama asli masing-masing file"
-                  : "Kosongkan untuk memakai nama file / judul otomatis"
-              }
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="dok-deskripsi">
-              Catatan / Keterangan (Opsional)
-            </Label>
-            <Textarea
-              id="dok-deskripsi"
-              rows={2}
-              value={deskripsi}
-              disabled={submitting}
-              onChange={(e) => setDeskripsi(e.target.value)}
-              placeholder="Nomor SK, periode kontrak, atau ringkasan konten..."
-            />
-          </div>
-
-          {isMedia && !mediaGuidelineAck && (
-            <p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-900">
-              Centang persetujuan panduan unggah Media di atas terlebih dahulu sebelum mengunggah.
-            </p>
+          {/* Judul & Keterangan */}
+          {(tipeMedia === "TAUTAN_SOSMED" || files.length <= 1) && (
+            <div className="space-y-1.5">
+              <Label htmlFor="media-judul" className="text-xs">
+                Judul {tipeMedia === "FILE" ? "(Opsional)" : ""}
+              </Label>
+              <Input
+                id="media-judul"
+                value={judul}
+                onChange={(e) => setJudul(e.target.value)}
+                placeholder={
+                  tipeMedia === "FILE"
+                    ? "Kosongkan untuk memakai nama file otomatis"
+                    : "Contoh: Video Dokumentasi Kick-Off YHC 2026"
+                }
+              />
+            </div>
           )}
 
-          <DialogFooter className="gap-2 pt-2 sm:gap-0">
+          <div className="space-y-1.5">
+            <Label htmlFor="media-desc" className="text-xs">
+              Keterangan Singkat (Opsional)
+            </Label>
+            <Textarea
+              id="media-desc"
+              rows={2}
+              value={deskripsi}
+              onChange={(e) => setDeskripsi(e.target.value)}
+              placeholder="Tanggal kegiatan, lokasi, atau catatan singkat..."
+            />
+          </div>
+
+          {/* Panduan Singkat & Persetujuan */}
+          <div className="space-y-2 rounded-lg border border-pink-200/80 bg-pink-50/50 p-3 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-pink-950">
+              <Info className="size-3.5 text-pink-700" />
+              Panduan Dokumentasi &amp; Media
+            </div>
+            <ul className="space-y-0.5 text-[11px] text-pink-900/90">
+              {MEDIA_UPLOAD_GUIDELINES.map((g, idx) => (
+                <li key={idx}>• {g}</li>
+              ))}
+            </ul>
+            <label className="flex cursor-pointer items-center gap-2 pt-1 text-[11px] font-semibold text-pink-950">
+              <Checkbox
+                checked={guidelineAck}
+                onCheckedChange={(v) => setGuidelineAck(v === true)}
+              />
+              <span>
+                Saya memastikan media aman dibagikan lintas unit kerja.
+              </span>
+            </label>
+          </div>
+
+          {isAdminUser && (
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+              <Checkbox
+                checked={adminOnly}
+                onCheckedChange={(v) => setAdminOnly(v === true)}
+              />
+              <span>Khusus Admin Utama (Admin Only)</span>
+            </label>
+          )}
+
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"
@@ -1032,7 +647,10 @@ export function DokumenUploadDialog({
               type="submit"
               disabled={
                 submitting ||
-                (!(isMedia && tipeMedia === "TAUTAN_SOSMED") && files.length === 0)
+                !guidelineAck ||
+                (tipeMedia === "FILE"
+                  ? files.length === 0 || !driveConnected
+                  : !urlEksternal.trim())
               }
               className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
             >
@@ -1041,16 +659,15 @@ export function DokumenUploadDialog({
                   <Loader2 className="size-4 animate-spin" />
                   Menyimpan...
                 </>
+              ) : tipeMedia === "TAUTAN_SOSMED" ? (
+                <>
+                  <Link2 className="size-4" />
+                  Simpan Tautan Video
+                </>
               ) : (
                 <>
                   <Upload className="size-4" />
-                  {isMedia && tipeMedia === "TAUTAN_SOSMED"
-                    ? "Simpan Tautan Media"
-                    : files.length > 1
-                      ? `Unggah ${files.length} File`
-                      : isMedia
-                        ? "Unggah Media"
-                        : "Unggah Dokumen"}
+                  Unggah {files.length > 1 ? `${files.length} Foto` : "Foto"}
                 </>
               )}
             </Button>

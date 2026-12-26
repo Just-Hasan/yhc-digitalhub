@@ -30,6 +30,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
+import { WebPushSettingsCard } from "@/components/shared/organisms";
 import { GantiPasswordCard } from "@/features/auth";
 import {
   AkunSkeleton,
@@ -65,7 +66,7 @@ async function AkunContent() {
           pemilikUserId: user.id,
         },
         orderBy: { createdAt: "desc" },
-        take: 5,
+        take: 15,
         select: {
           id: true,
           judul: true,
@@ -221,10 +222,14 @@ async function AkunContent() {
           </CardContent>
         </Card>
 
-        {/* Form Ganti Password */}
+        {/* Form Ganti Password, Web Push & Dokumen Personal */}
         <div className="space-y-5 lg:col-span-2">
           <GantiPasswordCard />
-          <Card className="border-slate-200/90 shadow-xs">
+          <WebPushSettingsCard />
+          <Card
+            id="dokumen-personal"
+            className="scroll-mt-20 border-slate-200/90 shadow-xs"
+          >
             <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-slate-100 pb-4">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
@@ -238,9 +243,9 @@ async function AkunContent() {
                   untuk Anda.
                 </CardDescription>
               </div>
-              <Button variant="outline" size="sm" asChild>
-                <Link href="/dokumen?tab=personal">Lihat Semua</Link>
-              </Button>
+              <Badge variant="outline" className="text-xs text-slate-500">
+                {dokumenPersonal.length} berkas
+              </Badge>
             </CardHeader>
 
             <CardContent className="pt-4">

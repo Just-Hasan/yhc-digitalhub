@@ -6,11 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   Building2,
+  Camera,
   ChevronDown,
   ChevronRight,
   FilePlus2,
   FileText,
-  FolderOpen,
   Handshake,
   Inbox,
   LayoutDashboard,
@@ -92,7 +92,7 @@ function getPageSectionTitle(pathname: string): string {
   if (pathname.startsWith("/surat/template")) return "Galeri Template Surat";
   if (pathname.startsWith("/surat-masuk")) return "Surat Masuk";
   if (pathname.startsWith("/surat")) return "Persuratan — Surat Keluar";
-  if (pathname.startsWith("/dokumen")) return "Dokumen & Media Arsip";
+  if (pathname.startsWith("/dokumen")) return "Dokumentasi & Media";
   if (pathname.startsWith("/knowledge-base")) return "Knowledge Base";
   if (pathname.startsWith("/kerja-sama")) return "Kerja Sama & Kemitraan";
   if (pathname.startsWith("/profil-unit")) return "Company Profile Unit";
@@ -440,16 +440,16 @@ export function DashboardShell({
         )}
         <Link
           href="/dokumen"
-          aria-label="Dokumen & Media"
+          aria-label="Dokumentasi & Media"
           onMouseEnter={(e) =>
-            compact && showRailHint("Dokumen & Media", e.currentTarget)
+            compact && showRailHint("Dokumentasi & Media", e.currentTarget)
           }
           onMouseLeave={hideRailHint}
           onClick={onNavigate}
           className={navItemClass(isRouteActive("/dokumen"), compact)}
         >
-          <FolderOpen className="size-[18px] shrink-0" />
-          {!compact && <span className="truncate">Dokumen &amp; Media</span>}
+          <Camera className="size-[18px] shrink-0" />
+          {!compact && <span className="truncate">Dokumentasi &amp; Media</span>}
         </Link>
 
         <Link

@@ -68,10 +68,10 @@ export const MEDIA_MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB (setelah auto-comp
 export const MEDIA_MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export const MEDIA_UPLOAD_GUIDELINES = [
-  "Kategori Media bersifat terbuka lintas seluruh unit kerja Yayasan Hasnur Centre.",
-  "Foto dokumentasi (JPG/PNG/WebP) otomatis dikompresi di browser dengan batas maksimal 5 MB.",
-  "Video singkat (MP4/WebM/MOV) memiliki batas maksimal 50 MB. Untuk video berdurasi panjang, gunakan opsi Tautan Media Sosial (YouTube/TikTok/Instagram/LinkedIn).",
-  "Pastikan konten media tidak mengandung data rahasia/pribadi (NIK, rekening, dokumen kepegawaian).",
+  "Dokumentasi & Media bersifat terbuka lintas seluruh unit kerja Yayasan Hasnur Centre.",
+  "Unggahan file khusus foto dokumentasi (JPG, PNG, WebP) — otomatis dikompresi dengan batas maksimal 5 MB.",
+  "Untuk video atau konten media sosial (YouTube, TikTok, Instagram, LinkedIn, Google Drive), gunakan tab Tautan Video / Sosmed.",
+  "Pastikan konten tidak mengandung data pribadi/rahasia (NIK, rekening, atau dokumen kepegawaian).",
 ];
 
 export const KATEGORI_DOKUMEN_META: Record<

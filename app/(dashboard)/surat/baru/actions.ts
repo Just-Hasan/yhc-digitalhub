@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import type {
     StatusPengembalianPks,
     VisibilitasSurat,
@@ -14,6 +15,7 @@ import {
 import { sinkronkanMediaSurat } from "@/lib/media-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
+import { kirimNotifikasiSuratBaru } from "@/lib/web-push";
 import {
     DEFAULT_FONT_ID,
     KOTA_SURAT_DEFAULT,
@@ -243,6 +245,7 @@ export async function generateSuratAction(
                     id: true,
                     nomorLengkap: true,
                     status: true,
+                    unitKerjaId: true,
                 },
             });
 
@@ -256,6 +259,22 @@ export async function generateSuratAction(
         await sinkronkanMediaSurat(hasilSimpan.id, hasilSimpan.isiHtmlFinal).catch(
             () => {},
         );
+
+        // Kirim notifikasi lonceng + Web Push non-blocking ke penerima yang berhak melihat surat
+        after(async () => {
+            await kirimNotifikasiSuratBaru({
+                suratId: hasilSimpan.id,
+                nomorLengkap: hasilSimpan.nomorLengkap,
+                perihalNama: perihal.nama,
+                perihalTeks: perihalTeksBersih,
+                visibilitas: input.visibilitas as VisibilitasSurat,
+                unitKerjaId: hasilSimpan.unitKerjaId,
+                targetUnitIds:
+                    input.visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
+                pembuatId: user.id,
+                sumber: "GENERATE",
+            }).catch(() => {});
+        });
 
         revalidatePath("/");
         revalidatePath("/surat");
