@@ -112,8 +112,10 @@ export interface SuratEditorProps {
     pakaiKopDigital?: boolean;
     /** Tata letak aktif (untuk penyesuaian bingkai Internal Memo / header) */
     tataLetak?: TataLetakSurat;
-    /** HTML header otomatis non-editable (untuk SURAT_RESMI, SURAT_TUGAS, INTERNAL_MEMO) */
+    /** HTML header otomatis non-editable (untuk SURAT_TUGAS) */
     headerPreviewHtml?: string | null;
+    /** Slot kepala surat interaktif langsung di atas kertas editor (SURAT_RESMI & INTERNAL_MEMO) */
+    headerSlot?: ReactNode;
     onChangeHtml: (html: string) => void;
 }
 
@@ -135,6 +137,7 @@ export function SuratEditor({
     showInsertNomor = false,
     tataLetak = "SURAT_RESMI",
     headerPreviewHtml = null,
+    headerSlot = null,
     onChangeHtml,
 }: SuratEditorProps) {
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -279,7 +282,9 @@ export function SuratEditor({
         backgroundColor: "#ffffff",
     };
 
-    const isInternalMemo = tataLetak === "INTERNAL_MEMO" && Boolean(headerPreviewHtml);
+    const isInternalMemo =
+        tataLetak === "INTERNAL_MEMO" &&
+        Boolean(headerSlot || headerPreviewHtml);
 
     return (
         <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm">
@@ -313,19 +318,23 @@ export function SuratEditor({
                             className="surat-paper-protected relative mx-auto box-border border border-slate-200/90 shadow-sm"
                             style={a4SheetStyle}
                         >
-                            {/* Pratinjau Header Otomatis (SURAT_RESMI / SURAT_TUGAS / INTERNAL_MEMO) */}
-                            {headerPreviewHtml && (
-                                <div
-                                    className="select-none"
-                                    style={editorStyle}
-                                >
+                            {/* Kepala Surat Interaktif Langsung di Kertas (SURAT_RESMI / INTERNAL_MEMO) atau Pratinjau (SURAT_TUGAS) */}
+                            {headerSlot ? (
+                                <div style={editorStyle}>{headerSlot}</div>
+                            ) : (
+                                headerPreviewHtml && (
                                     <div
-                                        className="surat-viewer-content !min-h-0"
-                                        dangerouslySetInnerHTML={{
-                                            __html: headerPreviewHtml,
-                                        }}
-                                    />
-                                </div>
+                                        className="select-none"
+                                        style={editorStyle}
+                                    >
+                                        <div
+                                            className="surat-viewer-content !min-h-0"
+                                            dangerouslySetInnerHTML={{
+                                                __html: headerPreviewHtml,
+                                            }}
+                                        />
+                                    </div>
+                                )
                             )}
 
                             {/* Area Ketik ProseMirror (lebar presisi 618px — 1:1 cetak A4) */}

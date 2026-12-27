@@ -191,7 +191,23 @@ export async function POST(request: Request) {
   const zipBytes = buildZipArchive(entries);
   const zipFileName = sanitizeZipDownloadName(defaultZipName);
 
-  return new NextResponse(Buffer.from(zipBytes), {
+  // Kirim sebagai ReadableStream bertahap agar kompatibel dengan streaming response Vercel
+  const CHUNK_SIZE = 64 * 1024;
+  const zipStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let offset = 0; offset < zipBytes.byteLength; offset += CHUNK_SIZE) {
+        controller.enqueue(
+          zipBytes.subarray(
+            offset,
+            Math.min(offset + CHUNK_SIZE, zipBytes.byteLength),
+          ),
+        );
+      }
+      controller.close();
+    },
+  });
+
+  return new NextResponse(zipStream, {
     status: 200,
     headers: {
       "Content-Type": "application/zip",

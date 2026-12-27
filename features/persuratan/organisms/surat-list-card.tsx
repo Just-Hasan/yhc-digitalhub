@@ -1,18 +1,27 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type MouseEvent as ReactMouseEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
     ArrowDownWideNarrow,
     ArrowUpNarrowWide,
+    CheckSquare,
     FilePlus2,
     FileSearch,
     LayoutGrid,
     List,
     Search,
     Trash2,
+    X,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -23,6 +32,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
   Checkbox,
   Input,
@@ -133,8 +143,25 @@ export function SuratListCard({
     const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
     const [currentPage, setCurrentPage] = useState(1);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    const [optimisticDeletedIds, setOptimisticDeletedIds] = useState<
+        Set<number>
+    >(() => new Set());
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-    const [isPending, startTransition] = useTransition();
+    const [marqueeRect, setMarqueeRect] = useState<{
+        left: number;
+        top: number;
+        width: number;
+        height: number;
+    } | null>(null);
+
+    const listContainerRef = useRef<HTMLDivElement>(null);
+    const lastAnchorIdRef = useRef<number | null>(null);
+    const suppressClickRef = useRef(false);
+    const selectedIdsRef = useRef<number[]>(selectedIds);
+
+    useEffect(() => {
+        selectedIdsRef.current = selectedIds;
+    }, [selectedIds]);
 
     const itemsPerPage = viewMode === "grid" ? 12 : 10;
 
@@ -142,6 +169,8 @@ export function SuratListCard({
         const q = kataKunci.trim().toLowerCase();
 
         const filtered = items.filter((item) => {
+            if (optimisticDeletedIds.has(item.id)) return false;
+
             // 1. Filter Cakupan / Kepemilikan
             if (filterCakupan === "MILIK_SAYA") {
                 if (item.pembuatId !== currentUserId) return false;
@@ -230,6 +259,7 @@ export function SuratListCard({
         return sorted;
     }, [
         items,
+        optimisticDeletedIds,
         kataKunci,
         filterCakupan,
         filterPerihal,
@@ -289,35 +319,230 @@ export function SuratListCard({
         handlePerihalChange("ALL");
     }
 
-    function togglePilihSemua(checked: boolean) {
-        if (checked) {
-            setSelectedIds((prev) =>
-                Array.from(new Set([...prev, ...visibleIds])),
-            );
-        } else {
-            setSelectedIds((prev) =>
-                prev.filter((id) => !visibleIds.includes(id)),
-            );
-        }
-    }
+    const togglePilihSemua = useCallback(
+        (checked: boolean) => {
+            if (checked) {
+                setSelectedIds((prev) =>
+                    Array.from(new Set([...prev, ...visibleIds])),
+                );
+            } else {
+                setSelectedIds((prev) =>
+                    prev.filter((id) => !visibleIds.includes(id)),
+                );
+            }
+        },
+        [visibleIds],
+    );
 
-    function togglePilihSatu(id: number, checked: boolean) {
+    const togglePilihSatu = useCallback((id: number, checked: boolean) => {
+        lastAnchorIdRef.current = id;
         setSelectedIds((prev) =>
-            checked ? [...prev, id] : prev.filter((x) => x !== id),
+            checked
+                ? Array.from(new Set([...prev, id]))
+                : prev.filter((x) => x !== id),
         );
-    }
+    }, []);
 
-    function handleBulkDelete() {
-        startTransition(async () => {
-            const res = await bulkHapusSuratAction(selectedIds);
-            if (!res.ok) {
-                toast.error(res.error);
+    // Modifier Ctrl+Click / Shift+Click pada kartu atau baris surat
+    const handleItemModifierClick = useCallback(
+        (id: number, e: ReactMouseEvent) => {
+            if (!bisaHapusSurat) return;
+            if (suppressClickRef.current) {
+                e.preventDefault();
+                e.stopPropagation();
                 return;
             }
-            toast.success(`${res.count} surat berhasil dihapus dari arsip.`);
-            setSelectedIds([]);
-            setConfirmDeleteOpen(false);
+            const isToggle = e.ctrlKey || e.metaKey;
+            const isRange = e.shiftKey;
+            if (!isToggle && !isRange) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (isRange && lastAnchorIdRef.current !== null) {
+                const aIdx = visibleIds.indexOf(lastAnchorIdRef.current);
+                const bIdx = visibleIds.indexOf(id);
+                if (aIdx !== -1 && bIdx !== -1) {
+                    const [from, to] = aIdx <= bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
+                    const rangeIds = visibleIds.slice(from, to + 1);
+                    setSelectedIds((prev) =>
+                        isToggle
+                            ? Array.from(new Set([...prev, ...rangeIds]))
+                            : rangeIds,
+                    );
+                    return;
+                }
+            }
+
+            const already = selectedIdsRef.current.includes(id);
+            togglePilihSatu(id, !already);
+        },
+        [bisaHapusSurat, togglePilihSatu, visibleIds],
+    );
+
+    // Marquee Drag-to-Select ala Desktop
+    const handleContainerMouseDown = useCallback(
+        (e: ReactMouseEvent<HTMLDivElement>) => {
+            if (!bisaHapusSurat || e.button !== 0) return;
+            const targetEl = e.target as HTMLElement | null;
+            if (
+                targetEl?.closest(
+                    "input, textarea, select, [role='checkbox'], [data-no-marquee='true']",
+                )
+            ) {
+                return;
+            }
+
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const additive = e.ctrlKey || e.metaKey || e.shiftKey;
+            const baseSet = new Set(selectedIdsRef.current);
+            let isDragging = false;
+
+            const onMove = (ev: MouseEvent) => {
+                if (
+                    !isDragging &&
+                    Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8
+                ) {
+                    return;
+                }
+                if (!isDragging) {
+                    isDragging = true;
+                    document.body.style.userSelect = "none";
+                }
+
+                const left = Math.min(startX, ev.clientX);
+                const top = Math.min(startY, ev.clientY);
+                const right = Math.max(startX, ev.clientX);
+                const bottom = Math.max(startY, ev.clientY);
+
+                setMarqueeRect({
+                    left,
+                    top,
+                    width: right - left,
+                    height: bottom - top,
+                });
+
+                const container = listContainerRef.current;
+                if (!container) return;
+
+                const next = additive ? new Set(baseSet) : new Set<number>();
+                container
+                    .querySelectorAll<HTMLElement>("[data-surat-select-id]")
+                    .forEach((node) => {
+                        const r = node.getBoundingClientRect();
+                        const hit = !(
+                            right < r.left ||
+                            left > r.right ||
+                            bottom < r.top ||
+                            top > r.bottom
+                        );
+                        if (hit) {
+                            const sid = Number(node.dataset.suratSelectId);
+                            if (Number.isInteger(sid) && sid > 0) next.add(sid);
+                        }
+                    });
+                setSelectedIds(Array.from(next));
+            };
+
+            const onUp = () => {
+                window.removeEventListener("mousemove", onMove);
+                window.removeEventListener("mouseup", onUp);
+                document.body.style.userSelect = "";
+                setMarqueeRect(null);
+                if (isDragging) {
+                    suppressClickRef.current = true;
+                    setTimeout(() => {
+                        suppressClickRef.current = false;
+                    }, 0);
+                }
+            };
+
+            window.addEventListener("mousemove", onMove);
+            window.addEventListener("mouseup", onUp);
+        },
+        [bisaHapusSurat],
+    );
+
+    // Keyboard Shortcuts: Ctrl+A (pilih semua halaman), Del/Backspace (dialog hapus), Esc (batal pilih)
+    useEffect(() => {
+        if (!bisaHapusSurat) return;
+
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (confirmDeleteOpen) return;
+            const target = e.target;
+            if (target instanceof HTMLElement) {
+                const tag = target.tagName.toLowerCase();
+                if (
+                    tag === "input" ||
+                    tag === "textarea" ||
+                    tag === "select" ||
+                    target.isContentEditable
+                ) {
+                    return;
+                }
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+                if (visibleIds.length === 0) return;
+                e.preventDefault();
+                togglePilihSemua(true);
+                return;
+            }
+
+            if (
+                (e.key === "Delete" || e.key === "Backspace") &&
+                selectedIdsRef.current.length > 0
+            ) {
+                e.preventDefault();
+                setConfirmDeleteOpen(true);
+                return;
+            }
+
+            if (e.key === "Escape" && selectedIdsRef.current.length > 0) {
+                e.preventDefault();
+                setSelectedIds([]);
+            }
+        };
+
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [bisaHapusSurat, confirmDeleteOpen, togglePilihSemua, visibleIds.length]);
+
+    // OPTIMISTIC Bulk Delete: langsung hilang seketika, rollback otomatis bila gagal
+    async function handleBulkDelete() {
+        const idsToDelete = [...selectedIds];
+        if (idsToDelete.length === 0) return;
+
+        setConfirmDeleteOpen(false);
+        setSelectedIds([]);
+        setOptimisticDeletedIds((prev) => {
+            const next = new Set(prev);
+            idsToDelete.forEach((id) => next.add(id));
+            return next;
         });
+        toast.success(`${idsToDelete.length} arsip surat dihapus.`);
+
+        try {
+            const res = await bulkHapusSuratAction(idsToDelete);
+            if (!res.ok) {
+                throw new Error(res.error);
+            }
+            router.refresh();
+        } catch (err) {
+            // Rollback jika gagal
+            setOptimisticDeletedIds((prev) => {
+                const next = new Set(prev);
+                idsToDelete.forEach((id) => next.delete(id));
+                return next;
+            });
+            setSelectedIds(idsToDelete);
+            toast.error(
+                err instanceof Error
+                    ? err.message
+                    : "Gagal menghapus surat — perubahan dibatalkan.",
+            );
+        }
     }
 
     const startItem =
@@ -362,7 +587,6 @@ export function SuratListCard({
                                     type="button"
                                     variant="destructive"
                                     size="sm"
-                                    disabled={isPending}
                                     onClick={() => setConfirmDeleteOpen(true)}
                                 >
                                     <Trash2 className="size-4" />
@@ -634,51 +858,106 @@ export function SuratListCard({
                         </div>
                     ) : (
                         <>
-                            {viewMode === "grid" ? (
-                                <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                                    {pagedItems.map((item) => (
-                                        <SuratGridCard
-                                            key={item.id}
-                                            isAdmin={bisaBuatSurat}
-                                            item={item}
-                                            selectable={bisaHapusSurat}
-                                            selected={selectedIds.includes(item.id)}
-                                            onToggleSelect={(checked) =>
-                                                togglePilihSatu(item.id, checked)
-                                            }
-                                        />
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="divide-y divide-slate-100">
-                                    {pagedItems.map((item) => (
-                                        <div
-                                            key={item.id}
-                                            className="flex items-center"
-                                        >
-                                            {bisaHapusSurat && (
-                                                <div className="pl-5">
-                                                    <Checkbox
-                                                        aria-label={`Pilih surat ${item.nomorLengkap}`}
-                                                        checked={selectedIds.includes(
+                            <div
+                                ref={listContainerRef}
+                                onMouseDown={handleContainerMouseDown}
+                                className={bisaHapusSurat ? "select-none" : undefined}
+                            >
+                                {viewMode === "grid" ? (
+                                    <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                        {pagedItems.map((item) => (
+                                            <div
+                                                key={item.id}
+                                                data-surat-select-id={
+                                                    bisaHapusSurat
+                                                        ? item.id
+                                                        : undefined
+                                                }
+                                                onClickCapture={(e) =>
+                                                    handleItemModifierClick(
+                                                        item.id,
+                                                        e,
+                                                    )
+                                                }
+                                            >
+                                                <SuratGridCard
+                                                    isAdmin={bisaBuatSurat}
+                                                    item={item}
+                                                    selectable={bisaHapusSurat}
+                                                    selected={selectedIds.includes(
+                                                        item.id,
+                                                    )}
+                                                    onToggleSelect={(checked) =>
+                                                        togglePilihSatu(
                                                             item.id,
-                                                        )}
-                                                        onCheckedChange={(v) =>
-                                                            togglePilihSatu(
-                                                                item.id,
-                                                                v === true,
-                                                            )
-                                                        }
-                                                    />
-                                                </div>
-                                            )}
-                                            <div className="min-w-0 flex-1">
-                                                <SuratListRow isAdmin={bisaBuatSurat} item={item} />
+                                                            checked,
+                                                        )
+                                                    }
+                                                />
                                             </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="divide-y divide-slate-100">
+                                        {pagedItems.map((item) => {
+                                            const isSelected =
+                                                selectedIds.includes(item.id);
+                                            return (
+                                                <div
+                                                    key={item.id}
+                                                    data-surat-select-id={
+                                                        bisaHapusSurat
+                                                            ? item.id
+                                                            : undefined
+                                                    }
+                                                    onClickCapture={(e) =>
+                                                        handleItemModifierClick(
+                                                            item.id,
+                                                            e,
+                                                        )
+                                                    }
+                                                    className={`flex items-center transition-colors ${
+                                                        isSelected
+                                                            ? "bg-blue-50/50 dark:bg-blue-950/25"
+                                                            : ""
+                                                    }`}
+                                                >
+                                                    {bisaHapusSurat && (
+                                                        <div
+                                                            data-no-marquee="true"
+                                                            className="pl-5"
+                                                        >
+                                                            <Checkbox
+                                                                aria-label={`Pilih surat ${item.nomorLengkap}`}
+                                                                checked={
+                                                                    isSelected
+                                                                }
+                                                                onCheckedChange={(
+                                                                    v,
+                                                                ) =>
+                                                                    togglePilihSatu(
+                                                                        item.id,
+                                                                        v ===
+                                                                            true,
+                                                                    )
+                                                                }
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <div className="min-w-0 flex-1">
+                                                        <SuratListRow
+                                                            isAdmin={
+                                                                bisaBuatSurat
+                                                            }
+                                                            item={item}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
 
                             {/* Footer Pagination shadcn/ui */}
                             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3.5 sm:flex-row">
@@ -768,6 +1047,62 @@ export function SuratListCard({
                 </CardContent>
             </Card>
 
+            {/* Marquee Drag Selection Overlay */}
+            {marqueeRect && (
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none fixed z-40 rounded-xs border border-blue-500/80 bg-blue-500/15 shadow-xs"
+                    style={{
+                        left: marqueeRect.left,
+                        top: marqueeRect.top,
+                        width: marqueeRect.width,
+                        height: marqueeRect.height,
+                    }}
+                />
+            )}
+
+            {/* Floating Bulk Action Bar */}
+            {bisaHapusSurat && selectedIds.length > 0 && (
+                <div className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-700/80 bg-[#0f172a]/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-md">
+                    <div className="flex items-center gap-2">
+                        <Badge className="bg-blue-500 text-xs font-semibold text-white hover:bg-blue-500">
+                            {selectedIds.length} surat dipilih
+                        </Badge>
+                        <button
+                            type="button"
+                            onClick={() => togglePilihSemua(!semuaTerpilih)}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
+                        >
+                            <CheckSquare className="size-3.5" />
+                            {semuaTerpilih
+                                ? "Batal pilih halaman"
+                                : `Pilih halaman (${visibleIds.length})`}
+                        </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setConfirmDeleteOpen(true)}
+                            className="h-8 gap-1.5 text-xs text-rose-300 hover:bg-rose-500/20 hover:text-rose-200"
+                        >
+                            <Trash2 className="size-3.5" />
+                            Hapus ({selectedIds.length})
+                        </Button>
+                        <button
+                            type="button"
+                            onClick={() => setSelectedIds([])}
+                            aria-label="Batalkan pilihan"
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+                        >
+                            <X className="size-4" />
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <AlertDialog
                 open={confirmDeleteOpen}
                 onOpenChange={setConfirmDeleteOpen}
@@ -778,19 +1113,16 @@ export function SuratListCard({
                             Hapus {selectedIds.length} Arsip Surat?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            Surat yang dipilih akan dihapus permanen dari database. Counter nomor surat tahun berjalan tidak akan dimundurkan agar tidak terjadi duplikasi nomor.
+                            Surat yang dipilih akan dihapus permanen dari database beserta file PDF/arsipnya di Google Drive. Counter nomor surat tahun berjalan tidak akan dimundurkan agar tidak terjadi duplikasi nomor.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isPending}>
-                            Batal
-                        </AlertDialogCancel>
+                        <AlertDialogCancel>Batal</AlertDialogCancel>
                         <AlertDialogAction
-                            disabled={isPending}
-                            onClick={handleBulkDelete}
+                            onClick={() => void handleBulkDelete()}
                             className="bg-destructive text-white hover:bg-destructive/90"
                         >
-                            {isPending ? "Menghapus..." : "Ya, Hapus Surat"}
+                            Ya, Hapus Surat
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

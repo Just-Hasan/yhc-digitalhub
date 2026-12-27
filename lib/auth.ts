@@ -5,7 +5,43 @@ import { prisma } from "./prisma";
 import { admin, emailOTP } from "better-auth/plugins";
 import { kirimEmailOtpResetPassword } from "@/lib/mailer";
 
+function resolveTrustedOrigins(): string[] {
+  const candidates = [
+    process.env.BETTER_AUTH_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    process.env.VERCEL_BRANCH_URL
+      ? `https://${process.env.VERCEL_BRANCH_URL}`
+      : undefined,
+  ];
+
+  const origins = new Set<string>();
+  for (const raw of candidates) {
+    const trimmed = raw?.trim();
+    if (!trimmed) continue;
+    try {
+      origins.add(new URL(trimmed).origin);
+    } catch {
+      // Abaikan URL tidak valid
+    }
+  }
+  return Array.from(origins);
+}
+
+const resolvedBaseUrl =
+  process.env.BETTER_AUTH_URL?.trim() ||
+  process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : undefined) ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
+
 export const auth = betterAuth({
+  ...(resolvedBaseUrl ? { baseURL: resolvedBaseUrl } : {}),
+  trustedOrigins: resolveTrustedOrigins(),
   database: prismaAdapter(prisma, {
     provider: "mysql",
   }),

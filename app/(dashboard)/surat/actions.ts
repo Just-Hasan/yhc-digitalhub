@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
 import { bolehBuatSurat, bolehHapusSurat, getCurrentUser } from "@/lib/akses";
+import { deleteDriveFile, getValidDriveAccess } from "@/lib/google-drive";
 import { kirimNotifikasiBanyak } from "@/lib/notifikasi";
 import { prisma } from "@/lib/prisma";
 import { kirimWebPushKeUsers } from "@/lib/web-push";
@@ -27,10 +28,65 @@ export async function bulkHapusSuratAction(
     }
 
     try {
-        // NomorCounter sengaja tidak diubah agar urutan nomor yang sudah beredar tidak bentrok
-        const res = await prisma.surat.deleteMany({
+        // Kumpulkan semua ID file Google Drive (PDF surat + media gambar dalam surat) sebelum record dihapus
+        const suratAkanDihapus = await prisma.surat.findMany({
             where: { id: { in: validIds } },
+            select: {
+                id: true,
+                driveFileId: true,
+                mediaSurat: {
+                    select: { id: true, storageKey: true, storageProvider: true },
+                },
+            },
         });
+
+        const driveFileIds = Array.from(
+            new Set([
+                ...suratAkanDihapus
+                    .map((s) => s.driveFileId)
+                    .filter((id): id is string => Boolean(id)),
+                ...suratAkanDihapus.flatMap((s) =>
+                    s.mediaSurat
+                        .filter((m) => m.storageProvider === "GDRIVE")
+                        .map((m) => m.storageKey),
+                ),
+            ]),
+        );
+
+        const mediaIds = suratAkanDihapus.flatMap((s) =>
+            s.mediaSurat.map((m) => m.id),
+        );
+
+        // NomorCounter sengaja tidak diubah agar urutan nomor yang sudah beredar tidak bentrok
+        const res = await prisma.$transaction(async (tx) => {
+            if (mediaIds.length > 0) {
+                await tx.mediaSurat.deleteMany({
+                    where: { id: { in: mediaIds } },
+                });
+            }
+            return tx.surat.deleteMany({
+                where: { id: { in: validIds } },
+            });
+        });
+
+        // Hapus file fisik di Google Drive secara non-blocking agar aksi hapus tetap instan
+        if (driveFileIds.length > 0) {
+            after(async () => {
+                try {
+                    const drive = await getValidDriveAccess();
+                    await Promise.all(
+                        driveFileIds.map((fileId) =>
+                            deleteDriveFile(drive.accessToken, fileId).catch(
+                                () => {},
+                            ),
+                        ),
+                    );
+                } catch {
+                    // Abaikan bila Google Drive belum terhubung sementara
+                }
+            });
+        }
+
         revalidatePath("/surat");
         revalidatePath("/");
         return { ok: true, count: res.count };

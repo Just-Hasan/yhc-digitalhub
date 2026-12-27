@@ -407,6 +407,19 @@ export function NotificationBell() {
     let eventSource: EventSource | null = null;
     if (typeof window !== "undefined" && "EventSource" in window) {
       eventSource = new EventSource("/api/notifikasi/stream");
+      eventSource.addEventListener("mode", (rawEvent) => {
+        try {
+          const payload = JSON.parse(
+            (rawEvent as MessageEvent<string>).data,
+          ) as { mode?: string };
+          if (payload.mode === "polling") {
+            eventSource?.close();
+            eventSource = null;
+          }
+        } catch {
+          // Abaikan payload malformed
+        }
+      });
       eventSource.addEventListener("notifikasi", (rawEvent) => {
         if (cancelled) return;
         try {

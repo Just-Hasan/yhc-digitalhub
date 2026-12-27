@@ -512,7 +512,7 @@ export function SuratMetaFields({
                 {tataLetak === "SURAT_RESMI" && (
                     <>
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                            Kepala Surat Resmi (Otomatis Sejajar dengan Nomor)
+                            Kepala Surat Resmi (Bisa Diedit Langsung di Kertas Editor)
                         </p>
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                             <FormField

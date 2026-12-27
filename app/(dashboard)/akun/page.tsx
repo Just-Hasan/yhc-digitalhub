@@ -21,7 +21,7 @@ import {
 } from "@/lib/akses";
 import { isGoogleDriveConnected } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
-import { FotoProfilUploader } from "@/features/karyawan";
+import { FotoProfilUploader, NoTeleponEditor } from "@/features/karyawan";
 import { Badge, Button } from "@/components/shared/atoms";
 import {
   Card,
@@ -77,6 +77,7 @@ async function AkunContent() {
       prisma.user.findUnique({
         where: { id: user.id },
         select: {
+          noTelepon: true,
           fotoProfilDriveId: true,
           fotoProfilUpdatedAt: true,
           statusAktif: true,
@@ -163,6 +164,7 @@ async function AkunContent() {
                 {user.email}
               </p>
             </div>
+            <NoTeleponEditor initialNoTelepon={userDetail?.noTelepon ?? null} />
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs text-slate-500">NRP</p>

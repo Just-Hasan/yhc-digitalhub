@@ -33,7 +33,11 @@ import {
   AlertTitle,
 } from "@/components/shared/molecules";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
-import { SuratMetaFields, type MasterOpsi } from "@/features/persuratan";
+import {
+    SuratInlineHeaderEditor,
+    SuratMetaFields,
+    type MasterOpsi,
+} from "@/features/persuratan";
 import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
 import {
@@ -920,7 +924,43 @@ function SuratGeneratorFormInner({
                     showInsertNomor={tataLetak === "BLANK_CANVAS"}
                     pakaiKopDigital={pakaiKopDigital}
                     tataLetak={tataLetak}
-                    headerPreviewHtml={headerPreviewHtml}
+                    headerPreviewHtml={
+                        tataLetak === "SURAT_RESMI" ||
+                        tataLetak === "INTERNAL_MEMO"
+                            ? null
+                            : headerPreviewHtml
+                    }
+                    headerSlot={
+                        tataLetak === "SURAT_RESMI" ||
+                        tataLetak === "INTERNAL_MEMO" ? (
+                            <SuratInlineHeaderEditor
+                                tataLetak={tataLetak}
+                                nomorTampil={nomorTampil}
+                                tanggalIso={tanggalSurat}
+                                kotaSurat={kotaSurat}
+                                lampiran={lampiran}
+                                perihalTeks={perihalTeks}
+                                judulMemo={judulMemo}
+                                memoDari={memoDari}
+                                memoDariJabatan={memoDariJabatan}
+                                memoCc={memoCc}
+                                memoCcJabatan={memoCcJabatan}
+                                memoKepada={memoKepada}
+                                sifatMemo={sifatMemo}
+                                disabled={terkunci || isPending}
+                                onKotaSuratChange={setKotaSurat}
+                                onLampiranChange={setLampiran}
+                                onPerihalTeksChange={setPerihalTeks}
+                                onJudulMemoChange={setJudulMemo}
+                                onMemoDariChange={setMemoDari}
+                                onMemoDariJabatanChange={setMemoDariJabatan}
+                                onMemoCcChange={setMemoCc}
+                                onMemoCcJabatanChange={setMemoCcJabatan}
+                                onMemoKepadaChange={setMemoKepada}
+                                onToggleSifatMemo={handleToggleSifatMemo}
+                            />
+                        ) : null
+                    }
                     onChangeHtml={setBodyHtml}
                 />
             </div>

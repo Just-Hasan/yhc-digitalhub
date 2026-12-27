@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  CheckSquare,
   Download,
   ExternalLink,
   FileText,
@@ -14,6 +15,7 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -27,6 +29,7 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -73,6 +76,8 @@ export function SuratMasukManager({
   const [items, setItems] = useState<SuratMasukItem[]>(initialItems);
   const [search, setSearch] = useState("");
   const [filterTahun, setFilterTahun] = useState("ALL");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   // Upload dialog state
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -211,6 +216,102 @@ export function SuratMasukManager({
     }
   }
 
+  const visibleIds = useMemo(() => filtered.map((i) => i.id), [filtered]);
+  const semuaTerpilih =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  function toggleSelectAll(checked: boolean) {
+    if (checked) {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    } else {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    }
+  }
+
+  function toggleSelectOne(id: number, checked: boolean) {
+    setSelectedIds((prev) =>
+      checked ? Array.from(new Set([...prev, id])) : prev.filter((x) => x !== id),
+    );
+  }
+
+  // Shortcut Ctrl+A, Del, Esc untuk Surat Masuk
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (uploadOpen || bulkDeleteOpen || Boolean(hapusTarget)) return;
+      const target = e.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName.toLowerCase();
+        if (
+          tag === "input" ||
+          tag === "textarea" ||
+          tag === "select" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        if (visibleIds.length === 0) return;
+        e.preventDefault();
+        setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+        return;
+      }
+
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        selectedIds.length > 0
+      ) {
+        e.preventDefault();
+        setBulkDeleteOpen(true);
+        return;
+      }
+
+      if (e.key === "Escape" && selectedIds.length > 0) {
+        e.preventDefault();
+        setSelectedIds([]);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [bulkDeleteOpen, hapusTarget, selectedIds.length, uploadOpen, visibleIds]);
+
+  async function handleBulkHapus() {
+    const idsToDelete = [...selectedIds];
+    if (idsToDelete.length === 0) return;
+
+    const prevItems = items;
+    const idSet = new Set(idsToDelete);
+
+    // Optimistic: langsung hapus dari tabel
+    setBulkDeleteOpen(false);
+    setSelectedIds([]);
+    setItems((curr) => curr.filter((i) => !idSet.has(i.id)));
+    toast.success(`${idsToDelete.length} arsip surat masuk dihapus.`);
+
+    try {
+      const res = await fetch("/api/surat-masuk", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: idsToDelete }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menghapus arsip surat masuk.");
+      }
+      router.refresh();
+    } catch (err) {
+      // Rollback bila gagal
+      setItems(prevItems);
+      setSelectedIds(idsToDelete);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Gagal menghapus surat masuk — perubahan dibatalkan.",
+      );
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -308,6 +409,13 @@ export function SuratMasukManager({
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50/70">
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label="Pilih semua surat masuk"
+                      checked={semuaTerpilih}
+                      onCheckedChange={(v) => toggleSelectAll(v === true)}
+                    />
+                  </TableHead>
                   <TableHead>Judul / Nama File</TableHead>
                   <TableHead>Pengirim &amp; Nomor Asal</TableHead>
                   <TableHead>Tgl. Diterima</TableHead>
@@ -316,9 +424,23 @@ export function SuratMasukManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="max-w-[280px]">
+                {filtered.map((item) => {
+                  const isSelected = selectedIds.includes(item.id);
+                  return (
+                    <TableRow
+                      key={item.id}
+                      className={isSelected ? "bg-blue-50/50" : undefined}
+                    >
+                      <TableCell>
+                        <Checkbox
+                          aria-label={`Pilih surat masuk ${item.judul}`}
+                          checked={isSelected}
+                          onCheckedChange={(v) =>
+                            toggleSelectOne(item.id, v === true)
+                          }
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-[280px]">
                       <div className="flex items-start gap-2.5">
                         <FileText className="mt-0.5 size-4 shrink-0 text-[#11284b]" />
                         <div className="min-w-0">
@@ -396,7 +518,8 @@ export function SuratMasukManager({
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
@@ -564,6 +687,71 @@ export function SuratMasukManager({
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Floating Bulk Action Bar Surat Masuk */}
+      {selectedIds.length > 0 && (
+        <div className="fixed bottom-5 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-700/80 bg-[#0f172a]/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-md">
+          <div className="flex items-center gap-2">
+            <Badge className="bg-blue-500 text-xs font-semibold text-white hover:bg-blue-500">
+              {selectedIds.length} surat masuk dipilih
+            </Badge>
+            <button
+              type="button"
+              onClick={() => toggleSelectAll(!semuaTerpilih)}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
+            >
+              <CheckSquare className="size-3.5" />
+              {semuaTerpilih
+                ? "Batal pilih semua"
+                : `Pilih semua (${visibleIds.length})`}
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setBulkDeleteOpen(true)}
+              className="h-8 gap-1.5 text-xs text-rose-300 hover:bg-rose-500/20 hover:text-rose-200"
+            >
+              <Trash2 className="size-3.5" />
+              Hapus ({selectedIds.length})
+            </Button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              aria-label="Batalkan pilihan"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Dialog Konfirmasi Hapus Massal Surat Masuk */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Hapus {selectedIds.length} Arsip Surat Masuk?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Seluruh arsip surat masuk terpilih akan dihapus permanen dari
+              daftar dan dari Google Drive.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handleBulkHapus()}
+              className="bg-rose-600 text-white hover:bg-rose-700"
+            >
+              Ya, Hapus Semua
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Dialog Konfirmasi Hapus */}
       <AlertDialog
