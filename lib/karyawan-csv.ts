@@ -6,6 +6,7 @@ export interface BarisImporKaryawan {
     nama: string;
     nrp?: string | null;
     email: string;
+    noTelepon?: string | null;
     kodeUnitKerja?: string;
     namaUnitKerja?: string;
     jenjangJabatan?: JenjangJabatan;
@@ -15,9 +16,9 @@ export interface BarisImporKaryawan {
 }
 
 export const CSV_TEMPLATE_KARYAWAN = [
-    "nama,nrp,email,kode_unit,nama_unit,jabatan,ketua_unit,jenjang,admin",
-    "Budi Santoso,YHC-101,budi@hasnurcentre.org,HCM,Human Capital Management,Staf Rekrutmen,tidak,STAF,tidak",
-    "Siti Aminah,YHC-102,siti@hasnurcentre.org,HCM,Human Capital Management,Koordinator SDM,ya,KEPALA_UNIT,tidak",
+    "nama,nrp,email,nomor_telepon,kode_unit,nama_unit,jabatan,ketua_unit,jenjang,admin",
+    "Budi Santoso,YHC-101,budi@hasnurcentre.org,+6281234567890,HCM,Human Capital Management,Staf Rekrutmen,tidak,STAF,tidak",
+    "Siti Aminah,YHC-102,siti@hasnurcentre.org,+6281298765432,HCM,Human Capital Management,Koordinator SDM,ya,KEPALA_UNIT,tidak",
 ].join("\n");
 
 function parseBool(val?: string): boolean | undefined {
@@ -95,6 +96,17 @@ export function parseCsvKaryawan(csvText: string): {
     const iNama = idx(["nama", "name", "nama_lengkap"]);
     const iNrp = idx(["nrp", "nip", "nik"]);
     const iEmail = idx(["email", "surel"]);
+    const iNoTelepon = idx([
+        "nomor_telepon",
+        "no_telepon",
+        "no_telp",
+        "telepon",
+        "no_hp",
+        "hp",
+        "whatsapp",
+        "wa",
+        "phone",
+    ]);
     const iKodeUnit = idx(["kode_unit", "unit", "unit_kerja", "kode_unit_kerja"]);
     const iNamaUnit = idx(["nama_unit", "nama_unit_kerja"]);
     const iJabatan = idx(["jabatan", "nama_jabatan", "posisi"]);
@@ -129,6 +141,9 @@ export function parseCsvKaryawan(csvText: string): {
             continue;
         }
 
+        const rawTelepon = iNoTelepon >= 0 ? cols[iNoTelepon]?.trim() : "";
+        const noTelepon =
+            rawTelepon && rawTelepon !== "-" ? rawTelepon : null;
         const kodeUnit = iKodeUnit >= 0 ? cols[iKodeUnit]?.trim() || undefined : undefined;
         const namaUnit = iNamaUnit >= 0 ? cols[iNamaUnit]?.trim() || undefined : undefined;
         const namaJabatan = iJabatan >= 0 ? cols[iJabatan]?.trim() || undefined : undefined;
@@ -144,6 +159,7 @@ export function parseCsvKaryawan(csvText: string): {
             nama,
             nrp,
             email,
+            ...(noTelepon ? { noTelepon } : {}),
             kodeUnitKerja: kodeUnit,
             namaUnitKerja: namaUnit,
             namaJabatan,

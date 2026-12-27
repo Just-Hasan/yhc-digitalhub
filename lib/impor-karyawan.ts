@@ -5,6 +5,7 @@ import {
     PASSWORD_DEFAULT_KARYAWAN,
     type BarisImporKaryawan,
 } from "./karyawan-csv";
+import { normalisasiNomorWhatsApp } from "./phone-utils";
 import { prisma } from "./prisma";
 
 export type { BarisImporKaryawan };
@@ -40,6 +41,8 @@ export async function imporKaryawanMassal(
         const email = baris.email.trim().toLowerCase();
         const nama = baris.nama.trim();
         const nrp = baris.nrp?.trim() ? baris.nrp.trim().toUpperCase() : null;
+        const normalizedWa = normalisasiNomorWhatsApp(baris.noTelepon);
+        const noTelepon = normalizedWa ? `+${normalizedWa}` : null;
         const jenjang: JenjangJabatan = baris.jenjangJabatan ?? "STAF";
         const role = baris.isAdmin ? "admin" : "user";
 
@@ -78,6 +81,7 @@ export async function imporKaryawanMassal(
                 data: {
                     name: nama,
                     ...(nrp !== null ? { nrp } : {}),
+                    ...(noTelepon !== null ? { noTelepon } : {}),
                     ...(unitKerjaId !== undefined ? { unitKerjaId } : {}),
                     jenjangJabatan: jenjang,
                     namaJabatan:
@@ -106,6 +110,7 @@ export async function imporKaryawanMassal(
                         name: nama,
                         nrp,
                         email,
+                        noTelepon,
                         emailVerified: true,
                         role,
                         unitKerjaId: unitKerjaId ?? null,
