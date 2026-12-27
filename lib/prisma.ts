@@ -42,7 +42,10 @@ function parseDatabaseUrlFallback() {
 
 const fromUrl = parseDatabaseUrlFallback();
 
-const host = cleanEnv(process.env.DATABASE_HOST) || fromUrl?.host;
+const envHost = cleanEnv(process.env.DATABASE_HOST);
+const usingUrlFallback = !envHost && Boolean(fromUrl?.host);
+
+const host = envHost || fromUrl?.host;
 const port = Number(cleanEnv(process.env.DATABASE_PORT) || fromUrl?.port || 3306);
 const user = cleanEnv(process.env.DATABASE_USER) || fromUrl?.user;
 const password = cleanEnv(process.env.DATABASE_PASSWORD) ?? fromUrl?.password;
@@ -58,7 +61,8 @@ const isCloudHost = Boolean(
 const useSsl =
   envSsl === "true" ||
   envSsl === "1" ||
-  (envSsl !== "false" && (Boolean(fromUrl?.wantsSsl) || isCloudHost));
+  (envSsl !== "false" &&
+    ((usingUrlFallback && Boolean(fromUrl?.wantsSsl)) || isCloudHost));
 
 const rejectUnauthorized =
   cleanEnv(process.env.DATABASE_SSL_REJECT_UNAUTHORIZED)?.toLowerCase() !==
