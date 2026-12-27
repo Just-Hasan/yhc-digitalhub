@@ -1713,3 +1713,365 @@ export async function migrateDriveTreeToCurrentAccount(params: {
     failedItems,
   };
 }
+
+// ============================================================================
+// SINKRONISASI FILE YANG DIHAPUS MANUAL DI GOOGLE DRIVE (2-TAHAP ZERO FALSE POSITIVE)
+// ============================================================================
+
+export type DriveFilePresenceStatus =
+  | "active"
+  | "deleted"
+  | "trashed"
+  | "unknown";
+
+/**
+ * Mengecek status 1 file di Google Drive (aktif, masuk Trash, dihapus permanen 404, atau unknown saat error jaringan).
+ */
+export async function cekStatusFileDrive(
+  accessToken: string,
+  fileId: string,
+): Promise<DriveFilePresenceStatus> {
+  try {
+    const res = await fetchDenganRetryJaringan(
+      `${DRIVE_API_BASE}/files/${encodeURIComponent(fileId)}?fields=id,trashed&supportsAllDrives=true`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      },
+      2,
+    );
+
+    if (res.status === 404) {
+      return "deleted";
+    }
+    if (!res.ok) {
+      return "unknown";
+    }
+
+    const data = (await res.json()) as { id?: string; trashed?: boolean };
+    if (data.trashed === true) {
+      return "trashed";
+    }
+    return "active";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Mengambil seluruh ID file aktif (bukan folder & bukan Trash) milik aplikasi di Google Drive.
+ */
+async function ambilDaftarIdFileAktifDrive(
+  accessToken: string,
+): Promise<Set<string> | null> {
+  const activeIds = new Set<string>();
+  let pageToken: string | undefined;
+  let pages = 0;
+
+  try {
+    do {
+      const params = new URLSearchParams({
+        q: `trashed = false and mimeType != '${FOLDER_MIME}'`,
+        fields: "nextPageToken,files(id)",
+        pageSize: "1000",
+        supportsAllDrives: "true",
+        includeItemsFromAllDrives: "true",
+      });
+      if (pageToken) {
+        params.set("pageToken", pageToken);
+      }
+
+      const res = await fetchDenganRetryJaringan(
+        `${DRIVE_API_BASE}/files?${params.toString()}`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        },
+        2,
+      );
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        nextPageToken?: string;
+        files?: Array<{ id?: string }>;
+      };
+      for (const f of data.files ?? []) {
+        if (f.id) activeIds.add(f.id);
+      }
+      pageToken = data.nextPageToken;
+      pages += 1;
+    } while (pageToken && pages < 20);
+
+    return activeIds;
+  } catch {
+    return null;
+  }
+}
+
+export interface MissingDriveItemSummary {
+  entitas:
+    | "DOKUMEN"
+    | "KNOWLEDGE_BASE"
+    | "SURAT_MASUK"
+    | "KERJA_SAMA_LAMPIRAN"
+    | "SURAT";
+  id: number;
+  judul: string;
+  driveFileId: string;
+  alasan: "deleted" | "trashed";
+  tindakan: "HAPUS_RECORD" | "TANDAI_GAGAL_UPLOAD";
+}
+
+export interface SyncDeletedDriveReport {
+  mode: "preview" | "apply";
+  totalChecked: number;
+  totalMissing: number;
+  deletedRecordsCount: number;
+  markedSuratCount: number;
+  items: MissingDriveItemSummary[];
+}
+
+/**
+ * Memindai (mode="preview") atau menyinkronkan (mode="apply") file yang sudah
+ * dihapus permanen maupun dipindahkan ke Trash secara manual di Google Drive.
+ * - Dokumen & Media, Knowledge Base, Surat Masuk, Lampiran Kerja Sama -> record dihapus bersih.
+ * - Surat Keluar -> record & nomor surat TETAP UTUH, driveFileId direset & status ditandai GAGAL_UPLOAD.
+ */
+export async function sinkronkanFileTerhapusDariDrive(
+  mode: "preview" | "apply",
+): Promise<SyncDeletedDriveReport> {
+  const drive = await getValidDriveAccess();
+
+  const [dokumenRows, kbRows, suratMasukRows, lampiranKsRows, suratRows, activeIdSet] =
+    await Promise.all([
+      prisma.dokumen.findMany({
+        where: { tipeMedia: "FILE", driveFileId: { not: null } },
+        select: { id: true, judul: true, driveFileId: true },
+      }),
+      prisma.knowledgeBaseDokumen.findMany({
+        select: { id: true, judul: true, driveFileId: true },
+      }),
+      prisma.suratMasuk.findMany({
+        select: { id: true, judul: true, driveFileId: true },
+      }),
+      prisma.kerjaSamaLampiran.findMany({
+        select: { id: true, judul: true, driveFileId: true },
+      }),
+      prisma.surat.findMany({
+        where: { driveFileId: { not: null } },
+        select: {
+          id: true,
+          nomorLengkap: true,
+          perihalTeks: true,
+          status: true,
+          driveFileId: true,
+        },
+      }),
+      ambilDaftarIdFileAktifDrive(drive.accessToken),
+    ]);
+
+  type Candidate = {
+    entitas: MissingDriveItemSummary["entitas"];
+    id: number;
+    judul: string;
+    driveFileId: string;
+    tindakan: MissingDriveItemSummary["tindakan"];
+    suratStatus?: string;
+  };
+
+  const allCandidates: Candidate[] = [
+    ...dokumenRows
+      .filter((r): r is typeof r & { driveFileId: string } => Boolean(r.driveFileId))
+      .map((r) => ({
+        entitas: "DOKUMEN" as const,
+        id: r.id,
+        judul: r.judul,
+        driveFileId: r.driveFileId,
+        tindakan: "HAPUS_RECORD" as const,
+      })),
+    ...kbRows.map((r) => ({
+      entitas: "KNOWLEDGE_BASE" as const,
+      id: r.id,
+      judul: r.judul,
+      driveFileId: r.driveFileId,
+      tindakan: "HAPUS_RECORD" as const,
+    })),
+    ...suratMasukRows.map((r) => ({
+      entitas: "SURAT_MASUK" as const,
+      id: r.id,
+      judul: r.judul,
+      driveFileId: r.driveFileId,
+      tindakan: "HAPUS_RECORD" as const,
+    })),
+    ...lampiranKsRows.map((r) => ({
+      entitas: "KERJA_SAMA_LAMPIRAN" as const,
+      id: r.id,
+      judul: r.judul,
+      driveFileId: r.driveFileId,
+      tindakan: "HAPUS_RECORD" as const,
+    })),
+    ...suratRows
+      .filter((r): r is typeof r & { driveFileId: string } => Boolean(r.driveFileId))
+      .map((r) => ({
+        entitas: "SURAT" as const,
+        id: r.id,
+        judul: r.perihalTeks
+          ? `${r.nomorLengkap} — ${r.perihalTeks}`
+          : r.nomorLengkap,
+        driveFileId: r.driveFileId,
+        tindakan: "TANDAI_GAGAL_UPLOAD" as const,
+        suratStatus: r.status,
+      })),
+  ];
+
+  // Tahap 1: saring kandidat yang tidak ada di daftar file aktif Drive
+  const suspects = activeIdSet
+    ? allCandidates.filter((c) => !activeIdSet.has(c.driveFileId))
+    : allCandidates;
+
+  // Tahap 2: verifikasi pasti per kandidat (konkurensi 8) untuk 0% false-positive
+  const confirmedMissing: Array<
+    MissingDriveItemSummary & { suratStatus?: string }
+  > = [];
+  const VERIFY_CONCURRENCY = 8;
+
+  for (let i = 0; i < suspects.length; i += VERIFY_CONCURRENCY) {
+    const chunk = suspects.slice(i, i + VERIFY_CONCURRENCY);
+    const verified = await Promise.all(
+      chunk.map(async (item) => {
+        const status = await cekStatusFileDrive(
+          drive.accessToken,
+          item.driveFileId,
+        );
+        if (status === "deleted" || status === "trashed") {
+          return {
+            entitas: item.entitas,
+            id: item.id,
+            judul: item.judul,
+            driveFileId: item.driveFileId,
+            alasan: status,
+            tindakan: item.tindakan,
+            suratStatus: item.suratStatus,
+          };
+        }
+        return null;
+      }),
+    );
+
+    for (const v of verified) {
+      if (v) confirmedMissing.push(v);
+    }
+  }
+
+  let deletedRecordsCount = 0;
+  let markedSuratCount = 0;
+
+  if (mode === "apply" && confirmedMissing.length > 0) {
+    const dokIds = confirmedMissing
+      .filter((m) => m.entitas === "DOKUMEN")
+      .map((m) => m.id);
+    const kbIds = confirmedMissing
+      .filter((m) => m.entitas === "KNOWLEDGE_BASE")
+      .map((m) => m.id);
+    const smIds = confirmedMissing
+      .filter((m) => m.entitas === "SURAT_MASUK")
+      .map((m) => m.id);
+    const ksIds = confirmedMissing
+      .filter((m) => m.entitas === "KERJA_SAMA_LAMPIRAN")
+      .map((m) => m.id);
+    const suratNonBatalIds = confirmedMissing
+      .filter((m) => m.entitas === "SURAT" && m.suratStatus !== "BATAL")
+      .map((m) => m.id);
+    const suratBatalIds = confirmedMissing
+      .filter((m) => m.entitas === "SURAT" && m.suratStatus === "BATAL")
+      .map((m) => m.id);
+
+    const ops: Promise<unknown>[] = [];
+
+    if (dokIds.length > 0) {
+      ops.push(
+        prisma.dokumen
+          .deleteMany({ where: { id: { in: dokIds } } })
+          .then((r) => {
+            deletedRecordsCount += r.count;
+          }),
+      );
+    }
+    if (kbIds.length > 0) {
+      ops.push(
+        prisma.knowledgeBaseDokumen
+          .deleteMany({ where: { id: { in: kbIds } } })
+          .then((r) => {
+            deletedRecordsCount += r.count;
+          }),
+      );
+    }
+    if (smIds.length > 0) {
+      ops.push(
+        prisma.suratMasuk
+          .deleteMany({ where: { id: { in: smIds } } })
+          .then((r) => {
+            deletedRecordsCount += r.count;
+          }),
+      );
+    }
+    if (ksIds.length > 0) {
+      ops.push(
+        prisma.kerjaSamaLampiran
+          .deleteMany({ where: { id: { in: ksIds } } })
+          .then((r) => {
+            deletedRecordsCount += r.count;
+          }),
+      );
+    }
+    if (suratNonBatalIds.length > 0) {
+      ops.push(
+        prisma.surat
+          .updateMany({
+            where: { id: { in: suratNonBatalIds } },
+            data: {
+              driveFileId: null,
+              driveSyncedAt: null,
+              status: "GAGAL_UPLOAD",
+            },
+          })
+          .then((r) => {
+            markedSuratCount += r.count;
+          }),
+      );
+    }
+    if (suratBatalIds.length > 0) {
+      ops.push(
+        prisma.surat
+          .updateMany({
+            where: { id: { in: suratBatalIds } },
+            data: {
+              driveFileId: null,
+              driveSyncedAt: null,
+            },
+          })
+          .then((r) => {
+            markedSuratCount += r.count;
+          }),
+      );
+    }
+
+    await Promise.all(ops);
+  }
+
+  return {
+    mode,
+    totalChecked: allCandidates.length,
+    totalMissing: confirmedMissing.length,
+    deletedRecordsCount,
+    markedSuratCount,
+    items: confirmedMissing.map((item) => ({
+      entitas: item.entitas,
+      id: item.id,
+      judul: item.judul,
+      driveFileId: item.driveFileId,
+      alasan: item.alasan,
+      tindakan: item.tindakan,
+    })),
+  };
+}

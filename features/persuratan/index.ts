@@ -6,6 +6,8 @@ export * from "./molecules/pks-return-card";
 export * from "./molecules/pks-tandai-kembali-dialog";
 export * from "./molecules/table-context-menu";
 export * from "./molecules/text-bubble-toolbar";
+export * from "./molecules/surat-draft-strip";
+export * from "./molecules/surat-drive-sync-button";
 export * from "./molecules/surat-grid-card";
 export * from "./molecules/surat-list-row";
 export * from "./molecules/surat-meta-fields";

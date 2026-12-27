@@ -276,7 +276,11 @@ export function SuratEditForm({
                 toast.error(res.error);
                 return;
             }
-            toast.success("Perubahan surat berhasil disimpan.");
+            toast.success(
+                status === "BATAL"
+                    ? "Perubahan surat berhasil disimpan."
+                    : "Perubahan surat tersimpan — PDF di Google Drive sedang diperbarui otomatis.",
+            );
         });
     }
 

@@ -11,6 +11,7 @@ import {
   getCurrentUser,
   isAdmin,
 } from "@/lib/akses";
+import { ambilDaftarAlbumDokumentasi } from "@/lib/album-dokumentasi";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/shared/atoms";
 import { DokumenManager } from "@/features/dokumen";
@@ -38,7 +39,7 @@ async function DokumenContent() {
     AND: [whereAkses, { kategori: "MEDIA" as const }],
   };
 
-  const [unitUser, totalMedia, mediaRows, driveRow, unitRows] =
+  const [unitUser, totalMedia, mediaRows, driveRow, unitRows, initialAlbums] =
     await Promise.all([
       user.unitKerjaId
         ? prisma.unitKerja.findUnique({
@@ -50,11 +51,12 @@ async function DokumenContent() {
       prisma.dokumen.findMany({
         where: whereMedia,
         orderBy: { createdAt: "desc" },
-        take: 12,
+        take: 16,
         include: {
           pemilik: { select: { name: true, nrp: true } },
           diunggahOleh: { select: { name: true } },
           unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+          album: { select: { id: true, nama: true } },
           targetUnits: {
             include: {
               unitKerja: { select: { id: true, kode: true, nama: true } },
@@ -70,6 +72,7 @@ async function DokumenContent() {
         orderBy: { kode: "asc" },
         select: { id: true, kode: true, nama: true },
       }),
+      ambilDaftarAlbumDokumentasi(user),
     ]);
 
   const items: DokumenItem[] = mediaRows.map((d) => ({
@@ -85,6 +88,8 @@ async function DokumenContent() {
     unitKerjaPemilikId: d.unitKerjaPemilikId,
     unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
     unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    albumId: d.albumId,
+    albumNama: d.album?.nama ?? null,
     tipeMedia: d.tipeMedia,
     urlEksternal: d.urlEksternal,
     thumbnailUrl: d.thumbnailUrl,
@@ -136,6 +141,7 @@ async function DokumenContent() {
       <DokumenManager
         initialItems={items}
         initialTotal={totalMedia}
+        initialAlbums={initialAlbums}
         currentUserId={user.id}
         isAdminUser={admin}
         bisaUnggah={bolehKelolaDokumen(user)}

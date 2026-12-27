@@ -38,6 +38,7 @@ model UnitKerja {
   profilUnit    ProfilUnitKerja?
   knowledgeBase KnowledgeBaseDokumen[]
   kbFolders     KnowledgeBaseFolder[]
+  albumDokumentasi AlbumDokumentasi[]
 }
 
 // ---------- Autentikasi & Organisasi (Better Auth) ----------
@@ -115,6 +116,8 @@ model User {
   driveIntegrations      GoogleDriveIntegration[]
   notifikasi             Notifikasi[]
   pushSubscriptions      PushSubscription[]
+  albumDokumentasiDibuat AlbumDokumentasi[]
+  suratDrafts            SuratDraft[]
 
   @@index([unitKerjaId])
   @@map("user")
@@ -295,6 +298,28 @@ model SuratTargetUnit {
   @@map("surat_target_unit")
 }
 
+// ---------- Draft Surat Belum Bernomor (Auto-Save Debounce) ----------
+
+model SuratDraft {
+  id           Int            @id @default(autoincrement())
+  pembuatId    String
+  judulDraft   String         @default("Draft Surat Tanpa Judul") @db.VarChar(255)
+  templateId   String?        @db.VarChar(60)
+  tataLetak    TataLetakSurat @default(SURAT_RESMI)
+  penerbitId   Int?
+  perihalId    Int?
+  tanggalSurat String?        @db.VarChar(20)
+  perihalTeks  String?        @db.VarChar(255)
+  payloadJson  Json
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  pembuat User @relation(fields: [pembuatId], references: [id], onDelete: Cascade)
+
+  @@index([pembuatId, updatedAt])
+  @@map("surat_draft")
+}
+
 // ---------- Media Gambar di Dalam Editor Surat ----------
 
 enum StatusMediaSurat {
@@ -391,6 +416,26 @@ enum VisibilitasDokumen {
   ADMIN_ONLY
 }
 
+model AlbumDokumentasi {
+  id              Int       @id @default(autoincrement())
+  nama            String    @db.VarChar(180)
+  deskripsi       String?   @db.Text
+  tanggalKegiatan DateTime? @db.Date
+  unitKerjaId     Int?
+  dibuatOlehId    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  unitKerja  UnitKerja? @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
+  dibuatOleh User?      @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  dokumen    Dokumen[]
+
+  @@index([unitKerjaId])
+  @@index([dibuatOlehId])
+  @@index([tanggalKegiatan])
+  @@map("album_dokumentasi")
+}
+
 model Dokumen {
   id                 Int                @id @default(autoincrement())
   judul              String             @db.VarChar(255)
@@ -403,6 +448,7 @@ model Dokumen {
   visibilitas        VisibilitasDokumen @default(PERSONAL_KARYAWAN)
   isShareable        Boolean            @default(false)
   unitKerjaPemilikId Int?
+  albumId            Int?
   tipeMedia          TipeMediaDokumen   @default(FILE)
   urlEksternal       String?            @db.VarChar(500)
   thumbnailUrl       String?            @db.VarChar(500)
@@ -415,12 +461,14 @@ model Dokumen {
   pemilik          User?                 @relation("DokumenPemilik", fields: [pemilikUserId], references: [id], onDelete: SetNull)
   diunggahOleh     User?                 @relation("DokumenPengunggah", fields: [diunggahOlehId], references: [id], onDelete: SetNull)
   unitKerjaPemilik UnitKerja?            @relation("DokumenUnitPemilik", fields: [unitKerjaPemilikId], references: [id], onDelete: SetNull)
+  album            AlbumDokumentasi?     @relation(fields: [albumId], references: [id], onDelete: SetNull)
   targetUnits      DokumenTargetUnit[]
   aksesRequests    DokumenAksesRequest[]
 
   @@index([pemilikUserId])
   @@index([diunggahOlehId])
   @@index([unitKerjaPemilikId])
+  @@index([albumId])
   @@index([kategori])
   @@index([visibilitas])
   @@index([isShareable])

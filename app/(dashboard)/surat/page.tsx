@@ -18,10 +18,12 @@ import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/shared/atoms";
 import {
   PksWarningBanner,
+  SuratDraftStrip,
   TemplateGalleryStrip,
   type SuratListItemData,
 } from "@/features/persuratan";
 import { SuratListCard } from "@/features/persuratan";
+import type { SuratDraftSummary } from "@/lib/surat-draft";
 import {
   DashboardTemplate,
   SuratListSkeleton,
@@ -61,6 +63,7 @@ async function DaftarSuratContent({
     unitKerjaList,
     driveConnected,
     pksBelumKembali,
+    draftRows,
   ] = await Promise.all([
     user.unitKerjaId
       ? prisma.unitKerja.findUnique({ where: { id: user.unitKerjaId } })
@@ -94,7 +97,37 @@ async function DaftarSuratContent({
     }),
     isGoogleDriveConnected(),
     bisaBuatSurat ? ambilDaftarPksBelumKembali() : Promise.resolve([]),
+    bisaBuatSurat
+      ? prisma.suratDraft.findMany({
+          where: { pembuatId: user.id },
+          orderBy: { updatedAt: "desc" },
+          take: 12,
+          select: {
+            id: true,
+            judulDraft: true,
+            templateId: true,
+            tataLetak: true,
+            penerbitId: true,
+            perihalId: true,
+            tanggalSurat: true,
+            perihalTeks: true,
+            updatedAt: true,
+          },
+        })
+      : Promise.resolve([]),
   ]);
+
+  const draftItems: SuratDraftSummary[] = draftRows.map((d) => ({
+    id: d.id,
+    judulDraft: d.judulDraft,
+    templateId: d.templateId,
+    tataLetak: d.tataLetak,
+    penerbitId: d.penerbitId,
+    perihalId: d.perihalId,
+    tanggalSurat: d.tanggalSurat,
+    perihalTeks: d.perihalTeks,
+    updatedAtIso: d.updatedAt.toISOString(),
+  }));
 
   const items: SuratListItemData[] = suratRows.map((row) => ({
     id: row.id,
@@ -164,6 +197,10 @@ async function DaftarSuratContent({
 
       {bisaBuatSurat && pksBelumKembali.length > 0 && (
         <PksWarningBanner items={pksBelumKembali} />
+      )}
+
+      {bisaBuatSurat && draftItems.length > 0 && (
+        <SuratDraftStrip initialDrafts={draftItems} />
       )}
 
       {bolehAksesGaleriTemplate(user) && <TemplateGalleryStrip />}

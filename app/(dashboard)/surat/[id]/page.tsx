@@ -1,6 +1,7 @@
 import { Badge, Button } from "@/components/shared/atoms";
 import {
   PksReturnCard,
+  SuratDriveSyncButton,
   SuratPrintButton,
   SuratStatusBadge,
   SuratViewer,
@@ -172,7 +173,15 @@ async function DetailSuratContent({
             </Link>
           </Button>
           {surat.sumberArsip !== "UPLOAD_EKSISTING" && (
-            <SuratPrintButton className="bg-[#11284b] hover:bg-[#1a3b70] text-white" />
+            <>
+              <SuratPrintButton className="bg-[#11284b] hover:bg-[#1a3b70] text-white" />
+              <SuratDriveSyncButton
+                suratId={surat.id}
+                status={surat.status}
+                hasDriveFile={Boolean(surat.driveFileId)}
+                canSync={bolehBuatSurat(user)}
+              />
+            </>
           )}
           {bolehBuatSurat(user) && surat.sumberArsip !== "UPLOAD_EKSISTING" && (
             <Button variant="outline" asChild>

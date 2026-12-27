@@ -23,6 +23,7 @@ import {
   uploadFileToDrive,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { resolveVideoEmbedSource } from "@/lib/video-embed";
 
 const MAX_DOC_FILE_BYTES = 15 * 1024 * 1024; // 15 MB untuk dokumen standar
 
@@ -77,6 +78,14 @@ export async function GET(request: Request) {
   const q = (searchParams.get("q") ?? "").trim();
   const tab = (searchParams.get("tab") ?? "ALL").toUpperCase();
   const kategori = (searchParams.get("kategori") ?? "ALL").toUpperCase();
+  const mediaType = (searchParams.get("mediaType") ?? "ALL").toUpperCase();
+  const albumIdRaw = (searchParams.get("albumId") ?? "").trim();
+  const filterAlbumId =
+    albumIdRaw === "NONE"
+      ? "NONE"
+      : /^\d+$/.test(albumIdRaw)
+        ? Number(albumIdRaw)
+        : null;
   const unitIdRaw = searchParams.get("unitId");
   const filterUnitId =
     unitIdRaw && /^\d+$/.test(unitIdRaw) && (admin || tab === "MEDIA" || kategori === "MEDIA")
@@ -107,6 +116,26 @@ export async function GET(request: Request) {
     andConditions.push({ kategori: kategori as KategoriDokumen });
   }
 
+  if (mediaType === "PHOTO") {
+    andConditions.push({
+      tipeMedia: "FILE",
+      mimeType: { startsWith: "image/" },
+    });
+  } else if (mediaType === "VIDEO") {
+    andConditions.push({
+      OR: [
+        { tipeMedia: "TAUTAN_SOSMED" },
+        { mimeType: { startsWith: "video/" } },
+      ],
+    });
+  }
+
+  if (filterAlbumId === "NONE") {
+    andConditions.push({ albumId: null });
+  } else if (typeof filterAlbumId === "number") {
+    andConditions.push({ albumId: filterAlbumId });
+  }
+
   if (filterUnitId !== null) {
     andConditions.push({
       OR: [
@@ -127,6 +156,7 @@ export async function GET(request: Request) {
         { pemilik: { name: { contains: q } } },
         { unitKerjaPemilik: { nama: { contains: q } } },
         { unitKerjaPemilik: { kode: { contains: q } } },
+        { album: { nama: { contains: q } } },
       ],
     });
   }
@@ -159,6 +189,7 @@ export async function GET(request: Request) {
         pemilik: { select: { name: true, nrp: true } },
         diunggahOleh: { select: { name: true } },
         unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+        album: { select: { id: true, nama: true } },
         targetUnits: {
           include: {
             unitKerja: { select: { id: true, kode: true, nama: true } },
@@ -201,6 +232,8 @@ export async function GET(request: Request) {
     unitKerjaPemilikId: d.unitKerjaPemilikId,
     unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
     unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    albumId: d.albumId,
+    albumNama: d.album?.nama ?? null,
     tipeMedia: d.tipeMedia,
     urlEksternal: d.urlEksternal,
     thumbnailUrl: d.thumbnailUrl,
@@ -229,6 +262,8 @@ export async function GET(request: Request) {
     unitKerjaPemilikId: d.unitKerjaPemilikId,
     unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
     unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    albumId: null,
+    albumNama: null,
     tipeMedia: d.tipeMedia,
     urlEksternal: null,
     thumbnailUrl: null,
@@ -302,6 +337,17 @@ export async function POST(request: Request) {
     rawUnitKerjaId && /^\d+$/.test(rawUnitKerjaId)
       ? Number(rawUnitKerjaId)
       : null;
+  const rawAlbumId = String(formData.get("albumId") ?? "").trim();
+  const parsedAlbumId =
+    rawAlbumId && /^\d+$/.test(rawAlbumId) ? Number(rawAlbumId) : null;
+  let validAlbumId: number | null = null;
+  if (parsedAlbumId !== null) {
+    const albumExists = await prisma.albumDokumentasi.findUnique({
+      where: { id: parsedAlbumId },
+      select: { id: true },
+    });
+    validAlbumId = albumExists ? albumExists.id : null;
+  }
 
   if (!KATEGORI_VALID.includes(rawKategori)) {
     return NextResponse.json(
@@ -349,6 +395,24 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    const resolvedEmbed = resolveVideoEmbedSource({
+      tipeMedia: "TAUTAN_SOSMED",
+      mimeType: "text/uri-list",
+      docId: 0,
+      urlEksternal: rawUrlEksternal,
+    });
+    const thumbnailFinal = /^https:\/\//i.test(rawThumbnailUrl)
+      ? rawThumbnailUrl.slice(0, 500)
+      : resolvedEmbed.autoThumbnailUrl;
+    const isGenericPlatform =
+      !rawPlatformSosmed ||
+      rawPlatformSosmed.toLowerCase() === "tautan video" ||
+      rawPlatformSosmed.toLowerCase() === "media sosial";
+    const platformFinal =
+      (!isGenericPlatform ? rawPlatformSosmed.slice(0, 50) : null) ||
+      resolvedEmbed.platform ||
+      "Tautan Video";
+
     const unitPemilikTautan = admin
       ? parsedMediaUnitId ?? user.unitKerjaId ?? null
       : user.unitKerjaId ?? parsedMediaUnitId ?? null;
@@ -358,26 +422,25 @@ export async function POST(request: Request) {
         judul,
         kategori: "MEDIA",
         deskripsi: rawDeskripsi || null,
-        namaFileAsli: rawPlatformSosmed || "Tautan Video / Sosmed",
+        namaFileAsli: platformFinal,
         mimeType: "text/uri-list",
         ukuranByte: 0,
         driveFileId: null,
         visibilitas,
         isShareable: false,
         unitKerjaPemilikId: unitPemilikTautan,
+        albumId: validAlbumId,
         tipeMedia: "TAUTAN_SOSMED",
         urlEksternal: rawUrlEksternal.slice(0, 500),
-        thumbnailUrl:
-          /^https:\/\//i.test(rawThumbnailUrl)
-            ? rawThumbnailUrl.slice(0, 500)
-            : null,
-        platformSosmed: rawPlatformSosmed.slice(0, 50) || "Media Sosial",
+        thumbnailUrl: thumbnailFinal,
+        platformSosmed: platformFinal,
         diunggahOlehId: user.id,
       },
       include: {
         pemilik: { select: { name: true, nrp: true } },
         diunggahOleh: { select: { name: true } },
         unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+        album: { select: { id: true, nama: true } },
         targetUnits: {
           include: {
             unitKerja: { select: { id: true, kode: true, nama: true } },
@@ -404,6 +467,8 @@ export async function POST(request: Request) {
         unitKerjaPemilikId: record.unitKerjaPemilikId,
         unitKerjaPemilikKode: record.unitKerjaPemilik?.kode ?? null,
         unitKerjaPemilikNama: record.unitKerjaPemilik?.nama ?? null,
+        albumId: record.albumId,
+        albumNama: record.album?.nama ?? null,
         tipeMedia: record.tipeMedia,
         urlEksternal: record.urlEksternal,
         thumbnailUrl: record.thumbnailUrl,
@@ -618,6 +683,7 @@ export async function POST(request: Request) {
         visibilitas,
         isShareable,
         unitKerjaPemilikId,
+        albumId: isMediaKategori ? validAlbumId : null,
         tipeMedia: "FILE",
         pemilikUserId: pemilikUser?.id ?? null,
         diunggahOlehId: user.id,
@@ -636,6 +702,7 @@ export async function POST(request: Request) {
         pemilik: { select: { name: true, nrp: true } },
         diunggahOleh: { select: { name: true } },
         unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+        album: { select: { id: true, nama: true } },
         targetUnits: {
           include: {
             unitKerja: { select: { id: true, kode: true, nama: true } },
@@ -663,6 +730,8 @@ export async function POST(request: Request) {
         unitKerjaPemilikId: record.unitKerjaPemilikId,
         unitKerjaPemilikKode: record.unitKerjaPemilik?.kode ?? null,
         unitKerjaPemilikNama: record.unitKerjaPemilik?.nama ?? null,
+        albumId: record.albumId,
+        albumNama: record.album?.nama ?? null,
         tipeMedia: record.tipeMedia,
         urlEksternal: record.urlEksternal,
         thumbnailUrl: record.thumbnailUrl,

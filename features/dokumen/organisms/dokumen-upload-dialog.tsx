@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Camera,
+  FolderPlus,
   Image as ImageIcon,
   Info,
   Link2,
@@ -40,13 +41,14 @@ import {
 import {
   MEDIA_MAX_PHOTO_BYTES,
   MEDIA_UPLOAD_GUIDELINES,
+  type AlbumDokumentasiItem,
   type DokumenItem,
   type DokumenUnitOption,
 } from "@/lib/dokumen-utils";
 import { compressImageFile } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
 
-const ALLOWED_PHOTO_EXT = new Set(["jpg", "jpeg", "png", "webp"]);
+const ALLOWED_PHOTO_EXT = new Set(["jpg", "jpeg", "png", "webp", "heic", "heif"]);
 
 function getExt(fileName: string): string {
   const parts = fileName.toLowerCase().split(".");
@@ -66,7 +68,11 @@ export interface DokumenUploadDialogProps {
   driveConnected: boolean;
   currentUserUnit: DokumenUnitOption | null;
   unitList: DokumenUnitOption[];
+  albums: AlbumDokumentasiItem[];
+  defaultAlbumId?: number | null;
+  initialDroppedFiles?: File[];
   onUploaded: (baru?: DokumenItem) => void;
+  onAlbumCreated?: (album: AlbumDokumentasiItem) => void;
 }
 
 /**
@@ -82,7 +88,11 @@ export function DokumenUploadDialog({
   driveConnected,
   currentUserUnit,
   unitList,
+  albums,
+  defaultAlbumId = null,
+  initialDroppedFiles = [],
   onUploaded,
+  onAlbumCreated,
 }: DokumenUploadDialogProps) {
   const router = useRouter();
   const { enqueueUpload, reportRejectedFiles } = useTransferManager();
@@ -91,13 +101,22 @@ export function DokumenUploadDialog({
   const [unitKerjaId, setUnitKerjaId] = useState<string>(
     currentUserUnit ? String(currentUserUnit.id) : "NONE",
   );
+  const [albumId, setAlbumId] = useState<string>(
+    defaultAlbumId != null ? String(defaultAlbumId) : "NONE",
+  );
+  const [creatingAlbumInline, setCreatingAlbumInline] = useState(false);
+  const [newAlbumNama, setNewAlbumNama] = useState("");
+  const [newAlbumTanggal, setNewAlbumTanggal] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [savingInlineAlbum, setSavingInlineAlbum] = useState(false);
   const [judul, setJudul] = useState("");
   const [deskripsi, setDeskripsi] = useState("");
   const [adminOnly, setAdminOnly] = useState(false);
   const [guidelineAck, setGuidelineAck] = useState(false);
 
-  // Mode Foto
-  const [files, setFiles] = useState<File[]>([]);
+  // Mode Foto (dapat langsung terisi dari Global Drag & Drop)
+  const [files, setFiles] = useState<File[]>(() => initialDroppedFiles);
   const [isDragging, setIsDragging] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
 
@@ -120,6 +139,53 @@ export function DokumenUploadDialog({
     setAdminOnly(false);
     setGuidelineAck(false);
     setUnitKerjaId(currentUserUnit ? String(currentUserUnit.id) : "NONE");
+    setAlbumId(defaultAlbumId != null ? String(defaultAlbumId) : "NONE");
+    setCreatingAlbumInline(false);
+    setNewAlbumNama("");
+  }
+
+  async function handleQuickCreateAlbum() {
+    const namaBersih = newAlbumNama.trim();
+    if (namaBersih.length < 2) {
+      toast.error("Nama album kegiatan minimal 2 karakter.");
+      return;
+    }
+    setSavingInlineAlbum(true);
+    try {
+      const selectedUnitNum =
+        isAdminUser && unitKerjaId !== "NONE"
+          ? Number(unitKerjaId)
+          : currentUserUnit?.id ?? null;
+
+      const res = await fetch("/api/dokumen/album", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nama: namaBersih,
+          tanggalKegiatan: newAlbumTanggal || null,
+          unitKerjaId: selectedUnitNum,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        album?: AlbumDokumentasiItem;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.album) {
+        toast.error(data.error || "Gagal membuat album kegiatan.");
+        return;
+      }
+
+      onAlbumCreated?.(data.album);
+      setAlbumId(String(data.album.id));
+      setNewAlbumNama("");
+      setCreatingAlbumInline(false);
+      toast.success(`Album "${data.album.nama}" dibuat dan langsung dipilih.`);
+    } catch {
+      toast.error("Gangguan jaringan saat membuat album.");
+    } finally {
+      setSavingInlineAlbum(false);
+    }
   }
 
   function tambahFoto(incoming: FileList | File[]) {
@@ -133,12 +199,14 @@ export function DokumenUploadDialog({
       const ext = getExt(f.name);
       const isPhoto =
         ALLOWED_PHOTO_EXT.has(ext) &&
-        (!f.type || f.type.startsWith("image/"));
+        (!f.type ||
+          f.type.startsWith("image/") ||
+          f.type === "application/octet-stream");
       if (!isPhoto) {
         ditolak.push({
           fileName: f.name,
           reason:
-            "Hanya foto (JPG, PNG, WebP) yang dapat diunggah. Untuk video, gunakan tab Tautan Video.",
+            "Hanya foto (JPG, PNG, WebP, HEIC) yang dapat diunggah. Untuk video, gunakan tab Tautan Video.",
         });
         continue;
       }
@@ -148,7 +216,7 @@ export function DokumenUploadDialog({
     if (ditolak.length > 0) {
       reportRejectedFiles(ditolak);
       toast.error(
-        `${ditolak.length} file dilewati — hanya foto (JPG/PNG/WebP) yang diizinkan.`,
+        `${ditolak.length} file dilewati — hanya foto (JPG/PNG/WebP/HEIC) yang diizinkan.`,
       );
     }
 
@@ -257,6 +325,7 @@ export function DokumenUploadDialog({
         fd.append("thumbnailUrl", thumbnailUrl.trim());
         fd.append("platformSosmed", platformSosmed.trim() || "Tautan Video");
         if (selectedUnit) fd.append("unitKerjaId", selectedUnit);
+        if (albumId !== "NONE") fd.append("albumId", albumId);
 
         const res = await fetch("/api/dokumen", {
           method: "POST",
@@ -298,6 +367,7 @@ export function DokumenUploadDialog({
 
     const judulTunggal = files.length === 1 ? judul.trim() : "";
     const deskripsiSnap = deskripsi.trim();
+    const albumSnap = albumId !== "NONE" ? albumId : "";
     const totalBatch = files.length;
     let selesaiCount = 0;
 
@@ -327,6 +397,7 @@ export function DokumenUploadDialog({
           fd.append("judul", judulTunggal);
           fd.append("deskripsi", deskripsiSnap);
           if (selectedUnit) fd.append("unitKerjaId", selectedUnit);
+          if (albumSnap) fd.append("albumId", albumSnap);
           return fd;
         },
         onSuccess: (resp) => {
@@ -402,42 +473,129 @@ export function DokumenUploadDialog({
             </button>
           </div>
 
-          {/* Pilihan Unit Kerja */}
-          <div className="space-y-1.5">
-            <Label className="text-xs">Unit Kerja</Label>
-            {isAdminUser ? (
-              <Select value={unitKerjaId} onValueChange={setUnitKerjaId}>
+          {/* Pilihan Unit Kerja & Album Kegiatan */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Unit Kerja</Label>
+              {isAdminUser ? (
+                <Select value={unitKerjaId} onValueChange={setUnitKerjaId}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Pilih unit kerja" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Pusat / Lintas Unit</SelectItem>
+                    {unitList.map((u) => (
+                      <SelectItem key={u.id} value={String(u.id)}>
+                        {u.kode} — {u.nama}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  readOnly
+                  value={
+                    currentUserUnit
+                      ? `${currentUserUnit.kode} — ${currentUserUnit.nama}`
+                      : "Pusat / Lintas Unit"
+                  }
+                  className="bg-slate-50 text-xs text-slate-600"
+                />
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">Album Kegiatan (Opsional)</Label>
+                <button
+                  type="button"
+                  onClick={() => setCreatingAlbumInline((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#11284b] hover:underline dark:text-blue-400"
+                >
+                  <FolderPlus className="size-3" />
+                  {creatingAlbumInline ? "Batal" : "Buat Album"}
+                </button>
+              </div>
+              <Select value={albumId} onValueChange={setAlbumId}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Pilih unit kerja" />
+                  <SelectValue placeholder="Tanpa album" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="NONE">Pusat / Lintas Unit</SelectItem>
-                  {unitList.map((u) => (
-                    <SelectItem key={u.id} value={String(u.id)}>
-                      {u.kode} — {u.nama}
+                  <SelectItem value="NONE">Tanpa Album</SelectItem>
+                  {albums.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>
+                      {a.nama}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            ) : (
-              <Input
-                readOnly
-                value={
-                  currentUserUnit
-                    ? `${currentUserUnit.kode} — ${currentUserUnit.nama}`
-                    : "Pusat / Lintas Unit"
-                }
-                className="bg-slate-50 text-xs text-slate-600"
-              />
-            )}
+            </div>
           </div>
+
+          {/* Form Cepat Buat Album Inline (langsung terpilih setelah dibuat) */}
+          {creatingAlbumInline && (
+            <div className="space-y-2.5 rounded-lg border border-blue-200/80 bg-blue-50/50 p-3 dark:border-blue-900/50 dark:bg-blue-950/25">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#11284b] dark:text-blue-300">
+                <FolderPlus className="size-3.5" />
+                Buat Album Kegiatan Baru
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <Input
+                  value={newAlbumNama}
+                  onChange={(e) => setNewAlbumNama(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleQuickCreateAlbum();
+                    }
+                  }}
+                  placeholder="Nama kegiatan, mis. Wisuda 2026"
+                  maxLength={180}
+                  className="bg-white text-xs sm:col-span-2"
+                />
+                <Input
+                  type="date"
+                  value={newAlbumTanggal}
+                  onChange={(e) => setNewAlbumTanggal(e.target.value)}
+                  className="bg-white text-xs"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={savingInlineAlbum}
+                  onClick={() => {
+                    setCreatingAlbumInline(false);
+                    setNewAlbumNama("");
+                  }}
+                  className="h-7 text-xs"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingInlineAlbum || newAlbumNama.trim().length < 2}
+                  onClick={() => void handleQuickCreateAlbum()}
+                  className="h-7 bg-[#11284b] text-xs text-white hover:bg-[#1a3b70]"
+                >
+                  {savingInlineAlbum && (
+                    <Loader2 className="size-3 animate-spin" />
+                  )}
+                  Simpan &amp; Pilih
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Konten Mode 1: Unggah Foto */}
           {tipeMedia === "FILE" ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="media-photo-input" className="text-xs">
-                  File Foto (JPG, PNG, WebP — maks. 5 MB/foto)
+                  File Foto (JPG, PNG, WebP, HEIC — maks. 5 MB/foto)
                 </Label>
                 {files.length > 0 && (
                   <button
@@ -469,7 +627,7 @@ export function DokumenUploadDialog({
                   id="media-photo-input"
                   type="file"
                   multiple
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   onChange={(e) => {
                     if (e.target.files?.length) {
                       tambahFoto(e.target.files);
