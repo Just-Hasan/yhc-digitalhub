@@ -2,9 +2,12 @@
   "name": "yhc-digitalhub",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate --config=prisma7.config.ts && next build",
     "start": "next start",
     "lint": "eslint"
   },
@@ -12,6 +15,7 @@
     "@next/swc-linux-x64-gnu": "^16.4.6",
     "@prisma/adapter-mariadb": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@sparticuz/chromium": "^158.0.1",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-font-family": "3.35.1",
     "@tiptap/extension-image": "^3.35.1",

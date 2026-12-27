@@ -14,7 +14,7 @@ import {
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 export const KOTA_SURAT_DEFAULT = "Barito Kuala";
-export const LETTERHEAD_PATH = "/templates/letterhead-yhc.jpg";
+export const LETTERHEAD_PATH = "/kop-surat/kop-hasnur-centre.png";
 export const TOKEN_NOMOR_SURAT = "{{NOMOR_SURAT}}";
 export const TOKEN_TANGGAL_SURAT = "{{TANGGAL_SURAT}}";
 

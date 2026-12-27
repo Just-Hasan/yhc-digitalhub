@@ -26,15 +26,61 @@ const CHROMIUM_CANDIDATES = [
 let cachedLetterheadDataUri: string | null = null;
 let cachedSuratPrintCss: string | null = null;
 
-function resolveChromiumExecutablePath(): string {
-  for (const candidate of CHROMIUM_CANDIDATES) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
+async function resolveBrowserLaunchConfig(): Promise<{
+  executablePath: string;
+  args: string[];
+  headless: true | "shell";
+}> {
+  // Di lokal / VPS Docker, gunakan binary Chrome/Chromium sistem terlebih dahulu
+  if (process.env.VERCEL !== "1") {
+    for (const candidate of CHROMIUM_CANDIDATES) {
+      if (fs.existsSync(candidate)) {
+        return {
+          executablePath: candidate,
+          headless: true,
+          args: [
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--font-render-hinting=none",
+          ],
+        };
+      }
     }
+  } else if (
+    process.env.CHROMIUM_EXECUTABLE_PATH?.trim() &&
+    fs.existsSync(process.env.CHROMIUM_EXECUTABLE_PATH.trim())
+  ) {
+    return {
+      executablePath: process.env.CHROMIUM_EXECUTABLE_PATH.trim(),
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--font-render-hinting=none",
+      ],
+    };
   }
-  throw new Error(
-    "Binary Chrome/Chromium tidak ditemukan. Setel CHROMIUM_EXECUTABLE_PATH di .env atau pasang Chromium di server.",
-  );
+
+  // Fallback otomatis untuk Vercel serverless via @sparticuz/chromium
+  try {
+    const chromium = (await import("@sparticuz/chromium")).default;
+    chromium.setGraphicsMode = false;
+    const executablePath = await chromium.executablePath();
+    return {
+      executablePath,
+      headless: "shell",
+      args: [...chromium.args, "--font-render-hinting=none"],
+    };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Binary Chrome/Chromium tidak ditemukan dan fallback @sparticuz/chromium gagal (${detail}). Setel CHROMIUM_EXECUTABLE_PATH atau pasang Chromium di server.`,
+    );
+  }
 }
 
 function getLetterheadDataUri(): string | null {
@@ -241,7 +287,7 @@ export async function renderSuratToPdfBuffer(params: {
   nomorLengkap: string;
   driveAccessToken?: string | null;
 }): Promise<Buffer> {
-  const executablePath = resolveChromiumExecutablePath();
+  const launchConfig = await resolveBrowserLaunchConfig();
   const sanitized = sanitizeSuratHtml(params.isiHtml);
   const inlinedHtml = await inlineMediaSuratImages(
     sanitized,
@@ -254,15 +300,9 @@ export async function renderSuratToPdfBuffer(params: {
   });
 
   const browser = await puppeteer.launch({
-    executablePath,
-    headless: true,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-      "--font-render-hinting=none",
-    ],
+    executablePath: launchConfig.executablePath,
+    headless: launchConfig.headless,
+    args: launchConfig.args,
   });
 
   try {

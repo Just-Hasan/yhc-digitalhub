@@ -51,6 +51,7 @@ import {
     type SifatMemoKey,
 } from "@/lib/template-surat";
 import { updateSuratAction } from "@/app/(dashboard)/surat/[id]/edit/actions";
+import { SuratInlineHeaderEditor } from "../molecules/surat-inline-header-editor";
 import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
 
@@ -789,7 +790,45 @@ export function SuratEditForm({
                     showInsertNomor={tataLetak === "BLANK_CANVAS"}
                     pakaiKopDigital={pakaiKopDigital}
                     tataLetak={tataLetak}
-                    headerPreviewHtml={headerPreviewHtml}
+                    headerPreviewHtml={
+                        !ekstrak.modeRawHtml &&
+                        (tataLetak === "SURAT_RESMI" ||
+                            tataLetak === "INTERNAL_MEMO")
+                            ? null
+                            : headerPreviewHtml
+                    }
+                    headerSlot={
+                        !ekstrak.modeRawHtml &&
+                        (tataLetak === "SURAT_RESMI" ||
+                            tataLetak === "INTERNAL_MEMO") ? (
+                            <SuratInlineHeaderEditor
+                                tataLetak={tataLetak}
+                                nomorTampil={nomorLengkap}
+                                tanggalIso={tanggalIso}
+                                kotaSurat={kotaSurat}
+                                lampiran={lampiran}
+                                perihalTeks={perihalTeks}
+                                judulMemo={judulMemo}
+                                memoDari={memoDari}
+                                memoDariJabatan={memoDariJabatan}
+                                memoCc={memoCc}
+                                memoCcJabatan={memoCcJabatan}
+                                memoKepada={memoKepada}
+                                sifatMemo={sifatMemo}
+                                disabled={isPending}
+                                onKotaSuratChange={setKotaSurat}
+                                onLampiranChange={setLampiran}
+                                onPerihalTeksChange={setPerihalTeks}
+                                onJudulMemoChange={setJudulMemo}
+                                onMemoDariChange={setMemoDari}
+                                onMemoDariJabatanChange={setMemoDariJabatan}
+                                onMemoCcChange={setMemoCc}
+                                onMemoCcJabatanChange={setMemoCcJabatan}
+                                onMemoKepadaChange={setMemoKepada}
+                                onToggleSifatMemo={handleToggleSifatMemo}
+                            />
+                        ) : null
+                    }
                     onChangeHtml={setBodyHtml}
                 />
             </div>
