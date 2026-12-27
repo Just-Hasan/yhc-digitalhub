@@ -64,28 +64,54 @@ const rejectUnauthorized =
   cleanEnv(process.env.DATABASE_SSL_REJECT_UNAUTHORIZED)?.toLowerCase() !==
   "false";
 
-const adapter = new PrismaMariaDb({
-  host,
-  port,
-  user,
-  password,
-  database,
-  connectionLimit: Number(cleanEnv(process.env.DATABASE_CONNECTION_LIMIT) || 5),
-  // Driver mariadb default connectTimeout hanya 1000ms — terlalu singkat untuk
-  // TLS handshake + cold-start TiDB Cloud Serverless dari Vercel Functions.
-  connectTimeout: 10_000,
-  acquireTimeout: 15_000,
-  idleTimeout: 60,
-  allowPublicKeyRetrieval: true,
-  ...(useSsl
-    ? {
-        ssl: {
-          minVersion: "TLSv1.2",
-          rejectUnauthorized,
-        },
-      }
-    : {}),
-});
+// TiDB Cloud Serverless sering macet (pool timeout active=N idle=0) bila memakai
+// binary prepared-statement protocol (COM_STMT_PREPARE/CLOSE) & COM_RESET_CONNECTION
+// dari driver mariadb di lingkungan serverless. Gunakan text protocol untuk cloud DB.
+const envTextProtocol = cleanEnv(
+  process.env.DATABASE_USE_TEXT_PROTOCOL,
+)?.toLowerCase();
+const useTextProtocol =
+  envTextProtocol === "true" ||
+  envTextProtocol === "1" ||
+  (envTextProtocol !== "false" && (isCloudHost || useSsl));
+
+const defaultConnectionLimit = process.env.VERCEL === "1" ? 15 : 10;
+
+const adapter = new PrismaMariaDb(
+  {
+    host,
+    port,
+    user,
+    password,
+    database,
+    connectionLimit: Number(
+      cleanEnv(process.env.DATABASE_CONNECTION_LIMIT) || defaultConnectionLimit,
+    ),
+    minimumIdle: 0,
+    // Tutup koneksi idle dalam 15 detik sebelum TiDB Cloud Serverless memutusnya sepihak
+    idleTimeout: 15,
+    connectTimeout: 10_000,
+    acquireTimeout: 15_000,
+    // Pastikan socket/query yang menggantung tidak pernah mengunci slot pool selamanya
+    socketTimeout: 15_000,
+    queryTimeout: 15_000,
+    keepAliveDelay: 10_000,
+    // Hindari COM_RESET_CONNECTION per-query yang lambat & rawan macet di TiDB Serverless
+    resetAfterUse: false,
+    allowPublicKeyRetrieval: true,
+    ...(useSsl
+      ? {
+          ssl: {
+            minVersion: "TLSv1.2",
+            rejectUnauthorized,
+          },
+        }
+      : {}),
+  },
+  {
+    useTextProtocol,
+  },
+);
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
