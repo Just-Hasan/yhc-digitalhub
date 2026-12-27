@@ -2,6 +2,8 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { bolehKelolaPengaturanAdmin, getCurrentUser } from "@/lib/akses";
 import {
+  clearPendingMigrationDriveSource,
+  getPendingMigrationDriveAccess,
   getValidDriveAccess,
   migrateDriveTreeToCurrentAccount,
   shareRootFolderUntukMigrasi,
@@ -27,6 +29,7 @@ export async function POST(request: Request) {
     targetEmail?: string;
     cobaTransferOwnership?: boolean;
     sourceRootFolderId?: string;
+    stream?: boolean;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -85,24 +88,119 @@ export async function POST(request: Request) {
       });
     }
 
+    if (body.mode === "dismiss_pending_migration") {
+      await clearPendingMigrationDriveSource();
+      revalidatePath("/admin/pengaturan");
+      return NextResponse.json({ ok: true });
+    }
+
     if (body.mode === "clone_to_new_account") {
-      const sourceRootFolderId = String(body.sourceRootFolderId ?? "").trim();
+      const pendingSource = await getPendingMigrationDriveAccess();
+      const sourceRootFolderId =
+        String(body.sourceRootFolderId ?? "").trim() ||
+        pendingSource?.rootFolderId ||
+        "";
+
       if (!sourceRootFolderId || sourceRootFolderId.length < 10) {
         return NextResponse.json(
           {
             ok: false,
             error:
-              "Masukkan Folder ID YHC Digitalhub lama yang sudah dibagikan ke akun ini.",
+              "Folder ID YHC Digitalhub sumber tidak ditemukan. Hubungkan akun lama lalu beralih ke akun tujuan, atau masukkan Folder ID lama.",
           },
           { status: 400 },
         );
       }
 
+      // Pakai token Akun Lama (id=2) untuk membaca/mengunduh bila tersedia & bukan akun yang sama
+      const pakaiDualToken =
+        pendingSource &&
+        pendingSource.googleEmail.toLowerCase() !==
+          drive.googleEmail.toLowerCase();
+
+      if (body.stream) {
+        const encoder = new TextEncoder();
+        const encodeLine = (payload: Record<string, unknown>) =>
+          encoder.encode(`${JSON.stringify(payload)}\n`);
+
+        const stream = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            try {
+              const report = await migrateDriveTreeToCurrentAccount({
+                accessToken: drive.accessToken,
+                sourceAccessToken: pakaiDualToken
+                  ? pendingSource.accessToken
+                  : undefined,
+                sourceRootFolderId,
+                currentRootFolderId: drive.rootFolderId,
+                onProgress: (ev) => {
+                  controller.enqueue(encodeLine({ type: "progress", ...ev }));
+                },
+              });
+
+              if (
+                pakaiDualToken &&
+                report.failedItems.length === 0 &&
+                (report.copiedFolders > 0 ||
+                  report.copiedFiles > 0 ||
+                  report.reusedFiles > 0)
+              ) {
+                await clearPendingMigrationDriveSource();
+              }
+
+              revalidatePath("/admin/pengaturan");
+              revalidatePath("/dokumen");
+              revalidatePath("/knowledge-base");
+              revalidatePath("/kerja-sama");
+              revalidatePath("/surat");
+              revalidatePath("/profil-unit");
+              revalidatePath("/karyawan");
+
+              controller.enqueue(
+                encodeLine({ type: "done", ok: true, report }),
+              );
+            } catch (streamErr) {
+              const errMsg =
+                streamErr instanceof Error
+                  ? streamErr.message
+                  : "Terjadi kesalahan saat menyinkronkan Google Drive.";
+              controller.enqueue(
+                encodeLine({ type: "error", ok: false, error: errMsg }),
+              );
+            } finally {
+              controller.close();
+            }
+          },
+        });
+
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/x-ndjson; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+
       const report = await migrateDriveTreeToCurrentAccount({
         accessToken: drive.accessToken,
+        sourceAccessToken: pakaiDualToken
+          ? pendingSource.accessToken
+          : undefined,
         sourceRootFolderId,
         currentRootFolderId: drive.rootFolderId,
       });
+
+      // Bersihkan token sementara akun lama bila seluruh file berhasil disinkronkan tanpa gagal
+      if (
+        pakaiDualToken &&
+        report.failedItems.length === 0 &&
+        (report.copiedFolders > 0 ||
+          report.copiedFiles > 0 ||
+          report.reusedFiles > 0)
+      ) {
+        await clearPendingMigrationDriveSource();
+      }
 
       revalidatePath("/admin/pengaturan");
       revalidatePath("/dokumen");

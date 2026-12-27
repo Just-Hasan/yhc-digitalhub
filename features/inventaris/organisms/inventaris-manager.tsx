@@ -54,7 +54,7 @@ import {
 import {
   hapusInventarisAction,
   simpanInventarisAction,
-} from "@/app/inventaris/actions";
+} from "@/app/(dashboard)/inventaris/actions";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 import {
   KATEGORI_INVENTARIS_META,

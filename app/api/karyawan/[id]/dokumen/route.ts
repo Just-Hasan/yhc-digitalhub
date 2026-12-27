@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import type { KategoriDokumen } from "@/generated/prisma/client";
 import {
   bolehKelolaDokumenPersonalKaryawan,
@@ -11,6 +11,7 @@ import {
   uploadFileToDrive,
 } from "@/lib/google-drive";
 import { prisma } from "@/lib/prisma";
+import { kirimNotifikasiDokumenPersonalBaru } from "@/lib/web-push";
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_FILES_PER_BATCH = 10;
@@ -218,6 +219,18 @@ export async function POST(
             : "Gagal mengunggah ke Google Drive.",
       });
     }
+  }
+
+  if (uploadedDocs.length > 0) {
+    after(async () => {
+      await kirimNotifikasiDokumenPersonalBaru({
+        pemilikUserId: targetUser.id,
+        pengunggahId: user.id,
+        pengunggahNama: user.name,
+        kategori,
+        daftarJudulFile: uploadedDocs.map((d) => d.judul),
+      }).catch(() => {});
+    });
   }
 
   revalidatePath("/karyawan");

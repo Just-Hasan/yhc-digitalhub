@@ -34,7 +34,7 @@ import {
   mitraMirip,
   type KerjaSamaItem,
 } from "@/lib/kerja-sama-utils";
-import { simpanKerjaSamaAction } from "@/app/kerja-sama/actions";
+import { simpanKerjaSamaAction } from "@/app/(dashboard)/kerja-sama/actions";
 
 export interface KerjaSamaFormDialogProps {
   open: boolean;

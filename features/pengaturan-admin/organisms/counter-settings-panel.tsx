@@ -34,7 +34,7 @@ import {
   KATEGORI_PENOMORAN_META,
   formatUrut,
 } from "@/lib/nomor-surat";
-import { simpanCounterSuratAction } from "@/app/admin/pengaturan/actions";
+import { simpanCounterSuratAction } from "@/app/(dashboard)/admin/pengaturan/actions";
 
 export interface CounterRowItem {
   scope: string;

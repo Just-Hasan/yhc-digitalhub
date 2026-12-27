@@ -7,6 +7,7 @@ import {
   PESAN_DOKUMEN_TIDAK_TERSEDIA,
 } from "@/lib/akses";
 import {
+  cekStatusFileDrive,
   deleteDriveFile,
   fetchDriveFileStream,
   getValidDriveAccess,
@@ -92,6 +93,18 @@ export async function GET(
     );
 
     if (!driveRes.ok || !driveRes.body) {
+      // Lazy Self-Healing: bila file sudah dihapus/Trash manual di Drive, bersihkan record yatimnya
+      const presence = await cekStatusFileDrive(
+        drive.accessToken,
+        dokumen.driveFileId,
+      );
+      if (presence === "deleted" || presence === "trashed") {
+        await prisma.dokumen
+          .delete({ where: { id: dokumen.id } })
+          .catch(() => {});
+        revalidatePath("/dokumen");
+        revalidatePath("/akun");
+      }
       return NextResponse.json(
         { error: "File tidak ditemukan di Google Drive." },
         { status: 404 },

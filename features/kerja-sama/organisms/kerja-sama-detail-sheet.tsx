@@ -33,7 +33,7 @@ import {
   SheetTitle,
 } from "@/components/shared/atoms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/shared/molecules";
-import { simpanChecklistKerjaSamaAction } from "@/app/kerja-sama/actions";
+import { simpanChecklistKerjaSamaAction } from "@/app/(dashboard)/kerja-sama/actions";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 import {
   CHECKLIST_STANDAR_TAHAP,

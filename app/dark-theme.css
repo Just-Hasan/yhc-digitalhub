@@ -51,7 +51,7 @@ html.dark {
     background-color: rgba(17, 26, 46, 0.96);
   }
 
-  html.dark :where(.bg-slate-50, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-gray-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+  html.dark :where(.bg-slate-50, .bg-slate-50\/90, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-50\/60, .bg-slate-50\/50, .bg-gray-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
     background-color: #0e1628;
   }
 
@@ -68,19 +68,19 @@ html.dark {
   }
 
   /* Permukaan badge/alert berwarna lembut -> versi transparan elegan di mode gelap */
-  html.dark :where(.bg-blue-50, .bg-blue-50\/70, .bg-blue-50\/60, .bg-blue-50\/40):not(.surat-paper-protected):not(.surat-paper-protected *) {
-    background-color: rgba(59, 130, 246, 0.14);
+  html.dark :where(.bg-blue-50, .bg-blue-50\/90, .bg-blue-50\/80, .bg-blue-50\/70, .bg-blue-50\/60, .bg-blue-50\/50, .bg-blue-50\/40, .bg-blue-50\/25, .bg-blue-100, .bg-blue-100\/80, .bg-blue-100\/70, .bg-blue-100\/60, .bg-sky-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(59, 130, 246, 0.16);
   }
 
   html.dark :where(.bg-indigo-50, .bg-indigo-50\/40, .bg-indigo-50\/70):not(.surat-paper-protected):not(.surat-paper-protected *) {
     background-color: rgba(99, 102, 241, 0.14);
   }
 
-  html.dark :where(.bg-emerald-50, .bg-emerald-50\/70, .bg-emerald-50\/80, .bg-emerald-100, .bg-emerald-100\/70):not(.surat-paper-protected):not(.surat-paper-protected *) {
+  html.dark :where(.bg-emerald-50, .bg-emerald-50\/40, .bg-emerald-50\/70, .bg-emerald-50\/80, .bg-emerald-100, .bg-emerald-100\/70):not(.surat-paper-protected):not(.surat-paper-protected *) {
     background-color: rgba(16, 185, 129, 0.14);
   }
 
-  html.dark :where(.bg-amber-50, .bg-amber-50\/50, .bg-amber-50\/70, .bg-amber-50\/80, .bg-amber-100):not(.surat-paper-protected):not(.surat-paper-protected *) {
+  html.dark :where(.bg-amber-50, .bg-amber-50\/35, .bg-amber-50\/50, .bg-amber-50\/70, .bg-amber-50\/80, .bg-amber-100):not(.surat-paper-protected):not(.surat-paper-protected *) {
     background-color: rgba(245, 158, 11, 0.15);
   }
 
@@ -88,7 +88,7 @@ html.dark {
     background-color: rgba(16, 185, 129, 0.24);
   }
 
-  html.dark :where(.bg-rose-50, .bg-rose-50\/70, .bg-rose-100, .bg-red-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+  html.dark :where(.bg-rose-50, .bg-rose-50\/40, .bg-rose-50\/50, .bg-rose-50\/70, .bg-rose-100, .bg-red-50, .bg-red-50\/90):not(.surat-paper-protected):not(.surat-paper-protected *) {
     background-color: rgba(244, 63, 94, 0.15);
   }
 
@@ -96,7 +96,7 @@ html.dark {
     background-color: rgba(236, 72, 153, 0.14);
   }
 
-  html.dark :where(.bg-purple-50):not(.surat-paper-protected):not(.surat-paper-protected *) {
+  html.dark :where(.bg-purple-50, .bg-purple-50\/95):not(.surat-paper-protected):not(.surat-paper-protected *) {
     background-color: rgba(168, 85, 247, 0.15);
   }
 
@@ -187,8 +187,8 @@ html.dark {
     border-color: rgba(96, 165, 250, 0.4);
   }
 
-  html.dark :where(.hover\:bg-blue-50\/70:hover, .hover\:bg-blue-100\/60:hover):not(.surat-paper-protected):not(.surat-paper-protected *) {
-    background-color: rgba(59, 130, 246, 0.22);
+  html.dark :where(.hover\:bg-blue-50\/70:hover, .hover\:bg-blue-100\/60:hover, .hover\:bg-blue-100\/70:hover, .hover\:bg-blue-100\/80:hover, .hover\:bg-blue-200\/70:hover):not(.surat-paper-protected):not(.surat-paper-protected *) {
+    background-color: rgba(59, 130, 246, 0.24);
   }
 
   /* Tombol utama brand navy -> biru cerah terbaca di mode gelap */

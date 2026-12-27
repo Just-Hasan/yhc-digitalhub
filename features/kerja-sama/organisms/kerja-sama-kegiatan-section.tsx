@@ -28,7 +28,7 @@ import {
 import {
   hapusKegiatanKerjaSamaAction,
   tambahKegiatanKerjaSamaAction,
-} from "@/app/kerja-sama/actions";
+} from "@/app/(dashboard)/kerja-sama/actions";
 import {
   KATEGORI_KEGIATAN_STANDAR_TAHAP,
   TAHAP_META,

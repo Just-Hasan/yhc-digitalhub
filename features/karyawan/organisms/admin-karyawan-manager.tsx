@@ -79,7 +79,7 @@ import {
   simpanKaryawanAction,
   simpanUnitKerjaAction,
   toggleKetuaUnitAction,
-} from "@/app/admin/karyawan/actions";
+} from "@/app/(dashboard)/admin/karyawan/actions";
 import { KaryawanFormDialog } from "../molecules/karyawan-form-dialog";
 import { TIPE_KEPEGAWAIAN_META } from "../types";
 

@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   bolehUnggahPengembalianPks,
   getCurrentUser,
@@ -15,6 +15,7 @@ import {
 import { isPerihalPks } from "@/lib/nomor-surat";
 import { kirimNotifikasiBanyak } from "@/lib/notifikasi";
 import { prisma } from "@/lib/prisma";
+import { kirimWebPushKeUsers } from "@/lib/web-push";
 
 const MAX_PKS_SCAN_BYTES = 15 * 1024 * 1024; // 15 MB
 const ALLOWED_MIME_TYPES = new Set([
@@ -223,14 +224,25 @@ export async function POST(
         where: { role: "admin", banned: { not: true }, statusAktif: true },
         select: { id: true },
       });
+      const adminUserIds = adminRows.map((a) => a.id);
+      const pesanScan = `${labelPengunggah} mengunggah scan PKS ${surat.nomorLengkap} (${surat.perihalTeks || surat.perihal.nama}). Silakan tinjau berkas dan konfirmasi pengembalian.`;
       await kirimNotifikasiBanyak({
-        userIds: adminRows.map((a) => a.id),
+        userIds: adminUserIds,
         tipe: "SISTEM",
         judul: "Scan Pengembalian PKS Diunggah",
-        pesan: `${labelPengunggah} mengunggah scan PKS ${surat.nomorLengkap} (${surat.perihalTeks || surat.perihal.nama}). Silakan tinjau berkas dan konfirmasi pengembalian.`,
+        pesan: pesanScan,
         tautan: `/surat/${surat.id}`,
         refKey: `pks-upload:${surat.id}`,
       }).catch(() => {});
+
+      after(async () => {
+        await kirimWebPushKeUsers(adminUserIds, {
+          title: "Scan Pengembalian PKS Diunggah",
+          body: pesanScan,
+          url: `/surat/${surat.id}`,
+          tag: `pks-upload-${surat.id}`,
+        }).catch(() => {});
+      });
     }
 
     revalidatePath("/");

@@ -45,6 +45,7 @@ import { compressImageFile } from "@/lib/image-compress";
 import { buildWhatsAppUrl } from "@/lib/phone-utils";
 import { formatTanggalSuratIndonesia } from "@/lib/template-surat";
 import { cn } from "@/lib/utils";
+import { NoTeleponEditor } from "../molecules/no-telepon-editor";
 import {
   TIPE_KEPEGAWAIAN_META,
   hitungStatusKontrak,
@@ -70,6 +71,7 @@ export interface KaryawanDetailDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canEditFoto: boolean;
+  canEditSelfPhone?: boolean;
   canUploadDokumenPersonal: boolean;
   driveConnected: boolean;
   fotoVersion: number;
@@ -87,6 +89,7 @@ export function KaryawanDetailDrawer({
   open,
   onOpenChange,
   canEditFoto,
+  canEditSelfPhone = false,
   canUploadDokumenPersonal,
   driveConnected,
   fotoVersion,
@@ -247,7 +250,7 @@ export function KaryawanDetailDrawer({
                 </div>
               )}
 
-              {canEditFoto && driveConnected && (
+              {canEditFoto && (
                 <label
                   title="Ganti Foto Profil (Optimistic)"
                   className="absolute -bottom-1 -right-1 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#11284b] text-white shadow hover:bg-[#1a3b70]"
@@ -356,17 +359,27 @@ export function KaryawanDetailDrawer({
 
             {/* Nomor Telepon + Tombol Aksi WhatsApp */}
             <div className="flex flex-col gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-[11px] text-slate-500">
-                  Nomor Telepon / WhatsApp
-                </p>
-                <p className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-slate-900">
-                  <Phone className="size-3.5 text-emerald-700" />
-                  {karyawan.noTelepon || "Belum diisi"}
-                </p>
+              <div className="min-w-0 flex-1">
+                {canEditSelfPhone ? (
+                  <NoTeleponEditor
+                    key={`${karyawan.id}-${karyawan.noTelepon ?? ""}`}
+                    initialNoTelepon={karyawan.noTelepon}
+                    compact
+                  />
+                ) : (
+                  <>
+                    <p className="text-[11px] text-slate-500">
+                      Nomor Telepon / WhatsApp
+                    </p>
+                    <p className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-slate-900">
+                      <Phone className="size-3.5 text-emerald-700" />
+                      {karyawan.noTelepon || "Belum diisi"}
+                    </p>
+                  </>
+                )}
               </div>
 
-              {waUrl && (
+              {waUrl && !canEditSelfPhone && (
                 <Button
                   size="sm"
                   asChild

@@ -65,7 +65,7 @@ export interface EnqueueCustomTaskJob {
   subtitle?: string;
   run: (
     onProgress: (percent: number, message?: string) => void,
-  ) => Promise<void>;
+  ) => Promise<string | void>;
 }
 
 interface TransferManagerContextValue {
@@ -235,11 +235,21 @@ function uploadNdjsonStream(params: {
   });
 }
 
+function formatBytesTransfer(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 async function downloadFileWithProgress(params: {
   url: string;
   fileName: string;
   onProgress: (percent: number, message?: string) => void;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true; doneMessage?: string } | { ok: false; error: string }> {
   try {
     params.onProgress(5, "Menghubungi Google Drive...");
     const res = await fetch(params.url);
@@ -255,8 +265,9 @@ async function downloadFileWithProgress(params: {
     if (!res.body) {
       const blob = await res.blob();
       triggerBrowserDownload(blob, params.fileName);
-      params.onProgress(100, "Unduhan selesai");
-      return { ok: true };
+      const doneMsg = `Unduhan selesai • ${formatBytesTransfer(blob.size)}`;
+      params.onProgress(100, doneMsg);
+      return { ok: true, doneMessage: doneMsg };
     }
 
     const reader = res.body.getReader();
@@ -271,10 +282,15 @@ async function downloadFileWithProgress(params: {
         received += value.byteLength;
         if (totalHeader > 0) {
           const pct = Math.min(99, Math.max(8, Math.round((received / totalHeader) * 100)));
-          params.onProgress(pct, `Mengunduh (${pct}%)...`);
+          params.onProgress(
+            pct,
+            `Mengunduh ${formatBytesTransfer(received)} / ${formatBytesTransfer(totalHeader)} (${pct}%)`,
+          );
         } else {
-          const kb = Math.round(received / 1024);
-          params.onProgress(55, `Mengunduh (${kb} KB)...`);
+          params.onProgress(
+            55,
+            `Mengunduh ${formatBytesTransfer(received)}...`,
+          );
         }
       }
     }
@@ -282,8 +298,9 @@ async function downloadFileWithProgress(params: {
     const mime = res.headers.get("Content-Type") || "application/octet-stream";
     const blob = new Blob(chunks as BlobPart[], { type: mime });
     triggerBrowserDownload(blob, params.fileName);
-    params.onProgress(100, "Unduhan selesai");
-    return { ok: true };
+    const doneMsg = `Unduhan selesai • ${formatBytesTransfer(received || blob.size)}`;
+    params.onProgress(100, doneMsg);
+    return { ok: true, doneMessage: doneMsg };
   } catch {
     return {
       ok: false,
@@ -305,7 +322,7 @@ function triggerBrowserDownload(blob: Blob, fileName: string) {
 
 type RunnerFn = (
   onProgress: (percent: number, message?: string) => void,
-) => Promise<{ ok: true } | { ok: false; error: string }>;
+) => Promise<{ ok: true; doneMessage?: string } | { ok: false; error: string }>;
 
 const MAX_CONCURRENCY = 2;
 
@@ -361,7 +378,7 @@ export function TransferManagerProvider({ children }: { children: ReactNode }) {
           updateItem(nextId, {
             status: "done",
             progress: 100,
-            message: "Selesai",
+            message: result.doneMessage || "Selesai",
             error: undefined,
             canRetry: false,
           });
@@ -457,8 +474,12 @@ export function TransferManagerProvider({ children }: { children: ReactNode }) {
         { kind: job.kind, name: job.name, subtitle: job.subtitle },
         async (onProgress) => {
           try {
-            await job.run(onProgress);
-            return { ok: true };
+            const doneMessage = await job.run(onProgress);
+            return {
+              ok: true,
+              doneMessage:
+                typeof doneMessage === "string" ? doneMessage : undefined,
+            };
           } catch (err) {
             return {
               ok: false,

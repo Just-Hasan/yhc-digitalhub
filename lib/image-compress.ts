@@ -18,10 +18,45 @@ export interface CompressImageResult {
   finalBytes: number;
 }
 
+const HEIC_EXT_RE = /\.(heic|heif)$/i;
+const HEIC_MIME_SET = new Set([
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+]);
+
+/**
+ * Mengecek apakah file merupakan format foto HEIC/HEIF (umumnya dari kamera iPhone/iPad).
+ */
+export function isHeicFile(file: File): boolean {
+  const mime = (file.type || "").toLowerCase();
+  if (HEIC_MIME_SET.has(mime)) return true;
+  return HEIC_EXT_RE.test(file.name);
+}
+
+/**
+ * Mengonversi file HEIC/HEIF menjadi File JPEG di browser menggunakan heic-to (lazy-loaded).
+ */
+async function convertHeicToJpegFile(file: File): Promise<File> {
+  const { heicTo } = await import("heic-to/next");
+  const blob = await heicTo({
+    blob: file,
+    type: "image/jpeg",
+    quality: 0.92,
+  });
+  const baseName = file.name.replace(/\.[^.]+$/, "") || "foto";
+  return new File([blob], `${baseName}.jpg`, {
+    type: "image/jpeg",
+    lastModified: file.lastModified || Date.now(),
+  });
+}
+
 /**
  * Mengompresi gambar di sisi browser menggunakan Canvas API sebelum diunggah.
- * Menjaga rasio aspek, mendukung transparansi via WebP, dan secara aman
- * mengembalikan file asli apabila hasil kompresi tidak lebih kecil.
+ * Mendukung konversi otomatis foto HEIC/HEIF (iPhone) ke WebP/JPEG, menjaga rasio
+ * aspek, mendukung transparansi via WebP, dan secara aman mengembalikan file asli
+ * apabila hasil kompresi tidak lebih kecil.
  */
 export async function compressImageFile(
   file: File,
@@ -34,27 +69,42 @@ export async function compressImageFile(
   const minSize = options.minSizeToCompressBytes ?? 120 * 1024;
   const outputType = options.outputType ?? "image/webp";
 
+  // Jika file adalah HEIC/HEIF, konversi dulu ke JPEG agar bisa di-decode Canvas lintas browser
+  let workingFile = file;
+  let wasConvertedFromHeic = false;
+  if (isHeicFile(file)) {
+    try {
+      workingFile = await convertHeicToJpegFile(file);
+      wasConvertedFromHeic = true;
+    } catch {
+      throw new Error(
+        `Gagal mengonversi foto HEIC "${file.name}". Pastikan file foto tidak rusak.`,
+      );
+    }
+  }
+
   // Jangan sentuh non-gambar, GIF animasi, atau SVG
   if (
-    !file.type.startsWith("image/") ||
-    file.type === "image/gif" ||
-    file.type === "image/svg+xml"
+    !workingFile.type.startsWith("image/") ||
+    workingFile.type === "image/gif" ||
+    workingFile.type === "image/svg+xml"
   ) {
     return {
-      file,
-      compressed: false,
+      file: workingFile,
+      compressed: wasConvertedFromHeic,
       originalBytes,
-      finalBytes: originalBytes,
+      finalBytes: workingFile.size,
     };
   }
 
-  // Jika file sudah sangat kecil dan sudah webp/jpeg, langsung kembalikan
+  // Jika file sudah sangat kecil dan sudah webp/jpeg (bukan hasil konversi HEIC yang ingin jadi WebP)
   if (
+    !wasConvertedFromHeic &&
     originalBytes <= minSize &&
-    (file.type === "image/webp" || file.type === "image/jpeg")
+    (workingFile.type === "image/webp" || workingFile.type === "image/jpeg")
   ) {
     return {
-      file,
+      file: workingFile,
       compressed: false,
       originalBytes,
       finalBytes: originalBytes,
@@ -62,7 +112,7 @@ export async function compressImageFile(
   }
 
   try {
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(workingFile);
     let img: HTMLImageElement;
     try {
       img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -125,13 +175,13 @@ export async function compressImageFile(
       };
     }
 
-    // Jika dimensi tidak mengecil dan ukuran file malah membesar, pertahankan file asli
-    if (scale === 1 && blob.size >= originalBytes) {
+    // Jika dimensi tidak mengecil dan ukuran file malah membesar, pertahankan workingFile (JPEG hasil HEIC atau file asli)
+    if (!wasConvertedFromHeic && scale === 1 && blob.size >= originalBytes) {
       return {
-        file,
+        file: workingFile,
         compressed: false,
         originalBytes,
-        finalBytes: originalBytes,
+        finalBytes: workingFile.size,
       };
     }
 
@@ -150,10 +200,10 @@ export async function compressImageFile(
     };
   } catch {
     return {
-      file,
-      compressed: false,
+      file: workingFile,
+      compressed: wasConvertedFromHeic,
       originalBytes,
-      finalBytes: originalBytes,
+      finalBytes: workingFile.size,
     };
   }
 }

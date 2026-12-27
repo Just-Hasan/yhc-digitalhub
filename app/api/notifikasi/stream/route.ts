@@ -12,6 +12,19 @@ export async function GET(request: Request) {
 
   const encoder = new TextEncoder();
 
+  // Di Vercel serverless, koneksi SSE persisten memakan kuota Provisioned Memory
+  // dan event in-memory tidak tersinkron antar-instance. Arahkan klien memakai
+  // mode polling + Web Push yang sudah terpasang agar stabil dan hemat kuota Hobby.
+  if (process.env.VERCEL === "1") {
+    const oneShot = `event: mode\ndata: ${JSON.stringify({ mode: "polling" })}\n\n`;
+    return new Response(encoder.encode(oneShot), {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+      },
+    });
+  }
+
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let closed = false;

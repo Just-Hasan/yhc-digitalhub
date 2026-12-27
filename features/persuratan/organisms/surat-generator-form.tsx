@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import {
     AlertCircle,
     CheckCircle2,
+    CloudCheck,
     ExternalLink,
     Eye,
     FilePlus2,
@@ -32,7 +33,11 @@ import {
   AlertTitle,
 } from "@/components/shared/molecules";
 import type { StatusPengembalianPks } from "@/generated/prisma/client";
-import { SuratMetaFields, type MasterOpsi } from "@/features/persuratan";
+import {
+    SuratInlineHeaderEditor,
+    SuratMetaFields,
+    type MasterOpsi,
+} from "@/features/persuratan";
 import { SuratEditor } from "./surat-editor";
 import { SuratViewer } from "./surat-viewer";
 import {
@@ -48,13 +53,15 @@ import {
     type SifatMemoKey,
     type TataLetakSurat,
 } from "@/lib/template-surat";
-import { generateSuratAction } from "@/app/surat/baru/actions";
+import { generateSuratAction } from "@/app/(dashboard)/surat/baru/actions";
+import type { SuratDraftDetail, SuratDraftPayload } from "@/lib/surat-draft";
 
 export interface SuratGeneratorFormProps {
     penerbitList: MasterOpsi[];
     perihalList: MasterOpsi[];
     unitList: MasterOpsi[];
     initialTemplateId?: string;
+    initialDraft?: SuratDraftDetail | null;
 }
 
 interface HasilGenerate {
@@ -71,7 +78,11 @@ export function SuratGeneratorForm(props: SuratGeneratorFormProps) {
 
     return (
         <SuratGeneratorFormInner
-            key={activeTemplateId ?? "default"}
+            key={
+                props.initialDraft
+                    ? `draft-${props.initialDraft.id}`
+                    : (activeTemplateId ?? "default")
+            }
             {...props}
             initialTemplateId={activeTemplateId}
         />
@@ -83,11 +94,16 @@ function SuratGeneratorFormInner({
     perihalList,
     unitList,
     initialTemplateId,
+    initialDraft,
 }: SuratGeneratorFormProps) {
-    const galeriTerpilih = getTemplateGaleriById(initialTemplateId);
+    const saved = initialDraft?.payload;
+    const galeriTerpilih = getTemplateGaleriById(
+        saved?.templateId ?? initialTemplateId,
+    );
     const defaultLayout =
-        OPSI_TATA_LETAK.find((t) => t.id === galeriTerpilih?.tataLetak) ??
-        OPSI_TATA_LETAK[0];
+        OPSI_TATA_LETAK.find(
+            (t) => t.id === (saved?.tataLetak ?? galeriTerpilih?.tataLetak),
+        ) ?? OPSI_TATA_LETAK[0];
 
     const defaultPenerbitKode =
         galeriTerpilih?.defaultPenerbitKode ?? defaultLayout.defaultPenerbitKode;
@@ -101,62 +117,289 @@ function SuratGeneratorFormInner({
         perihalList.find((p) => p.kode === defaultPerihalKode)?.id ??
         perihalList[0]?.id;
 
-    const [tataLetak, setTataLetak] = useState<TataLetakSurat>(defaultLayout.id);
+    const [draftId, setDraftId] = useState<number | null>(
+        initialDraft?.id ?? null,
+    );
+    const [autoSaveState, setAutoSaveState] = useState<
+        "idle" | "dirty" | "saving" | "saved" | "error"
+    >(initialDraft ? "saved" : "idle");
+    const [lastSavedTime, setLastSavedTime] = useState<string | null>(() => {
+        if (!initialDraft?.updatedAtIso) return null;
+        return new Intl.DateTimeFormat("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+        }).format(new Date(initialDraft.updatedAtIso));
+    });
+
+    const [tataLetak, setTataLetak] = useState<TataLetakSurat>(
+        saved?.tataLetak ?? defaultLayout.id,
+    );
     const [penerbitId, setPenerbitId] = useState(
-        defaultPenerbit ? String(defaultPenerbit) : "",
+        saved?.penerbitId || (defaultPenerbit ? String(defaultPenerbit) : ""),
     );
     const [perihalId, setPerihalId] = useState(
-        defaultPerihal ? String(defaultPerihal) : "",
+        saved?.perihalId || (defaultPerihal ? String(defaultPerihal) : ""),
     );
-    const [tanggalSurat, setTanggalSurat] = useState(() => tanggalHariIniWITA());
-    const [isBackdate, setIsBackdate] = useState(false);
-    const [visibilitas, setVisibilitas] = useState("SEMUA_KARYAWAN");
-    const [targetUnitIds, setTargetUnitIds] = useState<number[]>([]);
+    const [tanggalSurat, setTanggalSurat] = useState(
+        () => saved?.tanggalSurat || tanggalHariIniWITA(),
+    );
+    const [isBackdate, setIsBackdate] = useState(saved?.isBackdate ?? false);
+    const [visibilitas, setVisibilitas] = useState(
+        saved?.visibilitas ?? "SEMUA_KARYAWAN",
+    );
+    const [targetUnitIds, setTargetUnitIds] = useState<number[]>(
+        saved?.targetUnitIds ?? [],
+    );
     const [subKategoriSk, setSubKategoriSk] = useState(
-        galeriTerpilih?.defaultSubKategoriSk ?? "KEPEGAWAIAN",
+        saved?.subKategoriSk ??
+            galeriTerpilih?.defaultSubKategoriSk ??
+            "KEPEGAWAIAN",
     );
     const [statusPengembalianPks, setStatusPengembalianPks] =
-        useState<StatusPengembalianPks>("BELUM_KEMBALI");
-    const [catatanPks, setCatatanPks] = useState("");
-    const [pksUnitKerjaId, setPksUnitKerjaId] = useState("");
+        useState<StatusPengembalianPks>(
+            saved?.statusPengembalianPks ?? "BELUM_KEMBALI",
+        );
+    const [catatanPks, setCatatanPks] = useState(saved?.catatanPks ?? "");
+    const [pksUnitKerjaId, setPksUnitKerjaId] = useState(
+        saved?.pksUnitKerjaId ?? "",
+    );
     const [pakaiKopDigital, setPakaiKopDigital] = useState<boolean>(
-        galeriTerpilih?.defaultPakaiKopDigital ??
+        saved?.pakaiKopDigital ??
+            galeriTerpilih?.defaultPakaiKopDigital ??
             defaultLayout.id !== "BLANK_CANVAS",
     );
-    const [kotaSurat, setKotaSurat] = useState(KOTA_SURAT_DEFAULT);
+    const [kotaSurat, setKotaSurat] = useState(
+        saved?.kotaSurat ?? KOTA_SURAT_DEFAULT,
+    );
     const [fontId, setFontId] = useState(
-        galeriTerpilih?.defaultFontId ||
+        saved?.fontId ||
+            galeriTerpilih?.defaultFontId ||
             defaultLayout.defaultFontId ||
             DEFAULT_FONT_ID,
     );
 
     // Header Surat Resmi & Internal Memo (Ms. Yaya)
-    const [lampiran, setLampiran] = useState(galeriTerpilih?.defaultLampiran ?? "1 bundel");
+    const [lampiran, setLampiran] = useState(
+        saved?.lampiran ?? galeriTerpilih?.defaultLampiran ?? "1 bundel",
+    );
     const [perihalTeks, setPerihalTeks] = useState(
-        galeriTerpilih?.defaultPerihalTeks ?? "Permohonan Audiensi [Nama Program / Kerja Sama]"
+        saved?.perihalTeks ??
+            galeriTerpilih?.defaultPerihalTeks ??
+            "Permohonan Audiensi [Nama Program / Kerja Sama]",
     );
-    const [judulMemo, setJudulMemo] = useState("INTERNAL MEMO");
-    const [memoDari, setMemoDari] = useState("Muhammad Rijali Riyadi");
-    const [memoDariJabatan, setMemoDariJabatan] = useState("Human Capital Manager");
-    const [memoCc, setMemoCc] = useState("Nina Richi Tresy Putri");
-    const [memoCcJabatan, setMemoCcJabatan] = useState("Sekretaris Umum");
+    const [judulMemo, setJudulMemo] = useState(
+        saved?.judulMemo ?? "INTERNAL MEMO",
+    );
+    const [memoDari, setMemoDari] = useState(
+        saved?.memoDari ?? "Muhammad Rijali Riyadi",
+    );
+    const [memoDariJabatan, setMemoDariJabatan] = useState(
+        saved?.memoDariJabatan ?? "Human Capital Manager",
+    );
+    const [memoCc, setMemoCc] = useState(
+        saved?.memoCc ?? "Nina Richi Tresy Putri",
+    );
+    const [memoCcJabatan, setMemoCcJabatan] = useState(
+        saved?.memoCcJabatan ?? "Sekretaris Umum",
+    );
     const [memoKepada, setMemoKepada] = useState(
-        "Seluruh Karyawan di bawah naungan Yayasan Hasnur Centre",
+        saved?.memoKepada ??
+            "Seluruh Karyawan di bawah naungan Yayasan Hasnur Centre",
     );
-    const [sifatMemo, setSifatMemo] = useState<SifatMemoKey[]>(["PENTING", "FYI"]);
+    const [sifatMemo, setSifatMemo] = useState<SifatMemoKey[]>(
+        saved?.sifatMemo ?? ["PENTING", "FYI"],
+    );
 
     // Konten Rich Text Editor
-    const [editorSeedHtml, setEditorSeedHtml] = useState(
-        galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml
-    );
+    const initialBodySeed =
+        saved?.bodyHtml ??
+        galeriTerpilih?.bodyAwalHtml ??
+        defaultLayout.bodyAwalHtml;
+    const [editorSeedHtml, setEditorSeedHtml] = useState(initialBodySeed);
     const [templateVersion, setTemplateVersion] = useState(0);
-    const [bodyHtml, setBodyHtml] = useState(galeriTerpilih?.bodyAwalHtml ?? defaultLayout.bodyAwalHtml);
+    const [bodyHtml, setBodyHtml] = useState(initialBodySeed);
 
     const [modeTampilan, setModeTampilan] = useState<"tulis" | "pratinjau">("tulis");
     const [pengaturanTerbuka, setPengaturanTerbuka] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [hasil, setHasil] = useState<HasilGenerate | null>(null);
     const [isPending, startTransition] = useTransition();
+
+    // Snapshot payload draft untuk auto-save debounce (1.5 detik)
+    const draftPayload = useMemo<SuratDraftPayload>(
+        () => ({
+            templateId: saved?.templateId ?? initialTemplateId ?? null,
+            tataLetak,
+            penerbitId,
+            perihalId,
+            tanggalSurat,
+            isBackdate,
+            visibilitas,
+            targetUnitIds,
+            subKategoriSk,
+            statusPengembalianPks,
+            catatanPks,
+            pksUnitKerjaId,
+            pakaiKopDigital,
+            kotaSurat,
+            fontId,
+            lampiran,
+            perihalTeks,
+            judulMemo,
+            memoDari,
+            memoDariJabatan,
+            memoCc,
+            memoCcJabatan,
+            memoKepada,
+            sifatMemo,
+            bodyHtml,
+        }),
+        [
+            saved?.templateId,
+            initialTemplateId,
+            tataLetak,
+            penerbitId,
+            perihalId,
+            tanggalSurat,
+            isBackdate,
+            visibilitas,
+            targetUnitIds,
+            subKategoriSk,
+            statusPengembalianPks,
+            catatanPks,
+            pksUnitKerjaId,
+            pakaiKopDigital,
+            kotaSurat,
+            fontId,
+            lampiran,
+            perihalTeks,
+            judulMemo,
+            memoDari,
+            memoDariJabatan,
+            memoCc,
+            memoCcJabatan,
+            memoKepada,
+            sifatMemo,
+            bodyHtml,
+        ],
+    );
+
+    const draftPayloadJson = useMemo(
+        () => JSON.stringify(draftPayload),
+        [draftPayload],
+    );
+    const initialPayloadSnapshotRef = useRef<string>(draftPayloadJson);
+    const lastSavedSnapshotRef = useRef<string>(draftPayloadJson);
+    const draftIdRef = useRef<number | null>(draftId);
+    const hasilRef = useRef<HasilGenerate | null>(hasil);
+    const latestPayloadRef = useRef<SuratDraftPayload>(draftPayload);
+    const latestPayloadJsonRef = useRef<string>(draftPayloadJson);
+
+    useEffect(() => {
+        draftIdRef.current = draftId;
+    }, [draftId]);
+    useEffect(() => {
+        hasilRef.current = hasil;
+    }, [hasil]);
+    useEffect(() => {
+        latestPayloadRef.current = draftPayload;
+        latestPayloadJsonRef.current = draftPayloadJson;
+    }, [draftPayload, draftPayloadJson]);
+
+    const simpanDraftSekarang = useCallback(async (keepalive = false) => {
+        if (hasilRef.current) return;
+        const snapshot = latestPayloadJsonRef.current;
+        if (snapshot === lastSavedSnapshotRef.current) return;
+
+        if (!keepalive) {
+            setAutoSaveState("saving");
+        }
+
+        try {
+            const res = await fetch("/api/surat/draft", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                keepalive,
+                body: JSON.stringify({
+                    id: draftIdRef.current,
+                    payload: latestPayloadRef.current,
+                }),
+            });
+            if (!res.ok) {
+                if (!keepalive) setAutoSaveState("error");
+                return;
+            }
+            const data = (await res.json()) as {
+                ok?: boolean;
+                draft?: { id: number; updatedAtIso: string };
+            };
+            if (data.ok && data.draft) {
+                lastSavedSnapshotRef.current = snapshot;
+                draftIdRef.current = data.draft.id;
+                if (!keepalive) {
+                    setDraftId(data.draft.id);
+                    setAutoSaveState("saved");
+                    setLastSavedTime(
+                        new Intl.DateTimeFormat("id-ID", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                        }).format(new Date(data.draft.updatedAtIso)),
+                    );
+                    // Perbarui URL dengan ?draft=<id> tanpa reload agar tahan refresh
+                    if (typeof window !== "undefined") {
+                        const url = new URL(window.location.href);
+                        if (url.searchParams.get("draft") !== String(data.draft.id)) {
+                            url.searchParams.set("draft", String(data.draft.id));
+                            window.history.replaceState(null, "", url.toString());
+                        }
+                    }
+                }
+            }
+        } catch {
+            if (!keepalive) setAutoSaveState("error");
+        }
+    }, []);
+
+    // Debounce auto-save (1,5 detik setelah berhenti mengetik / mengubah pengaturan)
+    useEffect(() => {
+        if (hasil) return;
+        if (draftPayloadJson === lastSavedSnapshotRef.current) return;
+        if (
+            draftIdRef.current === null &&
+            draftPayloadJson === initialPayloadSnapshotRef.current
+        ) {
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            void simpanDraftSekarang(false);
+        }, 1500);
+
+        return () => clearTimeout(timer);
+    }, [draftPayloadJson, hasil, simpanDraftSekarang]);
+
+    // Flush otomatis saat user pindah tab / menutup halaman agar ketikan terakhir tidak hilang
+    useEffect(() => {
+        const handleLeave = () => {
+            if (
+                !hasilRef.current &&
+                latestPayloadJsonRef.current !== lastSavedSnapshotRef.current
+            ) {
+                void simpanDraftSekarang(true);
+            }
+        };
+        const handleVisibility = () => {
+            if (document.visibilityState === "hidden") {
+                handleLeave();
+            }
+        };
+        window.addEventListener("pagehide", handleLeave);
+        document.addEventListener("visibilitychange", handleVisibility);
+        return () => {
+            window.removeEventListener("pagehide", handleLeave);
+            document.removeEventListener("visibilitychange", handleVisibility);
+        };
+    }, [simpanDraftSekarang]);
 
     const kodePenerbit = useMemo(
         () => penerbitList.find((p) => String(p.id) === penerbitId)?.kode,
@@ -296,6 +539,7 @@ function SuratGeneratorFormInner({
         setError(null);
         startTransition(async () => {
             const res = await generateSuratAction({
+                draftId: draftIdRef.current,
                 tataLetak,
                 penerbitId: Number(penerbitId),
                 perihalId: Number(perihalId),
@@ -328,12 +572,26 @@ function SuratGeneratorFormInner({
             }
 
             setHasil(res.surat);
+            setDraftId(null);
+            draftIdRef.current = null;
+            setAutoSaveState("idle");
             setModeTampilan("pratinjau");
+            if (typeof window !== "undefined") {
+                const url = new URL(window.location.href);
+                if (url.searchParams.has("draft")) {
+                    url.searchParams.delete("draft");
+                    window.history.replaceState(null, "", url.toString());
+                }
+            }
         });
     }
 
     function handleBuatLagi() {
         setHasil(null);
+        setDraftId(null);
+        draftIdRef.current = null;
+        setAutoSaveState("idle");
+        setLastSavedTime(null);
         setError(null);
         setTanggalSurat(tanggalHariIniWITA());
         setIsBackdate(false);
@@ -393,6 +651,26 @@ function SuratGeneratorFormInner({
                     >
                         Backdate
                     </Badge>
+                )}
+
+                {!hasil && autoSaveState !== "idle" && (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {autoSaveState === "saving" ? (
+                            <>
+                                <Loader2 className="size-3 animate-spin text-blue-600" />
+                                Menyimpan draft...
+                            </>
+                        ) : autoSaveState === "saved" ? (
+                            <>
+                                <CloudCheck className="size-3.5 text-emerald-600" />
+                                Draft tersimpan{lastSavedTime ? ` (${lastSavedTime})` : ""}
+                            </>
+                        ) : autoSaveState === "error" ? (
+                            <span className="text-rose-600">Gagal auto-save</span>
+                        ) : (
+                            <span>Draft belum tersimpan</span>
+                        )}
+                    </span>
                 )}
             </div>
 
@@ -510,7 +788,8 @@ function SuratGeneratorFormInner({
                     </AlertTitle>
                     <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
                         <span>
-                            Surat tersimpan dengan status <strong>{hasil.status}</strong>.
+                            Surat terbit dengan status <strong>{hasil.status}</strong>{" "}
+                            dan PDF sedang disinkronkan otomatis ke Google Drive.
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
                             <Button
@@ -645,7 +924,43 @@ function SuratGeneratorFormInner({
                     showInsertNomor={tataLetak === "BLANK_CANVAS"}
                     pakaiKopDigital={pakaiKopDigital}
                     tataLetak={tataLetak}
-                    headerPreviewHtml={headerPreviewHtml}
+                    headerPreviewHtml={
+                        tataLetak === "SURAT_RESMI" ||
+                        tataLetak === "INTERNAL_MEMO"
+                            ? null
+                            : headerPreviewHtml
+                    }
+                    headerSlot={
+                        tataLetak === "SURAT_RESMI" ||
+                        tataLetak === "INTERNAL_MEMO" ? (
+                            <SuratInlineHeaderEditor
+                                tataLetak={tataLetak}
+                                nomorTampil={nomorTampil}
+                                tanggalIso={tanggalSurat}
+                                kotaSurat={kotaSurat}
+                                lampiran={lampiran}
+                                perihalTeks={perihalTeks}
+                                judulMemo={judulMemo}
+                                memoDari={memoDari}
+                                memoDariJabatan={memoDariJabatan}
+                                memoCc={memoCc}
+                                memoCcJabatan={memoCcJabatan}
+                                memoKepada={memoKepada}
+                                sifatMemo={sifatMemo}
+                                disabled={terkunci || isPending}
+                                onKotaSuratChange={setKotaSurat}
+                                onLampiranChange={setLampiran}
+                                onPerihalTeksChange={setPerihalTeks}
+                                onJudulMemoChange={setJudulMemo}
+                                onMemoDariChange={setMemoDari}
+                                onMemoDariJabatanChange={setMemoDariJabatan}
+                                onMemoCcChange={setMemoCc}
+                                onMemoCcJabatanChange={setMemoCcJabatan}
+                                onMemoKepadaChange={setMemoKepada}
+                                onToggleSifatMemo={handleToggleSifatMemo}
+                            />
+                        ) : null
+                    }
                     onChangeHtml={setBodyHtml}
                 />
             </div>

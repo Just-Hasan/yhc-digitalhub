@@ -14,3 +14,4 @@ export {
   type TransferItemView,
   type RejectedFileNotice,
 } from "./transfer-manager-provider";
+export { WebPushSettingsCard } from "./web-push-settings-card";

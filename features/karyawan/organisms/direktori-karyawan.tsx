@@ -508,6 +508,7 @@ export function DirektoriKaryawan({
         canEditFoto={Boolean(
           selected && (canEditFoto || selected.id === currentUserId),
         )}
+        canEditSelfPhone={Boolean(selected && selected.id === currentUserId)}
         canUploadDokumenPersonal={canUploadDokumenPersonal}
         driveConnected={driveConnected}
         fotoVersion={fotoVersion}

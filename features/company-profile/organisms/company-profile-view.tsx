@@ -58,7 +58,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
-import { simpanProfilUnitAction } from "@/app/profil-unit/actions";
+import { simpanProfilUnitAction } from "@/app/(dashboard)/profil-unit/actions";
 import { compressImageFile } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
 import { SosmedPlatformIcon } from "../atoms/sosmed-platform-icon";
@@ -430,7 +430,7 @@ export function CompanyProfileView({
                     </div>
                   )}
 
-                  {canEdit && driveConnected && (
+                  {canEdit && (
                     <label
                       title="Unggah / Ganti Logo Unit Kerja"
                       className="print:hidden absolute -bottom-1.5 -right-1.5 flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#11284b] text-white shadow hover:bg-[#1a3b70]"
@@ -809,7 +809,7 @@ export function CompanyProfileView({
               Struktur Organisasi
             </CardTitle>
 
-            {canEdit && driveConnected && (
+            {canEdit && (
               <label className="print:hidden inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                 {uploadingKind === "struktur" ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -893,7 +893,7 @@ export function CompanyProfileView({
               Galeri Kegiatan ({activeUnit.galeri.length})
             </CardTitle>
 
-            {canEdit && driveConnected && (
+            {canEdit && (
               <div className="print:hidden flex flex-wrap items-center gap-2">
                 <Input
                   value={galeriJudul}

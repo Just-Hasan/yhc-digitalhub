@@ -262,13 +262,26 @@ export function bolehKelolaDokumen(user: AuthUser): boolean {
 
 export function bolehHapusDokumen(
   user: AuthUser,
-  dokumen: { diunggahOlehId: string | null },
+  dokumen: {
+    diunggahOlehId: string | null;
+    unitKerjaPemilikId?: number | null;
+    kategori?: string;
+  },
 ): boolean {
   if (isAdmin(user)) return true;
-  return (
-    (user.jenjangJabatan === "KEPALA_UNIT" || isAdminUnit(user)) &&
-    dokumen.diunggahOlehId === user.id
-  );
+  if (!(user.jenjangJabatan === "KEPALA_UNIT" || isAdminUnit(user))) {
+    return false;
+  }
+  if (dokumen.diunggahOlehId === user.id) return true;
+  if (
+    dokumen.kategori === "MEDIA" &&
+    user.unitKerjaId != null &&
+    dokumen.unitKerjaPemilikId != null &&
+    dokumen.unitKerjaPemilikId === user.unitKerjaId
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**

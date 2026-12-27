@@ -38,6 +38,7 @@ model UnitKerja {
   profilUnit    ProfilUnitKerja?
   knowledgeBase KnowledgeBaseDokumen[]
   kbFolders     KnowledgeBaseFolder[]
+  albumDokumentasi AlbumDokumentasi[]
 }
 
 // ---------- Autentikasi & Organisasi (Better Auth) ----------
@@ -87,6 +88,8 @@ model User {
   tanggalBerakhirKontrak DateTime?        @db.Date
   fotoProfilDriveId      String?        @db.VarChar(255)
   fotoProfilMimeType     String?        @db.VarChar(150)
+  fotoProfilData         Bytes?         @db.MediumBlob
+  fotoProfilUpdatedAt    DateTime?
   isTimPartnership       Boolean        @default(false)
   isHumanCapital         Boolean        @default(false)
   isAdminUnit            Boolean        @default(false)
@@ -112,6 +115,9 @@ model User {
   mediaSuratDiunggah     MediaSurat[]
   driveIntegrations      GoogleDriveIntegration[]
   notifikasi             Notifikasi[]
+  pushSubscriptions      PushSubscription[]
+  albumDokumentasiDibuat AlbumDokumentasi[]
+  suratDrafts            SuratDraft[]
 
   @@index([unitKerjaId])
   @@map("user")
@@ -292,6 +298,28 @@ model SuratTargetUnit {
   @@map("surat_target_unit")
 }
 
+// ---------- Draft Surat Belum Bernomor (Auto-Save Debounce) ----------
+
+model SuratDraft {
+  id           Int            @id @default(autoincrement())
+  pembuatId    String
+  judulDraft   String         @default("Draft Surat Tanpa Judul") @db.VarChar(255)
+  templateId   String?        @db.VarChar(60)
+  tataLetak    TataLetakSurat @default(SURAT_RESMI)
+  penerbitId   Int?
+  perihalId    Int?
+  tanggalSurat String?        @db.VarChar(20)
+  perihalTeks  String?        @db.VarChar(255)
+  payloadJson  Json
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  pembuat User @relation(fields: [pembuatId], references: [id], onDelete: Cascade)
+
+  @@index([pembuatId, updatedAt])
+  @@map("surat_draft")
+}
+
 // ---------- Media Gambar di Dalam Editor Surat ----------
 
 enum StatusMediaSurat {
@@ -388,6 +416,26 @@ enum VisibilitasDokumen {
   ADMIN_ONLY
 }
 
+model AlbumDokumentasi {
+  id              Int       @id @default(autoincrement())
+  nama            String    @db.VarChar(180)
+  deskripsi       String?   @db.Text
+  tanggalKegiatan DateTime? @db.Date
+  unitKerjaId     Int?
+  dibuatOlehId    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  unitKerja  UnitKerja? @relation(fields: [unitKerjaId], references: [id], onDelete: SetNull)
+  dibuatOleh User?      @relation(fields: [dibuatOlehId], references: [id], onDelete: SetNull)
+  dokumen    Dokumen[]
+
+  @@index([unitKerjaId])
+  @@index([dibuatOlehId])
+  @@index([tanggalKegiatan])
+  @@map("album_dokumentasi")
+}
+
 model Dokumen {
   id                 Int                @id @default(autoincrement())
   judul              String             @db.VarChar(255)
@@ -400,6 +448,7 @@ model Dokumen {
   visibilitas        VisibilitasDokumen @default(PERSONAL_KARYAWAN)
   isShareable        Boolean            @default(false)
   unitKerjaPemilikId Int?
+  albumId            Int?
   tipeMedia          TipeMediaDokumen   @default(FILE)
   urlEksternal       String?            @db.VarChar(500)
   thumbnailUrl       String?            @db.VarChar(500)
@@ -412,12 +461,14 @@ model Dokumen {
   pemilik          User?                 @relation("DokumenPemilik", fields: [pemilikUserId], references: [id], onDelete: SetNull)
   diunggahOleh     User?                 @relation("DokumenPengunggah", fields: [diunggahOlehId], references: [id], onDelete: SetNull)
   unitKerjaPemilik UnitKerja?            @relation("DokumenUnitPemilik", fields: [unitKerjaPemilikId], references: [id], onDelete: SetNull)
+  album            AlbumDokumentasi?     @relation(fields: [albumId], references: [id], onDelete: SetNull)
   targetUnits      DokumenTargetUnit[]
   aksesRequests    DokumenAksesRequest[]
 
   @@index([pemilikUserId])
   @@index([diunggahOlehId])
   @@index([unitKerjaPemilikId])
+  @@index([albumId])
   @@index([kategori])
   @@index([visibilitas])
   @@index([isShareable])
@@ -659,19 +710,23 @@ model ProfilUnitKerja {
   deskripsiRingkas   String   @db.Text
   visi               String?  @db.Text
   misi               String?  @db.Text
-  logoDriveId        String?  @db.VarChar(255)
-  logoMimeType       String?  @db.VarChar(150)
-  emailKontak        String?  @db.VarChar(150)
-  teleponKontak      String?  @db.VarChar(100)
-  whatsappKontak     String?  @db.VarChar(100)
-  alamatKontak       String?  @db.Text
-  websiteKontak      String?  @db.VarChar(255)
-  mediaSosial        String?  @db.VarChar(255)
-  programUnit        Json?
-  kontakSosmed       Json?
-  strukturOrgDriveId String?  @db.VarChar(255)
-  strukturOrgMime    String?  @db.VarChar(150)
-  strukturOrgNama    String?  @db.VarChar(255)
+  logoDriveId          String?   @db.VarChar(255)
+  logoMimeType         String?   @db.VarChar(150)
+  logoData             Bytes?    @db.MediumBlob
+  logoUpdatedAt        DateTime?
+  emailKontak          String?   @db.VarChar(150)
+  teleponKontak        String?   @db.VarChar(100)
+  whatsappKontak       String?   @db.VarChar(100)
+  alamatKontak         String?   @db.Text
+  websiteKontak        String?   @db.VarChar(255)
+  mediaSosial          String?   @db.VarChar(255)
+  programUnit          Json?
+  kontakSosmed         Json?
+  strukturOrgDriveId   String?   @db.VarChar(255)
+  strukturOrgMime      String?   @db.VarChar(150)
+  strukturOrgNama      String?   @db.VarChar(255)
+  strukturOrgData      Bytes?    @db.MediumBlob
+  strukturOrgUpdatedAt DateTime?
   dokumenPdfDriveId  String?  @db.VarChar(255)
   dokumenPdfNama     String?  @db.VarChar(255)
   diperbaruiOlehId   String?
@@ -691,7 +746,8 @@ model GaleriUnitKerja {
   profilUnitId Int
   judul        String?  @db.VarChar(200)
   keterangan   String?  @db.Text
-  driveFileId  String   @unique @db.VarChar(255)
+  driveFileId  String?  @unique @db.VarChar(255)
+  imageData    Bytes?   @db.MediumBlob
   mimeType     String   @db.VarChar(150)
   urutan       Int      @default(0)
   createdAt    DateTime @default(now())
@@ -799,4 +855,25 @@ model Notifikasi {
   @@index([userId, dibacaAt, createdAt])
   @@index([userId, createdAt])
   @@map("notifikasi")
+}
+
+// ---------- Web Push Notification Subscription (Per Perangkat) ----------
+
+model PushSubscription {
+  id           Int      @id @default(autoincrement())
+  userId       String
+  endpointHash String   @unique @db.VarChar(64)
+  endpoint     String   @db.Text
+  p256dh       String   @db.VarChar(255)
+  auth         String   @db.VarChar(128)
+  deviceLabel  String   @default("Perangkat Web") @db.VarChar(150)
+  userAgent    String?  @db.VarChar(500)
+  lastUsedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscription")
 }

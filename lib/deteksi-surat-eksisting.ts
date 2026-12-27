@@ -273,6 +273,132 @@ export function ekstrakSuffixBackdateDariNomor(nomorLengkap: string | null | und
   };
 }
 
+export type StatusPolaNomorSurat = "KOSONG" | "SESUAI_POLA" | "PERLU_PERIKSA";
+
+export interface HasilCekPolaNomor {
+  status: StatusPolaNomorSurat;
+  ringkasan: string;
+  catatan: string[];
+  isBackdate: boolean;
+  suffix: string;
+}
+
+/**
+ * Memvalidasi apakah nomor surat eksisting mengikuti pola resmi YHC:
+ * `{urut}[.{HURUF}]/HC/{PENERBIT}-{PERIHAL}/{BULAN_ROMAWI}/{TAHUN}`
+ * sekaligus mencocokkan kode penerbit, kode perihal, serta bulan/tahun dengan metadata form.
+ */
+export function cekPolaNomorSuratYhc(params: {
+  nomorLengkap: string;
+  penerbitKode?: string | null;
+  perihalKode?: string | null;
+  tanggalIso?: string | null;
+}): HasilCekPolaNomor {
+  const norm = params.nomorLengkap.trim();
+  const infoBackdate = ekstrakSuffixBackdateDariNomor(norm);
+
+  if (!norm) {
+    return {
+      status: "KOSONG",
+      ringkasan: "Nomor surat belum diisi",
+      catatan: ["Isi nomor surat sesuai dokumen fisik/PDF sebelum mengunggah."],
+      isBackdate: false,
+      suffix: "",
+    };
+  }
+
+  if (apakahPlaceholderNomor(norm)) {
+    return {
+      status: "KOSONG",
+      ringkasan: "Nomor masih berupa placeholder",
+      catatan: ["Lengkapi nomor urut resmi (jangan gunakan titik/garis bawah)."],
+      isBackdate: false,
+      suffix: "",
+    };
+  }
+
+  const m = norm.match(
+    /^(\d{1,4})(?:\.([A-Za-z]{1,5}))?\/([A-Za-z]{2,8})\/([A-Za-z]{2,12})-([A-Za-z]{2,12})\/(XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)\/((?:19|20)\d{2})$/i,
+  );
+
+  if (!m) {
+    return {
+      status: "PERLU_PERIKSA",
+      ringkasan: "Pola di luar standar YHC",
+      catatan: [
+        "Format standar YHC: {urut}/HC/{PENERBIT}-{PERIHAL}/{ROMAWI}/{TAHUN} (tetap bisa diarsipkan bila nomor lama memang berbeda).",
+      ],
+      isBackdate: infoBackdate.isBackdate,
+      suffix: infoBackdate.suffix,
+    };
+  }
+
+  const instansi = m[3].toUpperCase();
+  const penerbitDiNomor = m[4].toUpperCase();
+  const perihalDiNomor = m[5].toUpperCase();
+  const romawiDiNomor = m[6].toUpperCase();
+  const tahunDiNomor = Number(m[7]);
+  const bulanDiNomor = ROMAWI_KE_BULAN[romawiDiNomor] ?? null;
+
+  const catatan: string[] = [];
+
+  if (instansi !== "HC") {
+    catatan.push(`Kode instansi "${instansi}" berbeda dari standar "HC".`);
+  }
+
+  const penerbitTerpilih = params.penerbitKode?.trim().toUpperCase();
+  if (penerbitTerpilih && penerbitDiNomor !== penerbitTerpilih) {
+    catatan.push(
+      `Kode penerbit di nomor (${penerbitDiNomor}) berbeda dengan pilihan Penerbit (${penerbitTerpilih}).`,
+    );
+  }
+
+  const perihalTerpilih = params.perihalKode?.trim().toUpperCase();
+  if (perihalTerpilih && perihalDiNomor !== perihalTerpilih) {
+    const aliasCocok =
+      ALIAS_KODE_PERIHAL[perihalDiNomor]?.includes(perihalTerpilih) ?? false;
+    if (!aliasCocok) {
+      catatan.push(
+        `Kode perihal di nomor (${perihalDiNomor}) berbeda dengan pilihan Kategori (${perihalTerpilih}).`,
+      );
+    }
+  }
+
+  if (params.tanggalIso && /^\d{4}-\d{2}-\d{2}$/.test(params.tanggalIso)) {
+    const tahunTgl = Number(params.tanggalIso.slice(0, 4));
+    const bulanTgl = Number(params.tanggalIso.slice(5, 7));
+    if (tahunTgl !== tahunDiNomor) {
+      catatan.push(
+        `Tahun di nomor (${tahunDiNomor}) berbeda dengan Tanggal Surat (${tahunTgl}).`,
+      );
+    } else if (bulanDiNomor && bulanTgl !== bulanDiNomor) {
+      catatan.push(
+        `Bulan Romawi di nomor (${romawiDiNomor}) berbeda dengan bulan Tanggal Surat (${bulanTgl}).`,
+      );
+    }
+  }
+
+  if (catatan.length > 0) {
+    return {
+      status: "PERLU_PERIKSA",
+      ringkasan: "Pola YHC cocok, cek kesesuaian detail",
+      catatan,
+      isBackdate: infoBackdate.isBackdate,
+      suffix: infoBackdate.suffix,
+    };
+  }
+
+  return {
+    status: "SESUAI_POLA",
+    ringkasan: infoBackdate.isBackdate
+      ? `Sesuai pola YHC (Backdate .${infoBackdate.suffix})`
+      : "Sesuai pola resmi YHC",
+    catatan: [],
+    isBackdate: infoBackdate.isBackdate,
+    suffix: infoBackdate.suffix,
+  };
+}
+
 function apakahPlaceholderNomor(nomor: string): boolean {
   if (/[[\]{}_…]{1,}/.test(nomor) && /(?:[[\]{}]|_{2,}|…|\.{2,}\s*\/)/.test(nomor)) {
     return true;

@@ -14,7 +14,9 @@ import {
   Link2,
   Loader2,
   RefreshCw,
+  SearchCheck,
   Share2,
+  Trash2,
   Unlink,
 } from "lucide-react";
 import {
@@ -43,7 +45,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shared/molecules";
-import { putuskanGoogleDriveAction } from "@/app/admin/karyawan/actions";
+import { putuskanGoogleDriveAction } from "@/app/(dashboard)/admin/karyawan/actions";
+import { useTransferManager } from "@/components/shared/organisms";
 
 export interface DriveIntegrationInfo {
   googleEmail: string;
@@ -52,24 +55,86 @@ export interface DriveIntegrationInfo {
   updatedAtIso: string;
 }
 
+export interface PendingDriveMigrationInfo {
+  googleEmail: string;
+  rootFolderId: string;
+}
+
 interface MigrationReport {
   newRootFolderId: string;
   copiedFolders: number;
   copiedFiles: number;
+  reusedFiles: number;
+  totalBytesProcessed?: number;
   updatedDbRecords: number;
+  usedDualToken: boolean;
+  warning?: string;
   failedItems: Array<{ id: string; name: string; reason: string }>;
+}
+
+interface LiveSyncProgress {
+  percent: number;
+  message: string;
+  totalFiles: number;
+  processedFiles: number;
+  totalBytes: number;
+  processedBytes: number;
+}
+
+interface MissingDriveItemSummary {
+  entitas:
+    | "DOKUMEN"
+    | "KNOWLEDGE_BASE"
+    | "SURAT_MASUK"
+    | "KERJA_SAMA_LAMPIRAN"
+    | "SURAT";
+  id: number;
+  judul: string;
+  driveFileId: string;
+  alasan: "deleted" | "trashed";
+  tindakan: "HAPUS_RECORD" | "TANDAI_GAGAL_UPLOAD";
+}
+
+interface SyncDeletedDriveReport {
+  mode: "preview" | "apply";
+  totalChecked: number;
+  totalMissing: number;
+  deletedRecordsCount: number;
+  markedSuratCount: number;
+  items: MissingDriveItemSummary[];
+}
+
+const LABEL_ENTITAS_DRIVE: Record<MissingDriveItemSummary["entitas"], string> = {
+  DOKUMEN: "Dokumentasi & Media",
+  KNOWLEDGE_BASE: "Knowledge Base",
+  SURAT_MASUK: "Surat Masuk",
+  KERJA_SAMA_LAMPIRAN: "Lampiran Kerja Sama",
+  SURAT: "Surat Keluar",
+};
+
+function formatUkuranRingkas(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function GoogleDriveSettingsCard({
   integration,
+  pendingMigration = null,
   initialPrevRootId = "",
   initialPrevEmail = "",
 }: {
   integration: DriveIntegrationInfo | null;
+  pendingMigration?: PendingDriveMigrationInfo | null;
   initialPrevRootId?: string;
   initialPrevEmail?: string;
 }) {
   const router = useRouter();
+  const { enqueueCustomTask } = useTransferManager();
   const [isPending, startTransition] = useTransition();
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
@@ -83,10 +148,18 @@ export function GoogleDriveSettingsCard({
     targetEmail: string;
   } | null>(null);
 
-  const [sourceRootId, setSourceRootId] = useState(initialPrevRootId);
+  const [sourceRootId, setSourceRootId] = useState(
+    pendingMigration?.rootFolderId || initialPrevRootId,
+  );
   const [cloning, setCloning] = useState(false);
+  const [liveSync, setLiveSync] = useState<LiveSyncProgress | null>(null);
+  const [dismissingPending, setDismissingPending] = useState(false);
   const [migrationReport, setMigrationReport] =
     useState<MigrationReport | null>(null);
+  const [scanningDeleted, setScanningDeleted] = useState(false);
+  const [applyingDeleted, setApplyingDeleted] = useState(false);
+  const [deletedReport, setDeletedReport] =
+    useState<SyncDeletedDriveReport | null>(null);
 
   function handlePutuskan() {
     startTransition(async () => {
@@ -159,48 +232,197 @@ export function GoogleDriveSettingsCard({
     }
   }
 
-  async function handleCloneToNewAccount() {
-    if (!sourceRootId.trim()) {
-      toast.error("Masukkan Folder ID sumber lama terlebih dahulu.");
-      return;
-    }
-    setCloning(true);
-    setMigrationReport(null);
+  async function handleDismissPending() {
+    setDismissingPending(true);
     try {
       const res = await fetch("/api/integrations/google-drive/migrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "clone_to_new_account",
-          sourceRootFolderId: sourceRootId.trim(),
-        }),
+        body: JSON.stringify({ mode: "dismiss_pending_migration" }),
+      });
+      if (res.ok) {
+        toast.info("Sesi sinkronisasi akun lama telah dibersihkan.");
+        router.refresh();
+      }
+    } finally {
+      setDismissingPending(false);
+    }
+  }
+
+  function handleCloneToNewAccount(overrideRootId?: string) {
+    const targetRoot = (overrideRootId ?? sourceRootId).trim();
+    if (!targetRoot) {
+      toast.error("Masukkan Folder ID sumber lama terlebih dahulu.");
+      return;
+    }
+
+    setCloning(true);
+    setMigrationReport(null);
+    setLiveSync({
+      percent: 3,
+      message: "Memulai sinkronisasi arsip di latar belakang...",
+      totalFiles: 0,
+      processedFiles: 0,
+      totalBytes: 0,
+      processedBytes: 0,
+    });
+
+    const labelSumber = pendingMigration?.googleEmail || initialPrevEmail || "Akun Lama";
+    const labelTujuan = integration?.googleEmail || "Akun Baru";
+
+    toast.info(
+      "Sinkronisasi Drive berjalan di latar belakang — pantau progres & ukuran di pojok kanan bawah.",
+    );
+
+    enqueueCustomTask({
+      kind: "download",
+      name: "Sinkronisasi Arsip Google Drive",
+      subtitle: `${labelSumber} → ${labelTujuan}`,
+      run: async (onProgress) => {
+        try {
+          onProgress(3, "Menghubungi server untuk memindai folder sumber...");
+          const res = await fetch("/api/integrations/google-drive/migrate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "clone_to_new_account",
+              sourceRootFolderId: targetRoot,
+              stream: true,
+            }),
+          });
+
+          if (!res.ok) {
+            const errJson = (await res.json().catch(() => ({}))) as {
+              error?: string;
+            };
+            throw new Error(errJson.error || `Sinkronisasi gagal (HTTP ${res.status}).`);
+          }
+
+          if (!res.body) {
+            throw new Error("Stream progres migrasi tidak tersedia.");
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let finalReport: MigrationReport | null = null;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+
+            for (const rawLine of lines) {
+              const trimmed = rawLine.trim();
+              if (!trimmed) continue;
+              let payload: Record<string, unknown>;
+              try {
+                payload = JSON.parse(trimmed) as Record<string, unknown>;
+              } catch {
+                continue;
+              }
+
+              if (payload.type === "progress") {
+                const pct = Number(payload.percent ?? 0);
+                const msg = String(payload.message ?? "Menyinkronkan...");
+                onProgress(pct, msg);
+                setLiveSync({
+                  percent: pct,
+                  message: msg,
+                  totalFiles: Number(payload.totalFiles ?? 0),
+                  processedFiles: Number(payload.processedFiles ?? 0),
+                  totalBytes: Number(payload.totalBytes ?? 0),
+                  processedBytes: Number(payload.processedBytes ?? 0),
+                });
+              } else if (payload.type === "error") {
+                throw new Error(
+                  String(payload.error || "Sinkronisasi Google Drive gagal."),
+                );
+              } else if (payload.type === "done" && payload.report) {
+                finalReport = payload.report as MigrationReport;
+              }
+            }
+          }
+
+          if (!finalReport) {
+            throw new Error("Koneksi terputus sebelum sinkronisasi selesai.");
+          }
+
+          setMigrationReport(finalReport);
+          setLiveSync(null);
+
+          const totalUkuran = formatUkuranRingkas(
+            finalReport.totalBytesProcessed ?? 0,
+          );
+          const doneLabel = `Selesai • ${finalReport.copiedFiles} disalin, ${finalReport.reusedFiles} dipakai ulang (${totalUkuran})`;
+
+          if (finalReport.warning) {
+            toast.warning(finalReport.warning);
+          } else if (finalReport.failedItems.length === 0) {
+            toast.success(
+              `Sinkronisasi selesai: ${finalReport.copiedFolders} folder, ${finalReport.copiedFiles} file baru disalin, ${finalReport.reusedFiles} dipakai ulang (${totalUkuran}).`,
+            );
+          } else {
+            toast.warning(
+              `Sinkronisasi selesai dengan ${finalReport.failedItems.length} item gagal (${totalUkuran}).`,
+            );
+          }
+
+          router.refresh();
+          return doneLabel;
+        } finally {
+          setCloning(false);
+        }
+      },
+    });
+  }
+
+  async function handleSyncDeletedDrive(mode: "preview" | "apply") {
+    if (mode === "preview") setScanningDeleted(true);
+    else setApplyingDeleted(true);
+
+    try {
+      const res = await fetch("/api/integrations/google-drive/sync-deleted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
       });
       const data = (await res.json()) as {
-        ok: boolean;
+        ok?: boolean;
+        report?: SyncDeletedDriveReport;
         error?: string;
-        report?: MigrationReport;
       };
-
       if (!res.ok || !data.ok || !data.report) {
-        toast.error(data.error || "Migrasi salin terstruktur gagal.");
+        toast.error(
+          data.error || "Gagal memeriksa status file di Google Drive.",
+        );
         return;
       }
 
-      setMigrationReport(data.report);
-      if (data.report.failedItems.length === 0) {
-        toast.success(
-          `Migrasi selesai: ${data.report.copiedFolders} folder & ${data.report.copiedFiles} file berhasil disalin.`,
-        );
+      setDeletedReport(data.report);
+      if (mode === "preview") {
+        if (data.report.totalMissing === 0) {
+          toast.success(
+            `Semua ${data.report.totalChecked} file di DigitalHub masih sinkron dengan Google Drive.`,
+          );
+        } else {
+          toast.info(
+            `Ditemukan ${data.report.totalMissing} file yang sudah dihapus/Trash di Google Drive.`,
+          );
+        }
       } else {
-        toast.warning(
-          `Migrasi selesai dengan ${data.report.failedItems.length} item gagal. Periksa ringkasan di bawah.`,
+        toast.success(
+          `Sinkronisasi selesai: ${data.report.deletedRecordsCount} record dibersihkan, ${data.report.markedSuratCount} surat ditandai untuk unggah ulang.`,
         );
+        router.refresh();
       }
-      router.refresh();
     } catch {
-      toast.error("Gangguan jaringan saat menjalankan migrasi folder.");
+      toast.error("Gangguan jaringan saat menghubungi Google Drive.");
     } finally {
-      setCloning(false);
+      setScanningDeleted(false);
+      setApplyingDeleted(false);
     }
   }
 
@@ -364,6 +586,137 @@ export function GoogleDriveSettingsCard({
         </CardContent>
       </Card>
 
+      {/* Panel Sinkronisasi File Terhapus Manual dari Google Drive */}
+      {integration && (
+        <Card className="border-slate-200/90 shadow-sm">
+          <CardHeader className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <SearchCheck className="size-4 text-[#11284b]" />
+                <CardTitle className="text-base text-slate-900">
+                  Sinkronisasi File Terhapus dari Google Drive
+                </CardTitle>
+              </div>
+              <CardDescription>
+                Pindai file yang Anda hapus manual atau pindahkan ke Trash di
+                Google Drive agar langsung terefleksi di DigitalHub. Record
+                &amp; nomor Surat Keluar tetap dijaga utuh (hanya ditandai
+                Gagal Upload untuk unggah ulang).
+              </CardDescription>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={scanningDeleted || applyingDeleted}
+                onClick={() => void handleSyncDeletedDrive("preview")}
+              >
+                {scanningDeleted ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <SearchCheck className="size-4" />
+                )}
+                {scanningDeleted ? "Memindai Drive..." : "Pindai File Terhapus"}
+              </Button>
+
+              {deletedReport &&
+                deletedReport.mode === "preview" &&
+                deletedReport.totalMissing > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={applyingDeleted || scanningDeleted}
+                    onClick={() => void handleSyncDeletedDrive("apply")}
+                    className="bg-rose-600 text-white hover:bg-rose-700"
+                  >
+                    {applyingDeleted ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-4" />
+                    )}
+                    {applyingDeleted
+                      ? "Menyinkronkan..."
+                      : `Terapkan Sinkronisasi (${deletedReport.totalMissing})`}
+                  </Button>
+                )}
+            </div>
+          </CardHeader>
+
+          {deletedReport && (
+            <CardContent className="space-y-3 pt-4">
+              {deletedReport.totalMissing === 0 ? (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Seluruh <strong>{deletedReport.totalChecked}</strong> file
+                    tercatat di DigitalHub masih tersedia aktif di Google Drive.
+                  </span>
+                </div>
+              ) : deletedReport.mode === "apply" ? (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Sinkronisasi selesai dari{" "}
+                    <strong>{deletedReport.totalChecked}</strong> file dipindai:{" "}
+                    <strong>{deletedReport.deletedRecordsCount}</strong> record
+                    yatim dibersihkan dan{" "}
+                    <strong>{deletedReport.markedSuratCount}</strong> surat
+                    ditandai untuk unggah ulang.
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <span>
+                      Dipindai <strong>{deletedReport.totalChecked}</strong>{" "}
+                      file — ditemukan{" "}
+                      <strong className="text-rose-700">
+                        {deletedReport.totalMissing} file
+                      </strong>{" "}
+                      sudah dihapus/Trash di Google Drive:
+                    </span>
+                  </div>
+                  <div className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60">
+                    {deletedReport.items.map((item) => (
+                      <div
+                        key={`${item.entitas}-${item.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium text-slate-900">
+                            {item.judul}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {LABEL_ENTITAS_DRIVE[item.entitas]} •{" "}
+                            {item.alasan === "trashed"
+                              ? "Di Trash Drive"
+                              : "Dihapus permanen (404)"}
+                          </p>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={
+                            item.tindakan === "TANDAI_GAGAL_UPLOAD"
+                              ? "border-amber-200 bg-amber-50 text-[10px] text-amber-800"
+                              : "border-rose-200 bg-rose-50 text-[10px] text-rose-700"
+                          }
+                        >
+                          {item.tindakan === "TANDAI_GAGAL_UPLOAD"
+                            ? "Tandai Gagal Upload (Nomor Aman)"
+                            : "Hapus Record"}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
+
       {/* Panel Migrasi Folder ke Akun Google Baru */}
       <Card className="border-slate-200/90 shadow-sm">
         <CardHeader className="border-b border-slate-100 pb-4">
@@ -381,18 +734,83 @@ export function GoogleDriveSettingsCard({
         </CardHeader>
 
         <CardContent className="space-y-5 pt-5">
-          {initialPrevRootId && (
-            <Alert className="border-blue-200 bg-blue-50/70 text-blue-950">
-              <ArrowRightLeft className="size-4 text-blue-700" />
-              <AlertTitle>Akun Google Drive Baru Terdeteksi</AlertTitle>
-              <AlertDescription className="text-xs">
-                Anda baru beralih dari akun{" "}
-                <strong>{initialPrevEmail || "lama"}</strong>. Folder ID sumber
-                lama sudah otomatis diisi di Tahap 3 di bawah—klik{" "}
-                <strong>Salin &amp; Migrasikan Semua File</strong> untuk
-                memindahkan seluruh arsip dan memperbarui referensi database.
-              </AlertDescription>
-            </Alert>
+          {pendingMigration && integration ? (
+            <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-800/60 dark:bg-blue-950/30">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge className="bg-blue-700 text-white hover:bg-blue-700">
+                      Dual-Token Aktif
+                    </Badge>
+                    <p className="text-sm font-semibold text-blue-950 dark:text-blue-100">
+                      Sinkronisasi File &amp; Folder Siap Dijalankan
+                    </p>
+                  </div>
+                  <p className="text-xs text-blue-900/85 dark:text-blue-200/90">
+                    Beralih dari <strong>{pendingMigration.googleEmail}</strong>{" "}
+                    → <strong>{integration.googleEmail}</strong>. Sistem akan
+                    membaca arsip langsung dari akun sumber lalu menyalin ke akun
+                    aktif (tetap memakai scope minimal{" "}
+                    <code className="rounded bg-blue-100 px-1 dark:bg-blue-900/60">
+                      drive.file
+                    </code>
+                    ). File yang sudah ada di akun tujuan otomatis dipakai ulang
+                    tanpa duplikasi — aman untuk pindah Akun 1 → 2 → 3 maupun
+                    kembali ke akun sebelumnya.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={cloning || dismissingPending}
+                    onClick={() =>
+                      void handleCloneToNewAccount(pendingMigration.rootFolderId)
+                    }
+                    className="bg-[#11284b] text-white hover:bg-[#1a3b70]"
+                  >
+                    {cloning ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Menyinkronkan File &amp; Folder...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="size-4" />
+                        Sinkronkan Semua File &amp; Folder
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={cloning || dismissingPending}
+                    onClick={() => void handleDismissPending()}
+                    className="text-xs text-slate-600"
+                  >
+                    Abaikan
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            initialPrevRootId && (
+              <Alert className="border-amber-200 bg-amber-50/70 text-amber-950">
+                <AlertTriangle className="size-4 text-amber-700" />
+                <AlertTitle>Token Akun Sumber Belum Tersimpan</AlertTitle>
+                <AlertDescription className="text-xs">
+                  Anda beralih dari <strong>{initialPrevEmail || "akun lama"}</strong>{" "}
+                  sebelum fitur Dual-Token aktif. Untuk menyalin seluruh file
+                  dengan scope minimal <code>drive.file</code>, klik{" "}
+                  <strong>Hubungkan Ulang / Ganti Akun</strong> ke akun lama
+                  sebentar lalu beralih kembali ke akun tujuan agar tombol{" "}
+                  <strong>Sinkronkan Semua File &amp; Folder</strong> muncul
+                  otomatis.
+                </AlertDescription>
+              </Alert>
+            )
           )}
 
           {/* Tahap 1 */}
@@ -537,39 +955,90 @@ export function GoogleDriveSettingsCard({
               <Button
                 type="button"
                 disabled={!integration || cloning || !sourceRootId.trim()}
-                onClick={handleCloneToNewAccount}
+                onClick={() => void handleCloneToNewAccount()}
                 className="shrink-0 bg-[#11284b] text-white hover:bg-[#1a3b70]"
               >
                 {cloning ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Menyalin &amp; Migrasi...
+                    Menyinkronkan &amp; Migrasi...
                   </>
                 ) : (
                   <>
                     <ArrowRightLeft className="size-4" />
-                    Salin &amp; Migrasikan Semua File
+                    Sinkronkan &amp; Salin Semua File
                   </>
                 )}
               </Button>
             </div>
 
+            {cloning && liveSync && (
+              <div className="space-y-1.5 rounded-lg border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-800/60 dark:bg-blue-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#11284b] dark:text-blue-200">
+                  <span className="truncate">{liveSync.message}</span>
+                  <span className="shrink-0 font-mono font-semibold">
+                    {liveSync.percent}%
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900/50">
+                  <div
+                    className="h-full rounded-full bg-[#11284b] transition-all duration-300 dark:bg-blue-400"
+                    style={{ width: `${Math.max(4, liveSync.percent)}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+                  <span>
+                    Anda bebas berpindah halaman — progres tetap tampil di panel
+                    transfer pojok kanan bawah.
+                  </span>
+                  {liveSync.totalFiles > 0 && (
+                    <span className="font-mono">
+                      {liveSync.processedFiles}/{liveSync.totalFiles} file •{" "}
+                      {formatUkuranRingkas(liveSync.processedBytes)} /{" "}
+                      {formatUkuranRingkas(liveSync.totalBytes)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {migrationReport && (
               <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3.5 text-xs">
-                <p className="font-semibold text-slate-900">
-                  Ringkasan Hasil Migrasi
-                </p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-slate-900">
+                    Ringkasan Hasil Sinkronisasi &amp; Migrasi
+                  </p>
+                  {typeof migrationReport.totalBytesProcessed === "number" && (
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      Total: {formatUkuranRingkas(migrationReport.totalBytesProcessed)}
+                    </Badge>
+                  )}
+                </div>
+                {migrationReport.warning && (
+                  <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+                    <AlertTriangle className="size-4 text-amber-700" />
+                    <AlertDescription className="text-xs">
+                      {migrationReport.warning}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <div className="rounded-md bg-slate-50 p-2">
-                    <p className="text-slate-500">Folder Disalin</p>
+                    <p className="text-slate-500">Folder Disinkron</p>
                     <p className="text-base font-bold text-slate-900">
                       {migrationReport.copiedFolders}
                     </p>
                   </div>
                   <div className="rounded-md bg-slate-50 p-2">
-                    <p className="text-slate-500">File Disalin</p>
+                    <p className="text-slate-500">File Baru Disalin</p>
                     <p className="text-base font-bold text-slate-900">
                       {migrationReport.copiedFiles}
+                    </p>
+                  </div>
+                  <div className="rounded-md bg-blue-50 p-2">
+                    <p className="text-blue-700">Dipakai Ulang</p>
+                    <p className="text-base font-bold text-blue-900">
+                      {migrationReport.reusedFiles}
                     </p>
                   </div>
                   <div className="rounded-md bg-emerald-50 p-2">

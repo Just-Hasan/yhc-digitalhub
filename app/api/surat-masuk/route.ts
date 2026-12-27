@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { bolehKelolaSuratMasuk, getCurrentUser } from "@/lib/akses";
 import {
+  deleteDriveFile,
   ensureSuratMasukFolder,
   getValidDriveAccess,
   klasifikasiErrorUploadDrive,
@@ -243,4 +244,79 @@ export async function POST(request: Request) {
       "Cache-Control": "no-store",
     },
   });
+}
+
+/**
+ * Hapus massal (bulk delete) arsip Surat Masuk sekaligus file-nya di Google Drive.
+ */
+export async function DELETE(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { ok: false, error: "Sesi Anda telah berakhir." },
+      { status: 401 },
+    );
+  }
+  if (!bolehKelolaSuratMasuk(user)) {
+    return NextResponse.json(
+      { ok: false, error: "Hanya Admin Utama yang dapat menghapus surat masuk." },
+      { status: 403 },
+    );
+  }
+
+  let body: { ids?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Format permintaan tidak valid." },
+      { status: 400 },
+    );
+  }
+
+  const rawIds = Array.isArray(body.ids) ? body.ids : [];
+  const ids = Array.from(
+    new Set(
+      rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  );
+  if (ids.length === 0) {
+    return NextResponse.json(
+      { ok: false, error: "Pilih minimal satu surat masuk untuk dihapus." },
+      { status: 400 },
+    );
+  }
+
+  const targets = await prisma.suratMasuk.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, driveFileId: true },
+  });
+
+  const driveIds = targets
+    .map((t) => t.driveFileId)
+    .filter((id): id is string => Boolean(id));
+
+  const res = await prisma.suratMasuk.deleteMany({
+    where: { id: { in: ids } },
+  });
+
+  if (driveIds.length > 0) {
+    after(async () => {
+      try {
+        const drive = await getValidDriveAccess();
+        await Promise.all(
+          driveIds.map((fileId) =>
+            deleteDriveFile(drive.accessToken, fileId).catch(() => {}),
+          ),
+        );
+      } catch {
+        // Abaikan bila Drive sementara tidak terhubung
+      }
+    });
+  }
+
+  revalidatePath("/surat-masuk");
+  revalidatePath("/");
+
+  return NextResponse.json({ ok: true, count: res.count });
 }

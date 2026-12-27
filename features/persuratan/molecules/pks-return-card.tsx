@@ -34,7 +34,7 @@ import {
   Separator,
   Textarea,
 } from "@/components/shared/atoms";
-import { kirimPengingatPksKeKetuaAction } from "@/app/surat/actions";
+import { kirimPengingatPksKeKetuaAction } from "@/app/(dashboard)/surat/actions";
 import { buildWhatsAppUrl } from "@/lib/phone-utils";
 import type { KetuaUnitKontakInfo } from "@/lib/pks-helper";
 import { PksTandaiKembaliDialog } from "./pks-tandai-kembali-dialog";

@@ -92,7 +92,7 @@ function PageHeaderSkeleton({
 /** Skeleton Halaman Beranda (/) */
 export function BerandaSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <div className="space-y-2">
         <Skeleton className="h-7 w-48 rounded-md" />
         <Skeleton className="h-4 w-72 max-w-full rounded" />
@@ -139,14 +139,14 @@ export function BerandaSkeleton() {
           ))}
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Dokumen & Media (/dokumen) */
 export function DokumenSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* Toolbar Tab, Filter, Search, & View Switcher */}
@@ -184,14 +184,14 @@ export function DokumenSkeleton() {
           </div>
         ))}
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Knowledge Base (/knowledge-base) */
 export function KnowledgeBaseSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-2">
           <Skeleton className="h-7 w-60 rounded-md" />
@@ -225,14 +225,14 @@ export function KnowledgeBaseSkeleton() {
           ))}
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Kerja Sama (/kerja-sama) */
 export function KerjaSamaSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* Filter & Export Bar */}
@@ -259,14 +259,14 @@ export function KerjaSamaSkeleton() {
           </div>
         ))}
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Company Profile Unit (/profil-unit) */
 export function ProfilUnitSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* Unit Selector Dropdown */}
@@ -294,14 +294,14 @@ export function ProfilUnitSkeleton() {
         <Skeleton className="h-44 rounded-2xl" />
       </div>
       <Skeleton className="h-52 w-full rounded-2xl" />
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Direktori Karyawan (/karyawan) */
 export function KaryawanSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* Search & Filter Unit Bar */}
@@ -333,14 +333,14 @@ export function KaryawanSkeleton() {
           </div>
         ))}
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Inventaris & Aset Sekretariat (/inventaris) */
 export function InventarisSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* 4 Kartu Ringkasan Aset */}
@@ -363,14 +363,14 @@ export function InventarisSkeleton() {
           ))}
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Daftar Surat Keluar (/surat) */
 export function SuratListSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* Strip Template Ringkas (ala Google Docs) */}
@@ -411,14 +411,14 @@ export function SuratListSkeleton() {
           ))}
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Galeri Template (/surat/template) */
 export function TemplateGallerySkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       {/* Header Pencarian & Filter Kategori */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-card p-4">
         <div className="space-y-1.5">
@@ -447,14 +447,14 @@ export function TemplateGallerySkeleton() {
           ))}
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Editor Surat Baru & Edit (/surat/baru & /surat/[id]/edit) */
 export function SuratEditorSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* Editor Container: Action Bar + Formatting Toolbar + Lembar A4 */}
@@ -506,14 +506,14 @@ export function SuratEditorSkeleton() {
           </div>
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Detail Surat (/surat/[id]) */
 export function SuratDetailSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       {/* Header Nomor Surat + Badge + Tombol Aksi */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-2">
@@ -554,14 +554,14 @@ export function SuratDetailSkeleton() {
           </div>
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Surat Masuk (/surat-masuk) */
 export function SuratMasukSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       <div className="space-y-3 rounded-xl border border-slate-200/80 bg-card p-4">
@@ -575,14 +575,14 @@ export function SuratMasukSkeleton() {
           ))}
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Pengaturan Admin Utama (/admin/pengaturan) */
 export function PengaturanAdminSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       {/* 3 Kartu Counter Penomoran Independen */}
@@ -602,14 +602,14 @@ export function PengaturanAdminSkeleton() {
       {/* Riwayat Counter + Integrasi Google Drive */}
       <Skeleton className="h-48 w-full rounded-2xl" />
       <Skeleton className="h-56 w-full rounded-2xl" />
-    </PageSkeletonShell>
+    </div>
   );
 }
 
 /** Skeleton Halaman Pengaturan Akun (/akun) */
 export function AkunSkeleton() {
   return (
-    <PageSkeletonShell>
+    <div className="space-y-6">
       <PageHeaderSkeleton />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -634,7 +634,7 @@ export function AkunSkeleton() {
           <Skeleton className="h-10 w-36 rounded-lg" />
         </div>
       </div>
-    </PageSkeletonShell>
+    </div>
   );
 }
 

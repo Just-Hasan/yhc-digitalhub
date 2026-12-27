@@ -22,7 +22,7 @@ import {
   Label,
   Textarea,
 } from "@/components/shared/atoms";
-import { updateStatusPengembalianPksAction } from "@/app/surat/actions";
+import { updateStatusPengembalianPksAction } from "@/app/(dashboard)/surat/actions";
 
 export interface PksTandaiKembaliTarget {
   id: number;

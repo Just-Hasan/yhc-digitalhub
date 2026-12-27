@@ -13,3 +13,15 @@ export {
   type UnitMultiSelectProps,
   type UnitMultiSelectOption,
 } from "./unit-multi-select";
+export {
+  HeroVideoDialog,
+  HeroVideoModal,
+  type HeroVideoAnimationStyle,
+  type HeroVideoDialogProps,
+  type HeroVideoModalProps,
+} from "./hero-video-dialog";
+export {
+  PhotoLightbox,
+  type PhotoLightboxItem,
+  type PhotoLightboxProps,
+} from "./photo-lightbox";
