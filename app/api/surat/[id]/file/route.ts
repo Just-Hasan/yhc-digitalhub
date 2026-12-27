@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
   PESAN_DOKUMEN_TIDAK_TERSEDIA,
@@ -5,6 +6,7 @@ import {
   getCurrentUser,
 } from "@/lib/akses";
 import {
+  cekStatusFileDrive,
   fetchDriveFileStream,
   getValidDriveAccess,
   klasifikasiErrorUploadDrive,
@@ -57,9 +59,28 @@ export async function GET(
       surat.driveFileId,
     );
     if (!driveRes.ok || !driveRes.body) {
+      // Lazy Self-Healing: bila PDF surat dihapus manual di Drive, jaga keutuhan nomor & tandai GAGAL_UPLOAD
+      const presence = await cekStatusFileDrive(
+        drive.accessToken,
+        surat.driveFileId,
+      );
+      if (presence === "deleted" || presence === "trashed") {
+        await prisma.surat
+          .update({
+            where: { id: surat.id },
+            data: {
+              driveFileId: null,
+              driveSyncedAt: null,
+              ...(surat.status !== "BATAL" ? { status: "GAGAL_UPLOAD" } : {}),
+            },
+          })
+          .catch(() => {});
+        revalidatePath("/surat");
+        revalidatePath(`/surat/${surat.id}`);
+      }
       return NextResponse.json(
-        { error: "File surat gagal diambil dari Google Drive." },
-        { status: 502 },
+        { error: "File surat tidak ditemukan di Google Drive." },
+        { status: 404 },
       );
     }
 

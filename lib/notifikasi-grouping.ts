@@ -6,8 +6,8 @@ export const KATEGORI_NOTIFIKASI_META: Record<
   KategoriNotifikasiUi,
   { label: string; singkat: string }
 > = {
-  PKS: { label: "PKS & Persuratan", singkat: "PKS" },
-  AKSES: { label: "Akses Dokumen", singkat: "Akses" },
+  PKS: { label: "Persuratan & PKS", singkat: "Persuratan" },
+  AKSES: { label: "Dokumen & Akses", singkat: "Dokumen" },
   KERJA_SAMA: { label: "Kerja Sama", singkat: "Kerja Sama" },
   SISTEM: { label: "Sistem & Lainnya", singkat: "Lainnya" },
 };
@@ -29,6 +29,10 @@ export function tentukanKategoriNotifikasi(
   const ref = (item.refKey ?? "").toLowerCase();
   const judul = item.judul.toLowerCase();
   const tautan = (item.tautan ?? "").toLowerCase();
+
+  if (ref.startsWith("dokumen-personal:")) {
+    return "AKSES";
+  }
 
   if (
     ref.startsWith("pks-") ||

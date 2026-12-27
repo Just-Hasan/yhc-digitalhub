@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import type {
     StatusPengembalianPks,
     VisibilitasSurat,
@@ -12,8 +13,10 @@ import {
     SUB_KATEGORI_SK_LIST,
 } from "@/lib/nomor-surat";
 import { sinkronkanMediaSurat } from "@/lib/media-surat";
+import { sinkronkanPdfSuratKeDrive } from "@/lib/pdf-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
+import { kirimNotifikasiSuratBaru } from "@/lib/web-push";
 import {
     DEFAULT_FONT_ID,
     KOTA_SURAT_DEFAULT,
@@ -23,6 +26,7 @@ import {
 } from "@/lib/template-surat";
 
 export interface GenerateSuratInput {
+    draftId?: number | null;
     tataLetak: TataLetakSurat;
     penerbitId: number;
     perihalId: number;
@@ -217,7 +221,7 @@ export async function generateSuratAction(
                     kotaSurat: kotaSuratBersih,
                     perihalTeks: perihalTeksBersih,
                     isiHtml: isiTersimpan,
-                    status: "DRAFT",
+                    status: "FINAL",
                     visibilitas: input.visibilitas as VisibilitasSurat,
                     unitKerjaId:
                         perihalAdalahPks &&
@@ -243,8 +247,23 @@ export async function generateSuratAction(
                     id: true,
                     nomorLengkap: true,
                     status: true,
+                    unitKerjaId: true,
                 },
             });
+
+            // Jika surat lahir dari auto-save draft, hapus draft-nya dalam transaksi yang sama
+            if (
+                input.draftId &&
+                Number.isInteger(input.draftId) &&
+                input.draftId > 0
+            ) {
+                await tx.suratDraft.deleteMany({
+                    where: {
+                        id: input.draftId,
+                        pembuatId: user.id,
+                    },
+                });
+            }
 
             return {
                 ...suratBaru,
@@ -256,6 +275,26 @@ export async function generateSuratAction(
         await sinkronkanMediaSurat(hasilSimpan.id, hasilSimpan.isiHtmlFinal).catch(
             () => {},
         );
+
+        // Render PDF A4 + unggah ke Google Drive + kirim notifikasi secara non-blocking
+        // agar tombol Generate merespons instan ke pengguna
+        after(async () => {
+            await Promise.all([
+                sinkronkanPdfSuratKeDrive(hasilSimpan.id).catch(() => {}),
+                kirimNotifikasiSuratBaru({
+                    suratId: hasilSimpan.id,
+                    nomorLengkap: hasilSimpan.nomorLengkap,
+                    perihalNama: perihal.nama,
+                    perihalTeks: perihalTeksBersih,
+                    visibilitas: input.visibilitas as VisibilitasSurat,
+                    unitKerjaId: hasilSimpan.unitKerjaId,
+                    targetUnitIds:
+                        input.visibilitas === "UNIT_KERJA" ? targetUnitIds : [],
+                    pembuatId: user.id,
+                    sumber: "GENERATE",
+                }).catch(() => {}),
+            ]);
+        });
 
         revalidatePath("/");
         revalidatePath("/surat");

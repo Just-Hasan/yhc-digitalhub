@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   ArrowRight,
+  Camera,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -80,7 +81,11 @@ async function HomeContent() {
     admin ? prisma.user.count() : Promise.resolve(0),
     admin ? prisma.unitKerja.count() : Promise.resolve(0),
     lihatKerjaSama ? prisma.kerjaSama.count() : Promise.resolve(0),
-    prisma.dokumen.count({ where: filterAksesDokumen(user) }),
+    prisma.dokumen.count({
+      where: {
+        AND: [filterAksesDokumen(user), { kategori: "MEDIA" }],
+      },
+    }),
     admin ? ambilDaftarPksBelumKembali() : Promise.resolve([]),
   ]);
 
@@ -198,16 +203,16 @@ async function HomeContent() {
           <Card className="h-full border-slate-200/80 shadow-none transition-colors group-hover:border-slate-300 group-hover:bg-white">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium text-slate-600">
-                Dokumen &amp; Arsip
+                Dokumentasi &amp; Media
               </CardTitle>
-              <FolderOpen className="size-4 text-slate-400 transition-colors group-hover:text-[#11284b]" />
+              <Camera className="size-4 text-slate-400 transition-colors group-hover:text-[#11284b]" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-semibold tracking-tight text-slate-900">
                 {totalDokumen}
               </div>
               <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 group-hover:text-[#11284b]">
-                Buka arsip dokumen
+                Buka galeri dokumentasi &amp; media
                 <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
               </p>
             </CardContent>

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import type {
     StatusPengembalianPks,
     StatusSurat,
@@ -9,6 +10,7 @@ import type {
 import { bolehBuatSurat, getCurrentUser } from "@/lib/akses";
 import { SUB_KATEGORI_SK_LIST } from "@/lib/nomor-surat";
 import { sinkronkanMediaSurat } from "@/lib/media-surat";
+import { sinkronkanPdfSuratKeDrive } from "@/lib/pdf-surat";
 import { prisma } from "@/lib/prisma";
 import { sanitizeSuratHtml } from "@/lib/sanitize-html";
 import {
@@ -232,6 +234,13 @@ export async function updateSuratAction(
 
         // Sinkronkan media gambar: hapus gambar lama yang di-replace/dihapus dari Drive & DB
         await sinkronkanMediaSurat(suratLama.id, isiTersimpan).catch(() => {});
+
+        // Render PDF baru -> unggah ke Google Drive -> destroy file versi sebelumnya di latar belakang
+        if (input.status !== "BATAL") {
+            after(async () => {
+                await sinkronkanPdfSuratKeDrive(suratLama.id).catch(() => {});
+            });
+        }
 
         revalidatePath("/");
         revalidatePath("/surat");

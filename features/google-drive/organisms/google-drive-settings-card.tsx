@@ -14,7 +14,9 @@ import {
   Link2,
   Loader2,
   RefreshCw,
+  SearchCheck,
   Share2,
+  Trash2,
   Unlink,
 } from "lucide-react";
 import {
@@ -79,6 +81,37 @@ interface LiveSyncProgress {
   processedBytes: number;
 }
 
+interface MissingDriveItemSummary {
+  entitas:
+    | "DOKUMEN"
+    | "KNOWLEDGE_BASE"
+    | "SURAT_MASUK"
+    | "KERJA_SAMA_LAMPIRAN"
+    | "SURAT";
+  id: number;
+  judul: string;
+  driveFileId: string;
+  alasan: "deleted" | "trashed";
+  tindakan: "HAPUS_RECORD" | "TANDAI_GAGAL_UPLOAD";
+}
+
+interface SyncDeletedDriveReport {
+  mode: "preview" | "apply";
+  totalChecked: number;
+  totalMissing: number;
+  deletedRecordsCount: number;
+  markedSuratCount: number;
+  items: MissingDriveItemSummary[];
+}
+
+const LABEL_ENTITAS_DRIVE: Record<MissingDriveItemSummary["entitas"], string> = {
+  DOKUMEN: "Dokumentasi & Media",
+  KNOWLEDGE_BASE: "Knowledge Base",
+  SURAT_MASUK: "Surat Masuk",
+  KERJA_SAMA_LAMPIRAN: "Lampiran Kerja Sama",
+  SURAT: "Surat Keluar",
+};
+
 function formatUkuranRingkas(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
@@ -123,6 +156,10 @@ export function GoogleDriveSettingsCard({
   const [dismissingPending, setDismissingPending] = useState(false);
   const [migrationReport, setMigrationReport] =
     useState<MigrationReport | null>(null);
+  const [scanningDeleted, setScanningDeleted] = useState(false);
+  const [applyingDeleted, setApplyingDeleted] = useState(false);
+  const [deletedReport, setDeletedReport] =
+    useState<SyncDeletedDriveReport | null>(null);
 
   function handlePutuskan() {
     startTransition(async () => {
@@ -342,6 +379,53 @@ export function GoogleDriveSettingsCard({
     });
   }
 
+  async function handleSyncDeletedDrive(mode: "preview" | "apply") {
+    if (mode === "preview") setScanningDeleted(true);
+    else setApplyingDeleted(true);
+
+    try {
+      const res = await fetch("/api/integrations/google-drive/sync-deleted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        report?: SyncDeletedDriveReport;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.report) {
+        toast.error(
+          data.error || "Gagal memeriksa status file di Google Drive.",
+        );
+        return;
+      }
+
+      setDeletedReport(data.report);
+      if (mode === "preview") {
+        if (data.report.totalMissing === 0) {
+          toast.success(
+            `Semua ${data.report.totalChecked} file di DigitalHub masih sinkron dengan Google Drive.`,
+          );
+        } else {
+          toast.info(
+            `Ditemukan ${data.report.totalMissing} file yang sudah dihapus/Trash di Google Drive.`,
+          );
+        }
+      } else {
+        toast.success(
+          `Sinkronisasi selesai: ${data.report.deletedRecordsCount} record dibersihkan, ${data.report.markedSuratCount} surat ditandai untuk unggah ulang.`,
+        );
+        router.refresh();
+      }
+    } catch {
+      toast.error("Gangguan jaringan saat menghubungi Google Drive.");
+    } finally {
+      setScanningDeleted(false);
+      setApplyingDeleted(false);
+    }
+  }
+
   function salinTeks(nilai: string) {
     navigator.clipboard.writeText(nilai);
     toast.success("Folder ID berhasil disalin.");
@@ -501,6 +585,137 @@ export function GoogleDriveSettingsCard({
           </div>
         </CardContent>
       </Card>
+
+      {/* Panel Sinkronisasi File Terhapus Manual dari Google Drive */}
+      {integration && (
+        <Card className="border-slate-200/90 shadow-sm">
+          <CardHeader className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <SearchCheck className="size-4 text-[#11284b]" />
+                <CardTitle className="text-base text-slate-900">
+                  Sinkronisasi File Terhapus dari Google Drive
+                </CardTitle>
+              </div>
+              <CardDescription>
+                Pindai file yang Anda hapus manual atau pindahkan ke Trash di
+                Google Drive agar langsung terefleksi di DigitalHub. Record
+                &amp; nomor Surat Keluar tetap dijaga utuh (hanya ditandai
+                Gagal Upload untuk unggah ulang).
+              </CardDescription>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={scanningDeleted || applyingDeleted}
+                onClick={() => void handleSyncDeletedDrive("preview")}
+              >
+                {scanningDeleted ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <SearchCheck className="size-4" />
+                )}
+                {scanningDeleted ? "Memindai Drive..." : "Pindai File Terhapus"}
+              </Button>
+
+              {deletedReport &&
+                deletedReport.mode === "preview" &&
+                deletedReport.totalMissing > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={applyingDeleted || scanningDeleted}
+                    onClick={() => void handleSyncDeletedDrive("apply")}
+                    className="bg-rose-600 text-white hover:bg-rose-700"
+                  >
+                    {applyingDeleted ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-4" />
+                    )}
+                    {applyingDeleted
+                      ? "Menyinkronkan..."
+                      : `Terapkan Sinkronisasi (${deletedReport.totalMissing})`}
+                  </Button>
+                )}
+            </div>
+          </CardHeader>
+
+          {deletedReport && (
+            <CardContent className="space-y-3 pt-4">
+              {deletedReport.totalMissing === 0 ? (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Seluruh <strong>{deletedReport.totalChecked}</strong> file
+                    tercatat di DigitalHub masih tersedia aktif di Google Drive.
+                  </span>
+                </div>
+              ) : deletedReport.mode === "apply" ? (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                  <span>
+                    Sinkronisasi selesai dari{" "}
+                    <strong>{deletedReport.totalChecked}</strong> file dipindai:{" "}
+                    <strong>{deletedReport.deletedRecordsCount}</strong> record
+                    yatim dibersihkan dan{" "}
+                    <strong>{deletedReport.markedSuratCount}</strong> surat
+                    ditandai untuk unggah ulang.
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <span>
+                      Dipindai <strong>{deletedReport.totalChecked}</strong>{" "}
+                      file — ditemukan{" "}
+                      <strong className="text-rose-700">
+                        {deletedReport.totalMissing} file
+                      </strong>{" "}
+                      sudah dihapus/Trash di Google Drive:
+                    </span>
+                  </div>
+                  <div className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60">
+                    {deletedReport.items.map((item) => (
+                      <div
+                        key={`${item.entitas}-${item.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium text-slate-900">
+                            {item.judul}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {LABEL_ENTITAS_DRIVE[item.entitas]} •{" "}
+                            {item.alasan === "trashed"
+                              ? "Di Trash Drive"
+                              : "Dihapus permanen (404)"}
+                          </p>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={
+                            item.tindakan === "TANDAI_GAGAL_UPLOAD"
+                              ? "border-amber-200 bg-amber-50 text-[10px] text-amber-800"
+                              : "border-rose-200 bg-rose-50 text-[10px] text-rose-700"
+                          }
+                        >
+                          {item.tindakan === "TANDAI_GAGAL_UPLOAD"
+                            ? "Tandai Gagal Upload (Nomor Aman)"
+                            : "Hapus Record"}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       {/* Panel Migrasi Folder ke Akun Google Baru */}
       <Card className="border-slate-200/90 shadow-sm">

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Camera } from "lucide-react";
 import {
   bolehKelolaDokumen,
   bolehKelolaInventaris,
@@ -10,17 +10,12 @@ import {
   filterAksesDokumen,
   getCurrentUser,
   isAdmin,
-  isAdminUnit,
 } from "@/lib/akses";
+import { ambilDaftarAlbumDokumentasi } from "@/lib/album-dokumentasi";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/shared/atoms";
 import { DokumenManager } from "@/features/dokumen";
-import type {
-  DokumenAksesRequestItem,
-  DokumenItem,
-  DokumenKaryawanOption,
-  DokumenUnitOption,
-} from "@/lib/dokumen-utils";
+import type { DokumenItem, DokumenUnitOption } from "@/lib/dokumen-utils";
 import {
   DashboardTemplate,
   DokumenSkeleton,
@@ -32,144 +27,55 @@ const LABEL_JENJANG: Record<string, string> = {
   EKSEKUTIF: "Eksekutif",
 };
 
-type DokumenSearchParams = Promise<{ tab?: string }>;
-
-async function DokumenContent({
-  searchParams,
-}: {
-  searchParams: DokumenSearchParams;
-}) {
+async function DokumenContent() {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
   }
 
   const admin = isAdmin(user);
-  const canApproveRequests =
-    admin ||
-    isAdminUnit(user) ||
-    (user.jenjangJabatan === "KEPALA_UNIT" && user.unitKerjaId != null);
-
-  const resolvedParams = await searchParams;
-  const initialTab: "ALL" | "PERSONAL" | "ORG" | "MEDIA" =
-    resolvedParams.tab === "personal"
-      ? "PERSONAL"
-      : resolvedParams.tab === "org"
-        ? "ORG"
-        : resolvedParams.tab === "media"
-          ? "MEDIA"
-          : "ALL";
-
   const whereAkses = filterAksesDokumen(user);
-  const whereTab =
-    initialTab === "PERSONAL"
-      ? { AND: [whereAkses, { visibilitas: "PERSONAL_KARYAWAN" as const }] }
-      : initialTab === "MEDIA"
-        ? { AND: [whereAkses, { kategori: "MEDIA" as const }] }
-        : initialTab === "ORG"
-          ? {
-              AND: [
-                whereAkses,
-                { visibilitas: { not: "PERSONAL_KARYAWAN" as const } },
-                { kategori: { not: "MEDIA" as const } },
-              ],
-            }
-          : whereAkses;
+  const whereMedia = {
+    AND: [whereAkses, { kategori: "MEDIA" as const }],
+  };
 
-  const [
-    unitUser,
-    totalDokumen,
-    dokumenRows,
-    pendingRequestRows,
-    driveRow,
-    karyawanRows,
-    unitRows,
-  ] = await Promise.all([
-    user.unitKerjaId
-      ? prisma.unitKerja.findUnique({
-          where: { id: user.unitKerjaId },
-          select: { id: true, kode: true, nama: true },
-        })
-      : Promise.resolve(null),
-    prisma.dokumen.count({ where: whereTab }),
-    prisma.dokumen.findMany({
-      where: whereTab,
-      orderBy: { createdAt: "desc" },
-      take: 12,
-      include: {
-        pemilik: { select: { name: true, nrp: true } },
-        diunggahOleh: { select: { name: true } },
-        unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
-        targetUnits: {
-          include: {
-            unitKerja: { select: { id: true, kode: true, nama: true } },
+  const [unitUser, totalMedia, mediaRows, driveRow, unitRows, initialAlbums] =
+    await Promise.all([
+      user.unitKerjaId
+        ? prisma.unitKerja.findUnique({
+            where: { id: user.unitKerjaId },
+            select: { id: true, kode: true, nama: true },
+          })
+        : Promise.resolve(null),
+      prisma.dokumen.count({ where: whereMedia }),
+      prisma.dokumen.findMany({
+        where: whereMedia,
+        orderBy: { createdAt: "desc" },
+        take: 16,
+        include: {
+          pemilik: { select: { name: true, nrp: true } },
+          diunggahOleh: { select: { name: true } },
+          unitKerjaPemilik: { select: { id: true, kode: true, nama: true } },
+          album: { select: { id: true, nama: true } },
+          targetUnits: {
+            include: {
+              unitKerja: { select: { id: true, kode: true, nama: true } },
+            },
           },
         },
-      },
-    }),
-    canApproveRequests
-      ? prisma.dokumenAksesRequest.findMany({
-          where: {
-            status: "PENDING",
-            ...(admin
-              ? {}
-              : {
-                  dokumen: {
-                    OR: [
-                      { unitKerjaPemilikId: user.unitKerjaId! },
-                      {
-                        targetUnits: {
-                          some: { unitKerjaId: user.unitKerjaId! },
-                        },
-                      },
-                    ],
-                  },
-                }),
-          },
-          orderBy: { createdAt: "desc" },
-          take: 25,
-          include: {
-            dokumen: {
-              select: {
-                judul: true,
-                kategori: true,
-                unitKerjaPemilik: { select: { kode: true } },
-              },
-            },
-            pemohon: {
-              select: {
-                name: true,
-                unitKerja: { select: { kode: true } },
-              },
-            },
-            diprosesOleh: { select: { name: true } },
-          },
-        })
-      : Promise.resolve([]),
-    prisma.googleDriveIntegration.findUnique({
-      where: { id: 1 },
-      select: { id: true },
-    }),
-    admin
-      ? prisma.user.findMany({
-          orderBy: { name: "asc" },
-          select: {
-            id: true,
-            name: true,
-            nrp: true,
-            unitKerja: { select: { kode: true } },
-          },
-        })
-      : Promise.resolve([]),
-    admin
-      ? prisma.unitKerja.findMany({
-          orderBy: { kode: "asc" },
-          select: { id: true, kode: true, nama: true },
-        })
-      : Promise.resolve([]),
-  ]);
+      }),
+      prisma.googleDriveIntegration.findUnique({
+        where: { id: 1 },
+        select: { id: true },
+      }),
+      prisma.unitKerja.findMany({
+        orderBy: { kode: "asc" },
+        select: { id: true, kode: true, nama: true },
+      }),
+      ambilDaftarAlbumDokumentasi(user),
+    ]);
 
-  const items: DokumenItem[] = dokumenRows.map((d) => ({
+  const items: DokumenItem[] = mediaRows.map((d) => ({
     id: d.id,
     judul: d.judul,
     kategori: d.kategori,
@@ -182,6 +88,8 @@ async function DokumenContent({
     unitKerjaPemilikId: d.unitKerjaPemilikId,
     unitKerjaPemilikKode: d.unitKerjaPemilik?.kode ?? null,
     unitKerjaPemilikNama: d.unitKerjaPemilik?.nama ?? null,
+    albumId: d.albumId,
+    albumNama: d.album?.nama ?? null,
     tipeMedia: d.tipeMedia,
     urlEksternal: d.urlEksternal,
     thumbnailUrl: d.thumbnailUrl,
@@ -193,31 +101,6 @@ async function DokumenContent({
     diunggahOlehNama: d.diunggahOleh?.name ?? null,
     targetUnits: d.targetUnits.map((t) => t.unitKerja),
     createdAtIso: d.createdAt.toISOString().slice(0, 10),
-  }));
-
-  const pendingRequests: DokumenAksesRequestItem[] = pendingRequestRows.map(
-    (r) => ({
-      id: r.id,
-      dokumenId: r.dokumenId,
-      dokumenJudul: r.dokumen.judul,
-      dokumenKategori: r.dokumen.kategori,
-      dokumenUnitKode: r.dokumen.unitKerjaPemilik?.kode ?? null,
-      pemohonId: r.pemohonId,
-      pemohonNama: r.pemohon.name,
-      pemohonUnitKode: r.pemohon.unitKerja?.kode ?? null,
-      alasan: r.alasan,
-      status: r.status,
-      catatanKeputusan: r.catatanKeputusan,
-      diprosesOlehNama: r.diprosesOleh?.name ?? null,
-      createdAtIso: r.createdAt.toISOString().slice(0, 10),
-    }),
-  );
-
-  const karyawanList: DokumenKaryawanOption[] = karyawanRows.map((k) => ({
-    id: k.id,
-    name: k.name,
-    nrp: k.nrp,
-    unitKode: k.unitKerja?.kode ?? null,
   }));
 
   const unitList: DokumenUnitOption[] = unitRows;
@@ -235,12 +118,15 @@ async function DokumenContent({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Dokumen &amp; Media Arsip
-          </h1>
-          <p className="text-sm text-slate-500">
-            Arsip dokumen unit kerja, dokumen personal, dan galeri media lintas
-            unit Yayasan Hasnur Centre.
+          <div className="flex items-center gap-2">
+            <Camera className="size-5 text-[#11284b] dark:text-blue-400" />
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Dokumentasi &amp; Media
+            </h1>
+          </div>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Galeri foto dokumentasi kegiatan dan tautan video lintas unit kerja
+            Yayasan Hasnur Centre.
           </p>
         </div>
 
@@ -254,29 +140,23 @@ async function DokumenContent({
 
       <DokumenManager
         initialItems={items}
-        initialTotal={totalDokumen}
-        initialPendingRequests={pendingRequests}
-        initialTab={initialTab}
+        initialTotal={totalMedia}
+        initialAlbums={initialAlbums}
         currentUserId={user.id}
         isAdminUser={admin}
         bisaUnggah={bolehKelolaDokumen(user)}
         driveConnected={Boolean(driveRow)}
         currentUserUnit={unitUser}
-        karyawanList={karyawanList}
         unitList={unitList}
       />
     </DashboardTemplate>
   );
 }
 
-export default function DokumenPage({
-  searchParams,
-}: {
-  searchParams: DokumenSearchParams;
-}) {
+export default function DokumenPage() {
   return (
     <Suspense fallback={<DokumenSkeleton />}>
-      <DokumenContent searchParams={searchParams} />
+      <DokumenContent />
     </Suspense>
   );
 }

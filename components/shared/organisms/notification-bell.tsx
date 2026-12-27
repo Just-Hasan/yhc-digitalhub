@@ -1,15 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bell,
+  BellRing,
   CheckCheck,
   CheckCircle2,
   FileCheck2,
+  FileText,
   FileWarning,
+  FolderLock,
   Handshake,
   KeyRound,
+  Loader2,
   ShieldAlert,
   Trash2,
   X,
@@ -32,6 +37,13 @@ import type {
   NotifikasiDto,
   NotifikasiRealtimeEvent,
 } from "@/lib/notifikasi-realtime";
+import {
+  getCurrentBrowserPushSubscription,
+  isSubscriptionMatchingVapidKey,
+  isWebPushSupportedInBrowser,
+  subscribeCurrentDevicePush,
+  type PushSubscriptionsResponse,
+} from "@/lib/web-push-client";
 import { cn } from "@/lib/utils";
 
 type TabFilter = "semua" | "belum_dibaca";
@@ -56,6 +68,23 @@ function formatWaktuRelatif(iso: string): string {
 
 function ikonNotifikasi(group: GroupedNotifikasiItem) {
   const item = group.latest;
+  const ref = (item.refKey ?? "").toLowerCase();
+
+  if (ref.startsWith("surat-baru:")) {
+    return (
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+        <FileText className="size-4" />
+      </div>
+    );
+  }
+
+  if (ref.startsWith("dokumen-personal:")) {
+    return (
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+        <FolderLock className="size-4" />
+      </div>
+    );
+  }
 
   if (group.kategori === "PKS") {
     const scanDiunggah = item.judul.toLowerCase().includes("scan");
@@ -139,8 +168,67 @@ export function NotificationBell() {
   const [markingAll, setMarkingAll] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
   const [pulseNew, setPulseNew] = useState(false);
+  const [pushStatus, setPushStatus] = useState<
+    "idle" | "active" | "inactive" | "denied" | "unsupported"
+  >("idle");
+  const [pushVapidKey, setPushVapidKey] = useState("");
+  const [pushActivating, setPushActivating] = useState(false);
   const seenIdsRef = useRef<Set<number>>(new Set());
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cekStatusPushPerangkat = useCallback(async () => {
+    if (!isWebPushSupportedInBrowser()) {
+      setPushStatus("unsupported");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setPushStatus("denied");
+      return;
+    }
+    try {
+      const [res, browserSub] = await Promise.all([
+        fetch("/api/push/subscriptions", { cache: "no-store" }),
+        getCurrentBrowserPushSubscription(),
+      ]);
+      if (!res.ok) return;
+      const data = (await res.json()) as PushSubscriptionsResponse;
+      if (!data.configured || !data.vapidPublicKey) {
+        setPushStatus("unsupported");
+        return;
+      }
+      setPushVapidKey(data.vapidPublicKey);
+      const aktif =
+        Boolean(browserSub) &&
+        isSubscriptionMatchingVapidKey(browserSub!, data.vapidPublicKey) &&
+        Boolean(
+          data.devices?.some((d) => d.endpoint === browserSub?.endpoint),
+        );
+      setPushStatus(aktif ? "active" : "inactive");
+    } catch {
+      // Abaikan gangguan jaringan sementara
+    }
+  }, []);
+
+  const handleAktifkanPushCepat = useCallback(async () => {
+    if (!pushVapidKey) return;
+    setPushActivating(true);
+    try {
+      const res = await subscribeCurrentDevicePush(pushVapidKey);
+      if (!res.ok) {
+        toast.error(res.error);
+        if (isWebPushSupportedInBrowser() && Notification.permission === "denied") {
+          setPushStatus("denied");
+        }
+        return;
+      }
+      setPushStatus("active");
+      toast.success("Notifikasi push aktif di perangkat ini!");
+    } catch {
+      toast.error("Gagal mengaktifkan notifikasi push perangkat.");
+    } finally {
+      setPushActivating(false);
+    }
+  }, [pushVapidKey]);
 
   const muatNotifikasi = useCallback(async () => {
     try {
@@ -440,6 +528,7 @@ export function NotificationBell() {
         setOpen(nextOpen);
         if (nextOpen) {
           void muatNotifikasi();
+          void cekStatusPushPerangkat();
         }
       }}
     >
@@ -682,6 +771,62 @@ export function NotificationBell() {
             })
           )}
         </div>
+
+        {/* Footer Web Push Perangkat */}
+        {pushStatus !== "idle" && (
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-900/60">
+            {pushStatus === "inactive" ? (
+              <>
+                <span className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  <BellRing className="size-3.5 shrink-0 text-[#11284b] dark:text-blue-400" />
+                  Aktifkan push di perangkat ini?
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pushActivating}
+                  onClick={() => void handleAktifkanPushCepat()}
+                  className="h-6 bg-[#11284b] px-2.5 text-[11px] text-white hover:bg-[#1a3b70]"
+                >
+                  {pushActivating ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    "Aktifkan"
+                  )}
+                </Button>
+              </>
+            ) : pushStatus === "active" ? (
+              <>
+                <span className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                  Push perangkat aktif
+                </span>
+                <Link
+                  href="/akun#notifikasi-push"
+                  onClick={() => setOpen(false)}
+                  className="text-[11px] font-medium text-slate-500 hover:text-[#11284b] hover:underline dark:text-slate-400 dark:hover:text-blue-300"
+                >
+                  Kelola perangkat
+                </Link>
+              </>
+            ) : (
+              <>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {pushStatus === "denied"
+                    ? "Izin push diblokir browser"
+                    : "Pengaturan notifikasi perangkat"}
+                </span>
+                <Link
+                  href="/akun#notifikasi-push"
+                  onClick={() => setOpen(false)}
+                  className="text-[11px] font-medium text-[#11284b] hover:underline dark:text-blue-300"
+                >
+                  Pengaturan
+                </Link>
+              </>
+            )}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
