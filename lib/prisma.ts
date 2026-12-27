@@ -92,10 +92,12 @@ const adapter = new PrismaMariaDb(
     idleTimeout: 15,
     connectTimeout: 10_000,
     acquireTimeout: 15_000,
-    // Pastikan socket/query yang menggantung tidak pernah mengunci slot pool selamanya
+    // Pastikan socket yang menggantung tidak pernah mengunci slot pool selamanya
+    // (jangan pakai queryTimeout karena khusus server MariaDB >=10.1.2, ditolak MySQL/TiDB)
     socketTimeout: 15_000,
-    queryTimeout: 15_000,
     keepAliveDelay: 10_000,
+    // Default pingTimeout mariadb 250ms terlalu ketat untuk koneksi cloud lintas jaringan
+    pingTimeout: 2_000,
     // Hindari COM_RESET_CONNECTION per-query yang lambat & rawan macet di TiDB Serverless
     resetAfterUse: false,
     allowPublicKeyRetrieval: true,
