@@ -666,6 +666,15 @@ export interface DataHeaderSurat {
   sifatMemo?: SifatMemoKey[];
 }
 
+/**
+ * Mengubah paragraf kosong (`<p></p>` atau `<p style="..."></p>`) hasil tombol Enter
+ * di Tiptap menjadi `<p ...><br></p>` agar tinggi baris kosong selalu terjaga 1:1
+ * di Pratinjau, Detail Surat, Cetak Browser, dan PDF Puppeteer.
+ */
+function pertahankanBarisKosongHtml(html: string): string {
+  return html.replace(/<p(\b[^>]*)?>\s*<\/p>/gi, "<p$1><br></p>");
+}
+
 export function rakitHtmlSuratLengkap(
   header: DataHeaderSurat,
   bodyHtml: string,
@@ -677,9 +686,10 @@ export function rakitHtmlSuratLengkap(
     '"',
     "'",
   );
+  const bodyDenganSpasi = pertahankanBarisKosongHtml(bodyHtml);
 
   if (header.tataLetak === "BLANK_CANVAS") {
-    const isiTerisi = bodyHtml
+    const isiTerisi = bodyDenganSpasi
       .replaceAll(TOKEN_NOMOR_SURAT, nomorAman)
       .replaceAll(
         TOKEN_TANGGAL_SURAT,
@@ -688,7 +698,7 @@ export function rakitHtmlSuratLengkap(
     return `<div style="font-family: ${fontCss};">${isiTerisi}</div>`;
   }
 
-  const bodyTerisi = bodyHtml
+  const bodyTerisi = bodyDenganSpasi
     .replaceAll(TOKEN_NOMOR_SURAT, nomorAman)
     .replaceAll(
       TOKEN_TANGGAL_SURAT,

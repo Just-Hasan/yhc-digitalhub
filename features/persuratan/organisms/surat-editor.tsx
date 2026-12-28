@@ -23,6 +23,7 @@ import {
 } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import {
+    EditorLinkOverlay,
     EditorToolbar,
     TableContextMenu,
     TextBubbleToolbar,
@@ -141,7 +142,14 @@ export function SuratEditor({
     onChangeHtml,
 }: SuratEditorProps) {
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+    const [linkOpenRequestId, setLinkOpenRequestId] = useState(0);
     const imageInputRef = useRef<HTMLInputElement | null>(null);
+
+    const handleOpenLinkPopover = useCallback(() => {
+        if (!editable) return;
+        setContextMenu(null);
+        setLinkOpenRequestId((n) => n + 1);
+    }, [editable]);
 
     const editor = useEditor({
         immediatelyRender: false,
@@ -152,6 +160,7 @@ export function SuratEditor({
                 link: {
                     openOnClick: false,
                     autolink: true,
+                    linkOnPaste: true,
                     HTMLAttributes: {
                         rel: "noopener noreferrer",
                         target: "_blank",
@@ -300,6 +309,7 @@ export function SuratEditor({
                                     onDocumentFontChange={onDocumentFontChange}
                                     onOpenTableMenu={handleBukaMenuTabelDariToolbar}
                                     onInsertImage={handleTriggerPilihGambar}
+                                    onOpenLinkPopover={handleOpenLinkPopover}
                                 />
                             )}
                         </div>
@@ -352,6 +362,15 @@ export function SuratEditor({
                         <TextBubbleToolbar
                             editor={editor}
                             documentFontId={documentFontId}
+                            disabled={Boolean(contextMenu)}
+                            onOpenLinkPopover={handleOpenLinkPopover}
+                        />
+                    )}
+
+                    {editable && (
+                        <EditorLinkOverlay
+                            editor={editor}
+                            openRequestId={linkOpenRequestId}
                             disabled={Boolean(contextMenu)}
                         />
                     )}

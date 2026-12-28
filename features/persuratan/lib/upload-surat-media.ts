@@ -18,6 +18,45 @@ export interface UploadSuratImageError {
 const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MB sebelum kompresi client
 
 /**
+ * Memuat & mendekode URL gambar ke cache browser lebih dulu sebelum melepas preview `blob:`,
+ * sehingga transisi setelah upload / crop / putar / ganti gambar berlangsung mulus tanpa kedip/hilang.
+ */
+export function preloadImageUrl(
+  url: string,
+  timeoutMs = 6_000,
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || !url) {
+      resolve();
+      return;
+    }
+
+    const img = new window.Image();
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+
+    const timer = setTimeout(finish, timeoutMs);
+    img.onload = () => {
+      if (typeof img.decode === "function") {
+        img
+          .decode()
+          .catch(() => {})
+          .finally(finish);
+      } else {
+        finish();
+      }
+    };
+    img.onerror = finish;
+    img.src = url;
+  });
+}
+
+/**
  * Mengompresi gambar di browser secara otomatis (WebP/max 1600px) lalu mengunggahnya
  * ke `/api/surat/media`. Gambar tersimpan di Google Drive melalui abstraksi `lib/storage.ts`
  * dan tidak pernah ditanam sebagai Base64 di HTML surat.

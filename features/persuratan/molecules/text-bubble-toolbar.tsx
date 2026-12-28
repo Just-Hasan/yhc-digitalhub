@@ -37,6 +37,8 @@ export interface TextBubbleToolbarProps {
     documentFontId?: string;
     /** Disembunyikan saat menu konteks tabel aktif atau editor read-only */
     disabled?: boolean;
+    /** Membuka popover sisip/edit tautan bergaya Google Docs */
+    onOpenLinkPopover?: () => void;
 }
 
 interface AnchorBox {
@@ -99,6 +101,7 @@ export function TextBubbleToolbar({
     editor,
     documentFontId,
     disabled = false,
+    onOpenLinkPopover,
 }: TextBubbleToolbarProps) {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     const isDraggingRef = useRef(false);
@@ -261,27 +264,9 @@ export function TextBubbleToolbar({
     }
 
     function handleSetLink() {
-        const previousUrl =
-            (editor.getAttributes("link").href as string | undefined) ?? "";
-        const url = window.prompt(
-            "Masukkan URL tautan (contoh: https://hasnurcentre.org):",
-            previousUrl,
-        );
-        if (url === null) return;
-        const trimmed = url.trim();
-        if (!trimmed) {
-            editor.chain().focus().extendMarkRange("link").unsetLink().run();
-            return;
-        }
-        const normalizedUrl = /^https?:\/\/|^mailto:|^tel:/i.test(trimmed)
-            ? trimmed
-            : `https://${trimmed}`;
-        editor
-            .chain()
-            .focus()
-            .extendMarkRange("link")
-            .setLink({ href: normalizedUrl })
-            .run();
+        setAnchor(null);
+        setSubPanel("none");
+        onOpenLinkPopover?.();
     }
 
     const btnClass = (isOn: boolean) =>

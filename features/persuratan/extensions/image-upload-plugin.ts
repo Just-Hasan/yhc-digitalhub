@@ -1,7 +1,10 @@
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { toast } from "sonner";
-import { uploadSuratImageFile } from "../lib/upload-surat-media";
+import {
+  preloadImageUrl,
+  uploadSuratImageFile,
+} from "../lib/upload-surat-media";
 
 export const imageUploadPlaceholderPluginKey = new PluginKey<DecorationSet>(
   "yhcSuratImageUploadPlaceholder",
@@ -84,9 +87,8 @@ export function triggerImageUploadAtPos(
   } satisfies AddPlaceholderAction);
   view.dispatch(addTr);
 
-  void uploadSuratImageFile(file).then((result) => {
+  void uploadSuratImageFile(file).then(async (result) => {
     try {
-      const mappedPos = findPlaceholderPos(view.state, uploadId);
       const removeMeta: RemovePlaceholderAction = { remove: { id: uploadId } };
 
       if (!result.ok) {
@@ -97,6 +99,11 @@ export function triggerImageUploadAtPos(
         return;
       }
 
+      // Preload & decode gambar dari /api/surat/media ke cache browser dulu sementara
+      // preview blob: tetap tampil agar gambar tidak hilang sekejap saat ditukar.
+      await preloadImageUrl(result.url);
+
+      const mappedPos = findPlaceholderPos(view.state, uploadId);
       const imageNodeType = view.state.schema.nodes.image;
       if (!imageNodeType) {
         view.dispatch(

@@ -55,6 +55,9 @@ const ALLOWED_ATTR = [
   "data-align",
   "data-media-id",
   "data-width",
+  "data-wrap",
+  "data-offset-x",
+  "data-offset-y",
 ];
 
 // Nilai CSS aman tanpa url(), expression(), atau javascript:
@@ -99,6 +102,12 @@ const ALLOWED_STYLES: Record<string, Record<string, RegExp[]>> = {
     "white-space": [SAFE_CSS_VALUE],
     "table-layout": [/^(?:auto|fixed)$/i],
     display: [/^(?:block|inline|inline-block|table|table-cell|table-row|flex)$/i],
+    float: [/^(?:left|right|none)$/i],
+    clear: [/^(?:left|right|both|none)$/i],
+    position: [/^(?:static|relative)$/i],
+    "z-index": [/^-?[0-9]{1,3}$/],
+    opacity: [/^(?:0|1|0?\.[0-9]+)$/],
+    transform: [/^translate\(\s*-?[0-9]+(?:\.[0-9]+)?px\s*,\s*-?[0-9]+(?:\.[0-9]+)?px\s*\)$/i],
     "list-style-type": [SAFE_CSS_VALUE],
     "text-indent": [SAFE_CSS_VALUE],
     "page-break-inside": [/^(?:auto|avoid)$/i],
