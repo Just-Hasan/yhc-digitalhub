@@ -130,12 +130,14 @@ export function EditorToolbar({
     onDocumentFontChange,
     onOpenTableMenu,
     onInsertImage,
+    onOpenLinkPopover,
 }: {
     showInsertNomor?: boolean;
     documentFontId?: string;
     onDocumentFontChange?: (fontId: string) => void;
     onOpenTableMenu?: (anchorRect: DOMRect) => void;
     onInsertImage?: () => void;
+    onOpenLinkPopover?: () => void;
 }) {
     const { editor } = useTiptap();
     const [headingOpen, setHeadingOpen] = useState(false);
@@ -276,27 +278,10 @@ export function EditorToolbar({
 
     function handleSetLink() {
         if (!editor) return;
-        const previousUrl =
-            (editor.getAttributes("link").href as string | undefined) ?? "";
-        const url = window.prompt(
-            "Masukkan URL tautan (contoh: https://hasnurcentre.org):",
-            previousUrl,
-        );
-        if (url === null) return;
-        const trimmed = url.trim();
-        if (!trimmed) {
-            editor.chain().focus().extendMarkRange("link").unsetLink().run();
+        if (onOpenLinkPopover) {
+            onOpenLinkPopover();
             return;
         }
-        const normalizedUrl = /^https?:\/\/|^mailto:|^tel:/i.test(trimmed)
-            ? trimmed
-            : `https://${trimmed}`;
-        editor
-            .chain()
-            .focus()
-            .extendMarkRange("link")
-            .setLink({ href: normalizedUrl })
-            .run();
     }
 
     return (
@@ -709,7 +694,7 @@ export function EditorToolbar({
 
             {/* Tautan (Link) */}
             <EditorToolbarButton
-                tooltip="Tambah / Edit Tautan"
+                tooltip="Tambah / Edit Tautan (Ctrl+K)"
                 isActive={state.link}
                 onClick={handleSetLink}
             >

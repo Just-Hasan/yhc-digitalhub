@@ -1,5 +1,6 @@
 export * from "./atoms/editor-toolbar-button";
 export * from "./atoms/surat-status-badge";
+export * from "./molecules/editor-link-overlay";
 export * from "./molecules/editor-toolbar";
 export * from "./molecules/pks-warning-banner";
 export * from "./molecules/pks-return-card";
