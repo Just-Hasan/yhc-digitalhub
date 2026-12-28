@@ -92,16 +92,16 @@ const adapter = new PrismaMariaDb(
       cleanEnv(process.env.DATABASE_CONNECTION_LIMIT) || defaultConnectionLimit,
     ),
     minimumIdle: 0,
-    // Tutup koneksi idle dalam 15 detik sebelum TiDB Cloud Serverless memutusnya sepihak
-    idleTimeout: 15,
+    // Tutup koneksi idle dalam 30 detik agar tidak menumpuk di TiDB Cloud Serverless
+    idleTimeout: 30,
     connectTimeout: 10_000,
-    acquireTimeout: 15_000,
-    // Pastikan socket yang menggantung tidak pernah mengunci slot pool selamanya
-    // (jangan pakai queryTimeout karena khusus server MariaDB >=10.1.2, ditolak MySQL/TiDB)
-    socketTimeout: 15_000,
+    acquireTimeout: 20_000,
+    // JANGAN menyetel socketTimeout singkat di Vercel Fluid Compute: saat container
+    // sempat freeze >15 detik lalu thaw, timer socketTimeout langsung memutus query
+    // aktif (Code 45026: socket timeout). Validasi koneksi dilakukan lewat ping sebelum pakai.
+    minDelayValidation: 500,
+    pingTimeout: 3_000,
     keepAliveDelay: 10_000,
-    // Default pingTimeout mariadb 250ms terlalu ketat untuk koneksi cloud lintas jaringan
-    pingTimeout: 2_000,
     // Hindari COM_RESET_CONNECTION per-query yang lambat & rawan macet di TiDB Serverless
     resetAfterUse: false,
     allowPublicKeyRetrieval: true,

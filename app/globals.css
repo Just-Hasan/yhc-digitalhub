@@ -273,6 +273,17 @@
   margin-bottom: 0.65rem;
 }
 
+/* Pertahankan tinggi baris kosong (<p></p>) hasil Enter di Tiptap agar jarak
+   di Pratinjau, Detail Surat, Cetak Browser, dan PDF Puppeteer identik dengan Editor */
+.surat-viewer-content p {
+  min-height: 1.55em;
+}
+
+.surat-viewer-content p:empty::before {
+  content: "\00a0";
+  display: inline-block;
+}
+
 .surat-editor-content .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
